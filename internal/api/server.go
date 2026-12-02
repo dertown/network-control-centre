@@ -319,6 +319,14 @@ func (s *Server) static() http.Handler {
 				return
 			}
 		}
+		// a missing build file is a 404, never the app page: a tab opened before an upgrade asks
+		// for the old build's page code, and answering with HTML would fail as a broken module
+		// instead of a plain miss the browser can recover from (see App.tsx)
+		if strings.HasPrefix(p, "assets/") {
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
+		}
 		// single-page app: unknown paths get index.html
 		b, err := fs.ReadFile(s.UI, "index.html")
 		if err != nil {
