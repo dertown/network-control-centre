@@ -771,6 +771,7 @@ label.check.field-check .field-help { flex-basis: 100%; }
 .attn-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attn li > a { white-space: nowrap; text-decoration: none; }
 .attn-more { margin-top: 10px; }
+.talker-addr { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 1px 0 4px; font-size: 11.5px; }
 .avail-key { margin: 12px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .avail-key .dot { margin-right: 4px; }
 .avail-key .dot:not(.good):not(.bad) { background: transparent; border: 1px dashed var(--muted); }

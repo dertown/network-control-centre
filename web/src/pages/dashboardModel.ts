@@ -10,17 +10,19 @@
 // Keeping this out of the component makes the page itself a plain layout and keeps each
 // problem reported in exactly one place.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  api, Cert, Client, Device, DNSReport, Firewall, Loop, PortForward, SmartSource, StorageSource, Target, TrafficView, VMView, WiFiTarget,
+  api, Cert, Client, Device, DNSReport, Firewall, Graph, Loop, NodeRole, PortForward, SmartSource, StorageSource, Target, TrafficView, VMView, WiFiTarget,
 } from "../api";
 import { record, recent } from "../history";
 import { IconName } from "../icons";
+import { identityLine } from "../identity";
 import { kindLabel } from "../live";
 
 /** Everything the Dashboard shows. A field is undefined until its first successful load. */
 export interface DashData {
-  devices?: Device[];
+  /** Network devices, named as they are on the topology map (see withMapNames). */
+  devices?: DashDevice[];
   clients?: Client[];
   targets?: Target[];
   certs?: Cert[];
@@ -32,6 +34,8 @@ export interface DashData {
   smart?: SmartSource[];
   dns?: DNSReport;
   wifi?: WiFiTarget[];
+  /** The topology map, for the names people gave devices there. */
+  graph?: Graph;
   /** Recent samples for the sparklines (kept per browser tab by history.ts). */
   hist: { clients: number[]; down: number[]; up: number[] };
 }
@@ -40,7 +44,7 @@ export interface DashData {
 // or a permissions error) never blanks the rest of the page; it simply keeps its last value.
 async function loadAll(): Promise<Partial<DashData>> {
   const get = <T>(path: string) => api<T>("GET", path).catch(() => undefined);
-  const [devices, clients, targets, certs, loops, traffic, firewall, storage, vms, smart, dns, wifi] = await Promise.all([
+  const [devices, clients, targets, certs, loops, traffic, firewall, storage, vms, smart, dns, wifi, graph] = await Promise.all([
     get<Device[]>("/api/devices"),
     get<Client[]>("/api/clients"),
     get<Target[]>("/api/targets"),
@@ -53,8 +57,9 @@ async function loadAll(): Promise<Partial<DashData>> {
     get<{ sources: SmartSource[] | null }>("/api/smarthome"),
     get<DNSReport>("/api/dns/check"),
     get<{ targets: WiFiTarget[] }>("/api/wifi"),
+    get<Graph>("/api/topology"),
   ]);
-  const out: Partial<DashData> = { devices, clients, targets, certs, loops, traffic, firewall, vms, dns };
+  const out: Partial<DashData> = { devices, clients, targets, certs, loops, traffic, firewall, vms, dns, graph };
   if (storage) out.storage = storage.sources ?? [];
   if (smart) out.smart = smart.sources ?? [];
   if (wifi) out.wifi = wifi.targets;
@@ -102,7 +107,45 @@ export function useDashboardData(tick: number): DashData {
     })();
   }, [tick]);
 
-  return data;
+  // names are applied on read, so a failed map load keeps the last names and a failed device
+  // load keeps the last devices, each independently
+  const devices = useMemo(() => data.devices && withMapNames(data.devices, data.graph), [data.devices, data.graph]);
+  return devices === data.devices ? data : { ...data, devices };
+}
+
+/** A network device as the Dashboard shows it: with the name and description it has on the map. */
+export interface DashDevice extends Device {
+  /** What the map says the device is (its identity), shown in place of the model. */
+  what?: string;
+  /** Its role on the map, which picks the icon there. */
+  role?: NodeRole;
+  /** The device's own name, when the map shows another one. */
+  listedAs?: string;
+}
+
+/**
+ * withMapNames names each device the way the topology map does. The map shows the name a
+ * person gave the device there (or a confident identity NCC found, such as the Proxmox host
+ * behind an unmanaged "switch"), so the Dashboard shows the same name instead of the
+ * controller's or the LLDP neighbour's. Devices the map doesn't have keep their own names.
+ */
+export function withMapNames(devices: Device[], graph?: Graph): DashDevice[] {
+  if (!graph?.nodes?.length) return devices;
+  const byID = new Map(graph.nodes.map((n) => [n.id, n]));
+  return devices.map((d) => {
+    const n = byID.get(d.id);
+    if (!n) return d;
+    const out: DashDevice = { ...d };
+    if (n.label && n.label !== d.name) {
+      out.name = n.label;
+      out.listedAs = d.name;
+    }
+    if (n.identity) {
+      out.what = identityLine(n.identity);
+      out.role = n.identity.role;
+    }
+    return out;
+  });
 }
 
 // ---------------------------------------------------------------------------------------

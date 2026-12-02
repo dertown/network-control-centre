@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import { kindLabel } from "../live";
-import { Icon, kindIcon } from "../icons";
+import { Icon, kindIcon, roleIcon } from "../icons";
 import { Meter, Sparkline } from "../charts";
 import { bytes, rate } from "../format";
 import { Tile, Tone } from "../ui";
@@ -228,9 +228,9 @@ function Availability({ d }: { d: DashData }) {
             const state = !polled ? "not polled" : x.online ? "online" : "offline";
             return (
               <a key={x.id} href="#/devices" className={!polled ? "passive" : x.online ? "" : "down"}
-                title={`${x.name} · ${kindLabel[x.kind] ?? x.kind} · ${state}`} aria-label={`${x.name}, ${state}`}>
-                <Icon name={kindIcon[x.kind] ?? "unknown"} size={18} />
-                <span style={{ minWidth: 0 }}><div className="nm">{x.name}</div><div className="md">{x.model || kindLabel[x.kind]}</div></span>
+                title={`${x.name}${x.listedAs ? ` (listed as ${x.listedAs})` : ""} · ${x.what ?? kindLabel[x.kind] ?? x.kind} · ${state}`} aria-label={`${x.name}, ${state}`}>
+                <Icon name={(x.role && roleIcon[x.role]) || kindIcon[x.kind] || "unknown"} size={18} />
+                <span style={{ minWidth: 0 }}><div className="nm">{x.name}</div><div className="md">{x.what || x.model || kindLabel[x.kind]}</div></span>
               </a>
             );
           })}
@@ -268,6 +268,10 @@ function TopTalkers({ d }: { d: DashData }) {
                 <div className="row-between">
                   <strong className="small ellipsis">{c.name}</strong>
                   <span className="small muted">{bytes(c.total)}</span>
+                </div>
+                <div className="muted small mono talker-addr">
+                  <span title="MAC address">{c.mac}</span>
+                  {c.ip && <span title="IP address">{c.ip}</span>}
                 </div>
                 <Meter value={c.total / max} />
               </div>
