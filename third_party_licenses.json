@@ -27,7 +27,7 @@
   },
   {
     "name": "github.com/coder/websocket",
-    "version": "v1.8.14",
+    "version": "v1.8.15",
     "ecosystem": "go",
     "license": "ISC",
     "url": "https://pkg.go.dev/github.com/coder/websocket",
@@ -92,7 +92,7 @@
   },
   {
     "name": "github.com/gosnmp/gosnmp",
-    "version": "v1.42.1",
+    "version": "v1.47.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/github.com/gosnmp/gosnmp",
@@ -118,7 +118,7 @@
   },
   {
     "name": "github.com/miekg/dns",
-    "version": "v1.1.68",
+    "version": "v1.1.73",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/github.com/miekg/dns",
@@ -268,7 +268,7 @@
   },
   {
     "name": "modernc.org/sqlite",
-    "version": "v1.62.0",
+    "version": "v1.63.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/modernc.org/sqlite",
@@ -306,14 +306,14 @@
   },
   {
     "name": "cytoscape",
-    "version": "3.30.2",
+    "version": "3.35.0",
     "ecosystem": "npm",
     "license": "MIT",
     "url": "https://www.npmjs.com/package/cytoscape",
     "files": [
       {
         "name": "LICENSE",
-        "text": "Copyright (c) 2016-2024, The Cytoscape Consortium.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of\nthis software and associated documentation files (the “Software”), to deal in\nthe Software without restriction, including without limitation the rights to\nuse, copy, modify, merge, publish, distribute, sublicense, and/or sell copies\nof the Software, and to permit persons to whom the Software is furnished to do\nso, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
+        "text": "Copyright (c) 2016-2026, The Cytoscape Consortium.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of\nthis software and associated documentation files (the “Software”), to deal in\nthe Software without restriction, including without limitation the rights to\nuse, copy, modify, merge, publish, distribute, sublicense, and/or sell copies\nof the Software, and to permit persons to whom the Software is furnished to do\nso, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
       }
     ]
   },
