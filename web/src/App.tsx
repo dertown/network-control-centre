@@ -12,7 +12,23 @@ import { Icon, IconName } from "./icons";
 // load doesn't pay for Cytoscape (Topology) and the other pages' code up front.
 // (`any` because each page takes different props; App passes the right ones below.)
 const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, name: K) =>
-  lazy(() => load().then((m) => ({ default: m[name] })));
+  lazy(() => load().then((m) => ({ default: m[name] }), reloadForNewBuild));
+
+/**
+ * A tab left open across an upgrade still runs the old build, whose page files the server no
+ * longer has. Reload once to pick up the new build; if the page still fails within a minute,
+ * the error is real, so let PageBoundary show it.
+ */
+function reloadForNewBuild(err: unknown): never {
+  const key = "ncc-reloaded-for-build";
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(key)) || 0; } catch { /* storage blocked */ }
+  if (Date.now() - last > 60_000) {
+    try { sessionStorage.setItem(key, String(Date.now())); } catch { /* storage blocked */ }
+    location.reload();
+  }
+  throw err;
+}
 const Topology = named(() => import("./pages/Topology"), "Topology");
 const Devices = named(() => import("./pages/Devices"), "Devices");
 const VLANs = named(() => import("./pages/VLANs"), "VLANs");
