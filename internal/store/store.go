@@ -109,6 +109,16 @@ var migrations = []string{
 		PRIMARY KEY (client_ip, site, hour)
 	)`,
 	`CREATE INDEX IF NOT EXISTS dns_queries_hour ON dns_queries(hour)`,
+	// dns_local_queries counts lookups of names inside the home network (nas.home.lan) per
+	// client address, full name and hour: which device asks for which server.
+	`CREATE TABLE IF NOT EXISTS dns_local_queries (
+		client_ip TEXT NOT NULL,
+		name TEXT NOT NULL,
+		hour INTEGER NOT NULL,
+		count INTEGER NOT NULL,
+		PRIMARY KEY (client_ip, name, hour)
+	)`,
+	`CREATE INDEX IF NOT EXISTS dns_local_queries_hour ON dns_local_queries(hour)`,
 	// vm_inventory holds the latest virtual machine list from each Proxmox or VMware connection.
 	`CREATE TABLE IF NOT EXISTS vm_inventory (
 		target_id INTEGER PRIMARY KEY REFERENCES targets(id) ON DELETE CASCADE,

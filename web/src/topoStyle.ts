@@ -28,6 +28,7 @@ function dotURI(fill: string, ring: string) {
 export function topoStyle(): cytoscape.StylesheetStyle[] {
   const ink = cssVar("--ink"), quiet = cssVar("--muted"), lineStrong = cssVar("--line-strong"),
     surface = cssVar("--surface"), surface2 = cssVar("--surface-2"), bad = cssVar("--bad"), warn = cssVar("--warn"), good = cssVar("--good");
+  const accent = cssVar("--accent"), dnsC = cssVar("--c3"), linkC = cssVar("--c5");
   const tone: Record<string, string> = {
     internet: cssVar("--info"),
     gateway: cssVar("--c1"),
@@ -138,6 +139,26 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
     // hovering a device lights up what it is connected to
     { selector: ".hover-fade", style: { opacity: 0.18 } },
     { selector: "edge.hl", style: { "line-opacity": 1, opacity: 1, "z-index": 10 } },
+    // data flow: traffic summed up the tree, DNS lookups, server links and port forwards
+    { selector: "edge.flow-quiet", style: { "line-opacity": 0.3, "text-opacity": 0 } },
+    { selector: "edge.flow", style: {
+      width: "data(flowW)", "line-color": accent, "line-style": "dashed", "line-dash-pattern": [12, 7], "line-opacity": 0.85,
+      label: "data(flowLabel)", "text-opacity": 1, color: ink, "text-border-color": accent,
+    } },
+    { selector: "edge.flow-dns, edge.flow-link, edge.flow-in", style: {
+      width: "data(flowW)", "line-style": "dashed", "line-dash-pattern": [5, 5], "curve-style": "unbundled-bezier",
+      "control-point-distances": [70], "control-point-weights": [0.5], "target-arrow-shape": "triangle", "arrow-scale": 0.9,
+      "text-rotation": "autorotate", "font-size": 9.5, "z-index": 5,
+    } },
+    { selector: "edge.flow-dns", style: { "line-color": dnsC, "target-arrow-color": dnsC, "text-border-color": dnsC } },
+    { selector: "edge.flow-up", style: { "control-point-distances": [-50] } },
+    { selector: "edge.flow-link", style: { "line-color": linkC, "target-arrow-color": linkC, "text-border-color": linkC, "control-point-distances": [-90] } },
+    { selector: "edge.flow-in", style: { "line-color": bad, "target-arrow-color": bad, "text-border-color": bad, "control-point-distances": [120] } },
+    // the lines' labels show when their device is hovered, so the map stays readable
+    { selector: "edge.flow-dns.hl, edge.flow-link.hl, edge.flow-in.hl", style: { "text-opacity": 1 } },
+    { selector: "edge.flow[origin = 'client']", style: { "text-opacity": 0 } },
+    { selector: "edge.flow[origin = 'client'].hl", style: { "text-opacity": 1 } },
+    { selector: "node[?flowNode]", style: { "border-style": "dashed", "border-color": dnsC, "font-weight": 600, color: ink } },
   ];
   // @types/cytoscape lags behind the library (no underlay-* yet), so the sheet is typed loosely
   return sheet as unknown as cytoscape.StylesheetStyle[];

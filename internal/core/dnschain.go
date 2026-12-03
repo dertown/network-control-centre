@@ -219,3 +219,44 @@ func adminURL(a string) string {
 	}
 	return ""
 }
+
+// ResolverInfo is one DNS server connection's resolver, for the data-flow map: the
+// addresses clients use and where it sends internet queries.
+type ResolverInfo struct {
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	Addresses []string `json:"addresses"`
+	// Forwarders are the upstream resolvers internet queries go to. Empty with Known set
+	// means the server resolves from the root servers itself.
+	Forwarders []string `json:"forwarders,omitempty"`
+	Known      bool     `json:"known"`
+}
+
+// Resolvers lists the enabled DNS server connections with their last resolver status.
+func Resolvers(ctx context.Context, db *sql.DB, targets *Targets) ([]ResolverInfo, error) {
+	all, err := targets.List(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := resolverStatuses(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	var out []ResolverInfo
+	for _, t := range all {
+		if !t.Enabled || t.Category != CategoryDNS {
+			continue
+		}
+		r := ResolverInfo{ID: t.ID, Name: t.Name}
+		if st, ok := statuses[t.ID]; ok && len(st.Addresses) > 0 {
+			r.Addresses = st.Addresses
+		} else {
+			r.Addresses = resolverAddresses(&t)
+		}
+		if st, ok := statuses[t.ID]; ok && st.Forwarding != nil {
+			r.Forwarders, r.Known = st.Forwarding.Servers, true
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}

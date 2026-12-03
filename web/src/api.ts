@@ -247,7 +247,25 @@ export interface TrafficClient {
   down_bytes: number; up_bytes: number; down_rate: number; up_rate: number; uptime_s?: number;
   apps?: AppUsage[]; online: boolean; window_down: number; window_up: number; sites?: SiteCount[];
 }
-export interface DNSLogStatus { enabled: boolean; listen?: string; received: number; last_message?: string; senders?: string[] }
+export interface DNSLogStatus {
+  enabled: boolean; listen?: string; received: number; last_message?: string; senders?: string[]; sender_queries?: Record<string, number>;
+}
+/** The topology map's data-flow view (GET /api/flows). */
+export interface FlowClient {
+  id: string; name: string; ip?: string; parent?: string; network?: string; online: boolean;
+  down: number; up: number; down_rate: number; up_rate: number; lookups: number; sites?: SiteCount[];
+}
+export interface FlowDNS {
+  ip: string; node?: string; name: string; role: "router" | "server" | "public"; networks?: string[];
+  forwarders?: string[]; known: boolean; queries: number; logging: boolean;
+}
+export interface FlowLink { from: string; to: string; kind: "lookup" | "runs-on"; count?: number; names?: string[] }
+export interface FlowInbound { to?: string; ip: string; name: string; protocol: string; external_port: string; forward_port: string; source?: string }
+export interface FlowView {
+  window: string; taken_at?: string; clients: FlowClient[]; dns: FlowDNS[]; links: FlowLink[];
+  unresolved?: { name: string; count: number; from: string[] }[]; inbound: FlowInbound[]; sites: SiteCount[];
+  wan_upstream?: string[]; dns_log: DNSLogStatus; limits: string[]; names?: Record<string, string>;
+}
 export interface TrafficView {
   window: string; taken_at?: string; dpi: boolean; dpi_notes?: string[]; dpi_sources?: string[]; categories: AppUsage[];
   clients: TrafficClient[]; sites: SiteCount[]; unmatched_sources?: string[]; dns_log: DNSLogStatus;

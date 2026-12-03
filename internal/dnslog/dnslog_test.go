@@ -114,6 +114,40 @@ func TestCollectorServe(t *testing.T) {
 	if s := c.Status(); !s.Enabled || len(s.Senders) != 1 {
 		t.Errorf("status: %+v", s)
 	}
+	local, err := c.LocalLookups(ctx, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(local) != 1 || local[0].ClientIP != "192.168.1.70" || local[0].Name != "nas.home.lan" || local[0].Count != 1 {
+		t.Errorf("local lookups: %+v", local)
+	}
+	deadline = time.Now().Add(time.Second)
+	for c.Status().SenderQueries["127.0.0.1"] < 5 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := c.Status().SenderQueries["127.0.0.1"]; n != 5 {
+		t.Errorf("queries from the resolver: %d", n)
+	}
+}
+
+func TestLocalName(t *testing.T) {
+	cases := map[string]string{
+		"NAS.home.lan.":             "nas.home.lan",
+		"pve1":                      "pve1",
+		"printer.local":             "printer.local",
+		"www.youtube.com":           "",
+		"61.1.168.192.in-addr.arpa": "",
+		"_ipp._tcp.local":           "",
+		"wpad":                      "",
+		"wpad.home.lan":             "",
+		"localhost":                 "",
+		"192.168.1.1":               "",
+	}
+	for in, want := range cases {
+		if got := LocalName(in); got != want {
+			t.Errorf("LocalName(%q) = %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestCollectorRefusesUnknownSender(t *testing.T) {

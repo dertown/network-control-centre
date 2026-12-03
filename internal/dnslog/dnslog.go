@@ -27,9 +27,11 @@ type Collector struct {
 
 	mu       sync.Mutex
 	pending  map[key]int64
+	local    map[key]int64 // lookups of names inside the home network, by full name
 	lastMsg  time.Time
 	received int64
 	senders  map[string]time.Time
+	bySender map[string]int64
 	listen   string
 }
 
@@ -45,6 +47,8 @@ type Status struct {
 	Received int64     `json:"received"`
 	LastMsg  time.Time `json:"last_message,omitempty"`
 	Senders  []string  `json:"senders,omitempty"`
+	// SenderQueries counts the queries each resolver sent since NCC started.
+	SenderQueries map[string]int64 `json:"sender_queries,omitempty"`
 }
 
 // Status reports what the collector has seen since NCC started.
@@ -58,31 +62,59 @@ func (c *Collector) Status() Status {
 	for s := range c.senders {
 		st.Senders = append(st.Senders, s)
 	}
+	if len(c.bySender) > 0 {
+		st.SenderQueries = make(map[string]int64, len(c.bySender))
+		for s, n := range c.bySender {
+			st.SenderQueries[s] = n
+		}
+	}
 	sort.Strings(st.Senders)
 	return st
 }
 
-// Add counts one query. Names that are local or not sites are ignored.
+// Add counts one query: internet names by site, names inside the home network (nas.home.lan)
+// by full name, so the map can show which device looks up which server. Reverse lookups and
+// addresses are ignored.
 func (c *Collector) Add(q Query) {
 	site := Site(q.Name)
+	local := ""
+	if site == "" {
+		local = LocalName(q.Name)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.received++
 	c.lastMsg = time.Now().UTC()
-	if site == "" {
-		return
+	hour := q.Time.Truncate(time.Hour).Unix()
+	switch {
+	case site != "":
+		if c.pending == nil {
+			c.pending = map[key]int64{}
+		}
+		c.pending[key{q.From.String(), site, hour}]++
+	case local != "":
+		if c.local == nil {
+			c.local = map[key]int64{}
+		}
+		c.local[key{q.From.String(), local, hour}]++
 	}
-	if c.pending == nil {
-		c.pending = map[key]int64{}
+}
+
+// countSender adds one message from a resolver.
+func (c *Collector) countSender(addr string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.bySender == nil {
+		c.bySender = map[string]int64{}
 	}
-	c.pending[key{q.From.String(), site, q.Time.Truncate(time.Hour).Unix()}]++
+	c.bySender[addr]++
 }
 
 // Flush writes pending counts to the database and drops counts older than Retain.
 func (c *Collector) Flush(ctx context.Context) error {
 	c.mu.Lock()
-	p := c.pending
-	c.pending = nil
+	p, lp := c.pending, c.local
+	c.pending, c.local = nil, nil
 	retain := c.Retain
 	c.mu.Unlock()
 	if retain <= 0 {
@@ -99,7 +131,17 @@ func (c *Collector) Flush(ctx context.Context) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM dns_queries WHERE hour < ?`, time.Now().Add(-retain).Unix()); err != nil {
+	for k, n := range lp {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dns_local_queries (client_ip, name, hour, count) VALUES (?,?,?,?)
+			ON CONFLICT (client_ip, name, hour) DO UPDATE SET count = count + excluded.count`, k.ip, k.site, k.hour, n); err != nil {
+			return err
+		}
+	}
+	cut := time.Now().Add(-retain).Unix()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM dns_queries WHERE hour < ?`, cut); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM dns_local_queries WHERE hour < ?`, cut); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -153,6 +195,45 @@ func (c *Collector) TopSites(ctx context.Context, since time.Time, limit int) (m
 		}
 		out[ip] = l
 	}
+	return out, nil
+}
+
+// LocalLookup is how often one client looked up one name inside the home network.
+type LocalLookup struct {
+	ClientIP string `json:"client_ip"`
+	Name     string `json:"name"`
+	Count    int64  `json:"count"`
+}
+
+// LocalLookups returns every client's lookups of home-network names since a time, most
+// looked up first.
+func (c *Collector) LocalLookups(ctx context.Context, since time.Time) ([]LocalLookup, error) {
+	if err := c.Flush(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := c.DB.QueryContext(ctx, `SELECT client_ip, name, SUM(count) FROM dns_local_queries
+		WHERE hour >= ? GROUP BY client_ip, name`, since.Truncate(time.Hour).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LocalLookup
+	for rows.Next() {
+		var l LocalLookup
+		if err := rows.Scan(&l.ClientIP, &l.Name, &l.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].ClientIP+out[i].Name < out[j].ClientIP+out[j].Name
+	})
 	return out, nil
 }
 
@@ -223,7 +304,8 @@ func (c *Collector) handle(ctx context.Context, conn net.Conn) {
 	if c.senders == nil {
 		c.senders = map[string]time.Time{}
 	}
-	c.senders[ap.Addr().Unmap().String()] = time.Now()
+	sender := ap.Addr().Unmap().String()
+	c.senders[sender] = time.Now()
 	c.mu.Unlock()
 	go func() { <-ctx.Done(); _ = conn.Close() }()
 	r := bufio.NewReader(conn)
@@ -246,6 +328,7 @@ func (c *Collector) handle(ctx context.Context, conn net.Conn) {
 		}
 		if ok {
 			c.Add(q)
+			c.countSender(sender)
 		} else {
 			c.mu.Lock()
 			c.received++
