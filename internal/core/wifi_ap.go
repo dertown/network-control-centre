@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -524,7 +525,7 @@ func PlanAPChange(snap *inventory.Snapshot, deviceID string, req APRequest, safe
 		}
 		switch {
 		case c.IP == safe.ViewerIP:
-			mustKeep = append(mustKeep, conn{"your own connection to NCC (" + firstOf(c.Name, c.IP) + ")", c.Band, c.SSID})
+			mustKeep = append(mustKeep, conn{"your own connection to NCC (" + cmp.Or(c.Name, c.IP) + ")", c.Band, c.SSID})
 		case hasStr(safe.SelfIPs, c.IP):
 			mustKeep = append(mustKeep, conn{"NCC's own connection (" + c.IP + ")", c.Band, c.SSID})
 		}
@@ -874,15 +875,6 @@ func sortedBands(m map[string]*inventory.Radio) []string {
 	order := map[string]int{"2.4": 0, "5": 1, "6": 2}
 	sort.Slice(out, func(i, j int) bool { return order[out[i]] < order[out[j]] })
 	return out
-}
-
-func firstOf(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 func capFirst(s string) string {

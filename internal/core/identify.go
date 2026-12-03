@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -328,7 +329,7 @@ func newIdentifier(src Sources) *identifier {
 		}
 		id.dnsByIP[ip] = append(id.dnsByIP[ip], d)
 		for _, n := range []string{strings.ToLower(d.Name), shortName(d.Name)} {
-			if n != "" && !contains(id.dnsByName[n], ip) {
+			if n != "" && !slices.Contains(id.dnsByName[n], ip) {
 				id.dnsByName[n] = append(id.dnsByName[n], ip)
 			}
 		}
@@ -590,15 +591,6 @@ func nonEmpty(xs ...string) []string {
 		}
 	}
 	return out
-}
-
-func contains(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
 }
 
 func (id *identifier) add(f *fact) {

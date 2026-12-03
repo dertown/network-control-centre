@@ -50,30 +50,38 @@ const SIEM = named(() => import("./pages/SIEM"), "SIEM");
 const Assistant = named(() => import("./pages/Assistant"), "Assistant");
 const About = named(() => import("./pages/About"), "About");
 
-// The side menu, in order. admin pages are hidden from other roles (the API enforces it too).
-const pages = [
-  { id: "dashboard", label: "Dashboard", icon: "dashboard", group: "Monitor" },
-  { id: "topology", label: "Topology", icon: "topology", group: "Monitor" },
-  { id: "devices", label: "Devices", icon: "devices", group: "Monitor" },
-  { id: "hosts", label: "IP Scanner", icon: "radar", group: "Monitor" },
-  { id: "vms", label: "Virtual Machines", icon: "vm", group: "Monitor" },
-  { id: "storage", label: "Storage", icon: "nas", group: "Monitor" },
-  { id: "traffic", label: "Traffic", icon: "traffic", group: "Monitor" },
-  { id: "firewall", label: "Firewall", icon: "firewall", group: "Monitor" },
-  { id: "vlans", label: "VLANs", icon: "vlan", group: "Configure" },
-  { id: "wifi", label: "Wi-Fi", icon: "wifi", group: "Configure" },
-  { id: "iot", label: "IoT Devices", icon: "plug", group: "Configure" },
-  { id: "assistant", label: "AI Assistant", icon: "sparkle", group: "Configure" },
-  { id: "dns", label: "DNS", icon: "dns", group: "Services" },
-  { id: "dhcp", label: "DHCP", icon: "dhcp", group: "Services" },
-  { id: "vault", label: "Vault & Certificates", icon: "vault", group: "Services" },
-  { id: "ca", label: "Certificate Authority", icon: "shield", group: "Services" },
-  { id: "deploy", label: "Certificate Deployment", icon: "upload", group: "Services" },
-  { id: "settings", label: "Settings", icon: "settings", group: "Administration" },
-  { id: "audit", label: "Audit Log", icon: "audit", group: "Administration", admin: true },
-  { id: "siem", label: "SIEM Forwarding", icon: "shield", group: "Administration", admin: true },
-  { id: "about", label: "About", icon: "info", group: "Administration" },
-] as const;
+// The side menu, in order. Each entry is a section; a section with several tabs shows a tab bar
+// above its page. Every tab keeps its own route (#/vault, #/ca, #/deploy...), so links and
+// bookmarks from before pages were grouped keep working. admin tabs (and sections whose tabs
+// are all admin-only) are hidden from other roles; the API enforces it too.
+interface Tab { id: string; label: string; admin?: boolean }
+interface Section { id: string; label: string; icon: IconName; group: string; tabs: Tab[] }
+const one = (id: string, label: string, icon: IconName, group: string): Section => ({ id, label, icon, group, tabs: [{ id, label }] });
+const sections: Section[] = [
+  one("dashboard", "Dashboard", "dashboard", "Monitor"),
+  one("topology", "Topology", "topology", "Monitor"),
+  { id: "devices", label: "Devices", icon: "devices", group: "Monitor", tabs: [
+    { id: "devices", label: "Network devices" }, { id: "hosts", label: "IP scanner" }] },
+  { id: "traffic", label: "Traffic & Firewall", icon: "traffic", group: "Monitor", tabs: [
+    { id: "traffic", label: "Traffic" }, { id: "firewall", label: "Firewall" }] },
+  one("vms", "Virtual Machines", "vm", "Monitor"),
+  one("storage", "Storage", "nas", "Monitor"),
+  one("vlans", "VLANs", "vlan", "Configure"),
+  one("wifi", "Wi-Fi", "wifi", "Configure"),
+  one("iot", "IoT Devices", "plug", "Configure"),
+  one("assistant", "AI Assistant", "sparkle", "Configure"),
+  { id: "dns", label: "DNS & DHCP", icon: "dns", group: "Services", tabs: [
+    { id: "dns", label: "DNS" }, { id: "dhcp", label: "DHCP" }] },
+  { id: "certs", label: "Certificates", icon: "vault", group: "Services", tabs: [
+    { id: "vault", label: "Vault & certificates" }, { id: "ca", label: "Certificate Authority" }, { id: "deploy", label: "Deployment" }] },
+  one("settings", "Settings", "settings", "Administration"),
+  { id: "audit", label: "Audit & SIEM", icon: "audit", group: "Administration", tabs: [
+    { id: "audit", label: "Audit log", admin: true }, { id: "siem", label: "SIEM forwarding", admin: true }] },
+  one("about", "About", "info", "Administration"),
+];
+
+/** sectionOf finds the section a route (tab id) belongs to. */
+const sectionOf = (page: string) => sections.find((s) => s.tabs.some((t) => t.id === page))!;
 
 type Theme = "system" | "light" | "dark";
 
@@ -93,11 +101,11 @@ function applyTheme(t: Theme) {
   window.dispatchEvent(new Event("ncc-theme"));
 }
 
-type PageId = (typeof pages)[number]["id"];
+type PageId = string;
 
 function currentPage(): PageId {
   const h = window.location.hash.replace("#/", "").split("?")[0];
-  return (pages.find((p) => p.id === h)?.id ?? "dashboard") as PageId;
+  return sections.some((s) => s.tabs.some((t) => t.id === h)) ? h : "dashboard";
 }
 
 export default function App() {
@@ -106,6 +114,9 @@ export default function App() {
   const [vault, setVault] = useState<VaultStatus | null>(null);
   const [page, setPage] = useState<PageId>(currentPage());
   const tick = useLive(state === "ready");
+  // the tab last open in each section, so the side menu returns to it
+  const [lastTab, setLastTab] = useState<Record<string, string>>({});
+  useEffect(() => setLastTab((m) => ({ ...m, [sectionOf(page).id]: page })), [page]);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   useEffect(() => applyTheme(theme), [theme]);
 
@@ -144,9 +155,13 @@ export default function App() {
     setState("login");
   };
 
-  const visible = pages.filter((p) => !("admin" in p) || user.role === "admin");
-  const groups = [...new Set(visible.map((p) => p.group))];
-  const current = pages.find((p) => p.id === page)!;
+  const isAdmin = user.role === "admin";
+  const tabsFor = (s: Section) => s.tabs.filter((t) => !t.admin || isAdmin);
+  const visible = sections.filter((s) => tabsFor(s).length > 0);
+  const groups = [...new Set(visible.map((s) => s.group))];
+  const section = sectionOf(page);
+  const tabs = tabsFor(section);
+  const tab = section.tabs.find((t) => t.id === page)!;
 
   return (
     <div className="shell">
@@ -158,9 +173,9 @@ export default function App() {
         {groups.map((g) => (
           <div key={g}>
             <div className="nav-group">{g}</div>
-            {visible.filter((p) => p.group === g).map((p) => (
-              <a key={p.id} href={`#/${p.id}`} className={page === p.id ? "active" : ""} aria-current={page === p.id ? "page" : undefined}>
-                <Icon name={p.icon as IconName} size={17} />{p.label}
+            {visible.filter((s) => s.group === g).map((s) => (
+              <a key={s.id} href={`#/${tabsFor(s).find((t) => t.id === lastTab[s.id])?.id ?? tabsFor(s)[0].id}`} className={section === s ? "active" : ""} aria-current={section === s ? "page" : undefined}>
+                <Icon name={s.icon} size={17} />{s.label}
               </a>
             ))}
           </div>
@@ -177,7 +192,11 @@ export default function App() {
       </nav>
       <div className="content">
         <header className="topbar">
-          <div className="crumbs"><Icon name={current.icon as IconName} size={15} /> {current.group} / <b>{current.label}</b></div>
+          <div className="crumbs">
+            <Icon name={section.icon} size={15} />
+            <span className="crumb-path">{section.group} /{tabs.length > 1 && ` ${section.label} /`}</span>
+            <b>{tabs.length > 1 ? tab.label : section.label}</b>
+          </div>
           <div className="grow" />
           <span className="live" title="Updates arrive live from the server"><span className="live-dot" />Live</span>
           <div className="theme-switch" role="group" aria-label="Colour theme">
@@ -188,10 +207,18 @@ export default function App() {
             ))}
           </div>
         </header>
-        <main><PageBoundary key={page}><Suspense fallback={<p className="muted">Loading…</p>}>
+        <main>
           {vault && (vault.sealed || !vault.initialized) && (
-            <SealedBanner status={vault} isAdmin={user.role === "admin"} onUnsealed={setVault} />
+            <SealedBanner status={vault} isAdmin={isAdmin} onUnsealed={setVault} />
           )}
+          {tabs.length > 1 && (
+            <nav className="seg section-tabs" aria-label={section.label}>
+              {tabs.map((t) => (
+                <a key={t.id} href={`#/${t.id}`} className={t.id === page ? "on" : ""} aria-current={t.id === page ? "page" : undefined}>{t.label}</a>
+              ))}
+            </nav>
+          )}
+          <PageBoundary key={page}><Suspense fallback={<p className="muted">Loading…</p>}>
           {page === "dashboard" && <Dashboard tick={tick} />}
           {page === "topology" && <Topology tick={tick} user={user} />}
           {page === "devices" && <Devices tick={tick} />}
@@ -213,7 +240,8 @@ export default function App() {
           {page === "audit" && <Audit />}
           {page === "siem" && <SIEM tick={tick} user={user} />}
           {page === "about" && <About />}
-        </Suspense></PageBoundary></main>
+          </Suspense></PageBoundary>
+        </main>
       </div>
     </div>
   );

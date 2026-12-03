@@ -1,7 +1,7 @@
 // Switching-loop helpers shared by the Topology map and the Dashboard: labels, severity
 // tones and the clickable list of loops.
 import { Loop } from "./api";
-import { ago } from "./live";
+import { ago } from "./format";
 import { Icon } from "./icons";
 
 export const loopKindLabel: Record<Loop["kind"], string> = {

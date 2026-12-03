@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, AppUsage, SiteCount, TrafficClient, TrafficView } from "../api";
 import { ago, bytes, rate } from "../format";
 import { Tile } from "../ui";
+import { hashParam } from "../route";
 
 const windows = [
   { id: "1h", label: "Last hour" },
@@ -11,9 +12,6 @@ const windows = [
   { id: "7d", label: "Last 7 days" },
   { id: "session", label: "Since each client connected" },
 ];
-
-// bytes and rate moved to format.ts; re-exported for pages that still import them from here.
-export { bytes, rate } from "../format";
 
 function appLabel(a: AppUsage): string {
   return a.name || `${a.category} (app ${a.app})`;
@@ -41,7 +39,7 @@ function Bar({ value, max }: { value: number; max: number }) {
 }
 
 export function Traffic({ tick }: { tick: number }) {
-  const [win, setWin] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("window") ?? "24h");
+  const [win, setWin] = useState(() => hashParam("window") ?? "24h");
   const [view, setView] = useState<TrafficView | null>(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");

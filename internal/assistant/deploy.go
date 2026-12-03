@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -27,7 +28,7 @@ func (s *Service) MakePlan(ctx context.Context, p *Picture, provider, goal, by s
 			return nil, err
 		}
 		k, _ := KindByID(provider)
-		plan.Model = firstOf(st.Model, k.DefaultModel)
+		plan.Model = cmp.Or(st.Model, k.DefaultModel)
 		prompt, err := Prompt(p, base, goal)
 		if err != nil {
 			return nil, err

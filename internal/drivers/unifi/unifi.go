@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/dertown/network-control-centre/internal/catalog"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -24,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/drivers"
 	inv "github.com/dertown/network-control-centre/internal/inventory"
 	"github.com/dertown/network-control-centre/internal/netutil"

@@ -43,19 +43,19 @@ This first release (the MVP) covers:
   free. Devices still on an old address are flagged, with a button to reconnect them. Every
   change is previewed first and audited. Changes need a UniFi account with a
   Network role that can change settings (Site Admin or Full Management), not View Only.
-- **Firewall rules and port forwards (read-only)**: the **Firewall** page lists the router's
+- **Firewall rules and port forwards (read-only)**: the **Firewall** tab (Monitor → Traffic & Firewall) lists the router's
   zone-based firewall policies (UniFi Network 9+) or older rule sets (WAN_IN, LAN_IN...), with
   zones, networks, address and port groups and clients named, and every port forward with where it
   lands and who may reach it. "Enabled only" is on by default; UniFi's built-in policies are
   hidden unless you ask for them. A View Only account is enough.
-- **DHCP** (Services → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control
+- **DHCP** (Services → DNS & DHCP → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control
   API, with the `lease_cmds` hook) and **Pi-hole v6**, with its pools, exclusions, leases and reservations,
   and the **free addresses** in each pool (not leased, not reserved, not excluded and not used by any
   device the network reports). Addresses used inside a pool without a lease (a static address DHCP could
   hand out twice) are flagged. **Release leases** one at a time or in bulk, after a preview that warns
   about devices still online; reservations are never touched and every release is audited. A UniFi
   router's own DHCP is listed read-only (its API has no lease table to release from).
-- **IP scanner and rogue-device hunt** (Monitor → IP Scanner): every device NCC has seen, by MAC, from the
+- **IP scanner and rogue-device hunt** (Monitor → Devices → IP scanner): every device NCC has seen, by MAC, from the
   routers, switches and DHCP servers it reads, with its address, the addresses it used, **how long it has
   been on the network** (first seen) and when it was last seen. Approve the devices you know; the
   **rogue device hunt** flags devices online that nobody approved, devices new in the last 24 hours,
@@ -193,7 +193,7 @@ This first release (the MVP) covers:
   lives in the vault. Every deployment shows a preview of each file, edit and command first, keeps the old
   files as `.ncc-bak`, then checks that the server now serves the new certificate. See
   [Deploying certificates](#deploying-certificates).
-- **SIEM forwarding** (Administration → SIEM Forwarding; add a connection under the **SIEM** group): NCC
+- **SIEM forwarding** (Administration → Audit & SIEM → SIEM forwarding; add a connection under the **SIEM** group): NCC
   sends its audit log (sign-ins, failed sign-ins, every change and export) and the network events it notices
   while polling (a connection going down and coming back, switching loops, storage health changes) to
   **Splunk Enterprise Security** (HTTP Event Collector; the optional REST API shows the Splunk version and

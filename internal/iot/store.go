@@ -1,6 +1,7 @@
 package iot
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dertown/network-control-centre/internal/inventory"
+	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
 // Device is one IoT device: what the network last saw of it and what people recorded.
@@ -270,9 +272,9 @@ func List(ctx context.Context, db *sql.DB) ([]Device, error) {
 				d.UpdatedAt = &t
 			}
 		}
-		d.Name = firstOf(d.Label, d.Hostname, d.MAC)
+		d.Name = cmp.Or(d.Label, d.Hostname, d.MAC)
 		if d.Type == "" {
-			d.Type = firstOf(d.AutoType, TypeOther)
+			d.Type = cmp.Or(d.AutoType, TypeOther)
 		}
 		d.Issues = []string{}
 		out = append(out, d)
@@ -343,38 +345,8 @@ func DefaultIoTNetwork(n inventory.Network) bool {
 
 // NormMAC lowercases a MAC address and uses colons; it returns "" for anything else.
 func NormMAC(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.NewReplacer("-", ":", ".", "").Replace(s)
-	if len(s) == 12 && !strings.Contains(s, ":") {
-		var b strings.Builder
-		for i := 0; i < 12; i += 2 {
-			if i > 0 {
-				b.WriteByte(':')
-			}
-			b.WriteString(s[i : i+2])
-		}
-		s = b.String()
-	}
-	if len(s) != 17 {
-		return ""
-	}
-	for i, r := range s {
-		if i%3 == 2 {
-			if r != ':' {
-				return ""
-			}
-		} else if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return ""
-		}
-	}
-	return s
-}
-
-func firstOf(ss ...string) string {
-	for _, s := range ss {
-		if s != "" {
-			return s
-		}
+	if s = netutil.NormMAC(s); netutil.ValidMAC(s) {
+		return s
 	}
 	return ""
 }

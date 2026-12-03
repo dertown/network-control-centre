@@ -344,7 +344,7 @@ func parseWS(raw []byte) (*wsResp, string) {
 		}
 	}
 	// WSManFault carries the numeric code as an attribute
-	if m := regexp.MustCompile(`Code="(\d+)"`).FindSubmatch(raw); m != nil && len(fault) > 0 {
+	if m := faultCodeRe.FindSubmatch(raw); m != nil && len(fault) > 0 {
 		fault = append(fault, "("+string(m[1])+")")
 	}
 	return out, strings.Join(fault, " ")
@@ -358,6 +358,9 @@ func attr(t xml.StartElement, name string) string {
 	}
 	return ""
 }
+
+// faultCodeRe finds a WSManFault's numeric code; compiled once, not per response.
+var faultCodeRe = regexp.MustCompile(`Code="(\d+)"`)
 
 var clixmlRe = regexp.MustCompile(`<S S="Error">(.*?)</S>`)
 

@@ -3,6 +3,7 @@ package ca
 import (
 	"crypto/x509"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -80,7 +81,7 @@ func Suggest(records []HostRecord, holders []Holder, permitted []string, now tim
 				s.Alias = strings.TrimSuffix(v, ".")
 				continue
 			}
-			if ip := net.ParseIP(v); ip != nil && !contains(s.IPs, ip.String()) {
+			if ip := net.ParseIP(v); ip != nil && !slices.Contains(s.IPs, ip.String()) {
 				s.IPs = append(s.IPs, ip.String())
 			}
 		}
@@ -146,15 +147,6 @@ func Suggest(records []HostRecord, holders []Holder, permitted []string, now tim
 func hasName(c *x509.Certificate, n string) bool {
 	for _, d := range c.DNSNames {
 		if strings.EqualFold(d, n) {
-			return true
-		}
-	}
-	return false
-}
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
 			return true
 		}
 	}

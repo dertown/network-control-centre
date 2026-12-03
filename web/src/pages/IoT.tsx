@@ -9,6 +9,7 @@ import { Icon, IconName } from "../icons";
 import { Modal, PageHeader, PageLoading, Tile } from "../ui";
 import { pollNow } from "../connections";
 import { SmartHome } from "./SmartHome";
+import { hashParam, loadPref, savePref } from "../route";
 
 const TITLE = "IoT Devices";
 
@@ -32,15 +33,11 @@ type Tab = "inventory" | "controls";
 type Group = "location" | "type" | "network";
 type Show = "all" | "attention" | "unassigned" | "ignored";
 
-function loadPref<T extends string>(key: string, ok: readonly T[], def: T): T {
-  try { const v = localStorage.getItem(key) as T; return ok.includes(v) ? v : def; } catch { return def; }
-}
-function savePref(key: string, v: string) { try { localStorage.setItem(key, v); } catch { /* storage blocked */ } }
 
 /** IoT is the page: a tab bar over the inventory and the smart home controls. */
 export function IoT({ tick, user }: { tick: number; user: User }) {
   const [tab, setTab] = useState<Tab>(() => {
-    const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab");
+    const q = hashParam("tab");
     return q === "controls" || q === "inventory" ? q : loadPref("ncc-iot-tab", ["inventory", "controls"] as const, "inventory");
   });
   useEffect(() => savePref("ncc-iot-tab", tab), [tab]);

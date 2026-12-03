@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -372,7 +373,7 @@ func applyAPChange(dev map[string]any, ch drivers.APChange) (map[string]any, err
 				continue
 			}
 			o = cloneMap(o)
-			o["enabled"] = !contains(offList, wid)
+			o["enabled"] = !slices.Contains(offList, wid)
 			seen[wid+"|"+code] = true
 			out = append(out, o)
 		}
@@ -406,15 +407,6 @@ func applyAPChange(dev map[string]any, ch drivers.APChange) (map[string]any, err
 		return nil, fmt.Errorf("unifi: nothing to change")
 	}
 	return body, nil
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // UpdateWLAN implements drivers.WiFiWriter.
