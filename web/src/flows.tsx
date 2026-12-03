@@ -108,8 +108,10 @@ export function FlowCards({ flow, nodes, nets, win, onPick }: Props) {
           </ul>
         )}
         {!flow.dns_log.enabled
-          ? <p className="muted small">DNS query logging is off, so lookups per device are not counted.</p>
-          : <p className="muted small">Query log: {flow.dns_log.received.toLocaleString()} queries received{flow.dns_log.last_message ? `, last ${ago(flow.dns_log.last_message)}` : ""}.</p>}
+          ? <p className="muted small">DNS query logging is off, so lookups per device are not counted. Add <code>dns_log</code> to NCC's config, then use <a href="#/dns">Fix on the DNS check</a> to point the Recursor at it.</p>
+          : flow.dns_log.received
+            ? <p className="muted small">Query log: {flow.dns_log.received.toLocaleString()} queries received{flow.dns_log.last_message ? `, last ${ago(flow.dns_log.last_message)}` : ""}.</p>
+            : <p className="muted small">No query logs yet. <a href="#/dns">Fix on the DNS check</a> points the Recursor at NCC.</p>}
       </section>
 
       <section className="card flow-wide">

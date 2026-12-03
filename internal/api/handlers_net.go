@@ -12,6 +12,7 @@ import (
 
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/core"
+	"github.com/dertown/network-control-centre/internal/dnscheck"
 	"github.com/dertown/network-control-centre/internal/dhcp"
 	"github.com/dertown/network-control-centre/internal/dns"
 	"github.com/dertown/network-control-centre/internal/drivers"
@@ -433,6 +434,14 @@ func (s *Server) dnsCheck(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if servers, err := core.DNSResolvers(r.Context(), s.Store.DB, s.Targets); err == nil {
+		st := s.DNSLog.Status()
+		q := dnscheck.QueryLog{On: s.DNSLog != nil, Listen: st.Listen, Senders: st.Senders}
+		if s.DNSLog != nil {
+			q.Allows = s.DNSLog.Allows
+		}
+		rep.Checks = append(rep.Checks, dnscheck.QueryLogChecks(servers, q)...)
 	}
 	writeJSON(w, 200, rep)
 }

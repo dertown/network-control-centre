@@ -237,6 +237,15 @@ func (c *Collector) LocalLookups(ctx context.Context, since time.Time) ([]LocalL
 	return out, nil
 }
 
+// Allows reports whether a resolver at ip may send query logs (dns_log.allow).
+func (c *Collector) Allows(ip string) bool {
+	if c == nil {
+		return false
+	}
+	a, err := netip.ParseAddr(ip)
+	return err == nil && c.allowed(a)
+}
+
 func (c *Collector) allowed(a netip.Addr) bool {
 	if len(c.Allow) == 0 {
 		return true

@@ -81,7 +81,7 @@ function DNSChainCard({ tick, servers, canPoll, canFix }: { tick: number; server
                   <strong>Fix: </strong>{c.fix}
                   {c.fix_url && <> <a href={c.fix_url} target={c.fix_url.startsWith("#") ? undefined : "_blank"} rel="noreferrer">
                     {c.fix_url.startsWith("#") ? "Open Settings" : "Open the router"}</a></>}
-                  {c.action === "recursor-api" && c.target && canFix && (
+                  {(c.action === "recursor-api" || c.action === "recursor-query-log") && c.target && canFix && (
                     <div><button className="primary small-btn" onClick={() => setFixing(c)}>Fix</button></div>
                   )}
                 </div>
@@ -97,6 +97,7 @@ function DNSChainCard({ tick, servers, canPoll, canFix }: { tick: number; server
       )}
       {fixing && fixing.target && (
         <RecursorFix target={fixing.target} name={servers.find((s) => s.id === fixing.target)?.name ?? fixing.subject}
+          queryLog={fixing.action === "recursor-query-log"}
           onClose={(changed) => { setFixing(null); if (changed) load(); }} />
       )}
     </section>

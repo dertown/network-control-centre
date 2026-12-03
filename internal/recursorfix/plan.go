@@ -60,6 +60,10 @@ type Facts struct {
 	AuthUnit   string            `json:"auth_unit,omitempty"`
 	AuthConfig string            `json:"auth_config,omitempty"`
 	Current    map[string]string `json:"current"` // the Recursor's settings now (api-key masked)
+	// QueryLog lists where the Recursor sends protobuf query logs now (empty: nowhere).
+	QueryLog []string `json:"query_log,omitempty"`
+	// LuaConfig is the Recursor's Lua configuration file, when old-style settings name one.
+	LuaConfig string `json:"lua_config,omitempty"`
 }
 
 // Step is one change, shown exactly as it will run.
@@ -126,6 +130,10 @@ type Options struct {
 	Now time.Time
 	// Key, when set, is used as the api-key instead of a random one (tests).
 	Key string
+	// QueryLog is NCC's DNS query log receiver as the server reaches it ("192.168.1.247:4242").
+	// When set, the plan also makes the Recursor send its query logs there (protobuf), unless
+	// it already does.
+	QueryLog string
 }
 
 const masked = "•••• (kept in NCC's vault)"
@@ -279,6 +287,21 @@ func Inspect(ctx context.Context, c Conn, o Options) (*Plan, error) {
 		}
 	}
 
+	// query logging: where the Recursor sends protobuf logs now, and what to add
+	ql := queryLogNeed{}
+	if o.QueryLog != "" {
+		ql, err = planQueryLog(ctx, c, f, cur, raw, o)
+		if err != nil {
+			return nil, err
+		}
+		if ql.warning != "" {
+			p.Warnings = append(p.Warnings, ql.warning)
+		}
+		if ql.confKey != "" {
+			vals = append(vals, kv{"lua-config-file", ql.confKey})
+		}
+	}
+
 	var diff []string
 	var content []byte
 	if f.Style == "yaml" {
@@ -286,18 +309,45 @@ func Inspect(ctx context.Context, c Conn, o Options) (*Plan, error) {
 		if err != nil {
 			return nil, fmt.Errorf("editing %s: %w", f.ConfigFile, err)
 		}
+		if ql.yaml {
+			var d []string
+			content, d, err = addYAMLProtobuf(content, o.QueryLog)
+			if err != nil {
+				return nil, fmt.Errorf("editing %s: %w", f.ConfigFile, err)
+			}
+			diff = append(diff, d...)
+		}
 	} else {
 		content, diff = editConf(raw, vals, o.Now, "PowerDNS Recursor settings for Network Control Centre")
 	}
 	recChanged := string(content) != string(raw)
-	restartRec := recChanged
+	restartRec := recChanged || ql.luaFile != ""
 
+	// 0. the Lua file with the protobufServer line (old-style settings), written before the
+	// main file names it
+	if ql.luaFile != "" {
+		title := "Send DNS query logs to NCC (" + o.QueryLog + ")"
+		if ql.luaExists {
+			bak := ql.luaFile + ".ncc-bak-" + stamp
+			p.Steps = append(p.Steps, Step{Title: "Back up " + path.Base(ql.luaFile), Command: "cp -p " + shQuote(ql.luaFile) + " " + shQuote(bak)})
+			p.actions = append(p.actions, action{title: "Back up " + path.Base(ql.luaFile), cmd: "cp -p " + shQuote(ql.luaFile) + " " + shQuote(bak)})
+			p.rollback = append([]string{"cp -p " + shQuote(bak) + " " + shQuote(ql.luaFile)}, p.rollback...)
+		} else {
+			p.rollback = append([]string{"rm -f " + shQuote(ql.luaFile)}, p.rollback...)
+		}
+		p.Steps = append(p.Steps, Step{Title: title, File: ql.luaFile, Diff: []string{"+ " + ql.luaLine},
+			Note: "Only queries are sent (not answers). NCC keeps hourly counts per client and site, not single lookups."})
+		p.actions = append(p.actions, action{title: title, file: ql.luaFile, content: ql.luaContent, change: true})
+	}
 	// 1. the Recursor's own file, checked before anything is restarted
 	if recChanged {
 		bak := f.ConfigFile + ".ncc-bak-" + stamp
 		title := "Turn on the web server and API"
 		if resolverMode {
 			title = "Make the Recursor answer on port 53 and turn on its API"
+		}
+		if ql.yaml || ql.confKey != "" {
+			title += ", and send DNS query logs to NCC"
 		}
 		p.Steps = append(p.Steps,
 			Step{Title: "Back up " + path.Base(f.ConfigFile), Command: "cp -p " + shQuote(f.ConfigFile) + " " + shQuote(bak)},
@@ -1122,7 +1172,7 @@ func checkYAML(b []byte) error {
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		return err
 	}
-	for _, sec := range []string{"incoming", "recursor", "webservice"} {
+	for _, sec := range []string{"incoming", "recursor", "webservice", "logging"} {
 		if v, ok := doc[sec]; ok && v != nil {
 			if _, ok := v.(map[string]any); !ok {
 				return fmt.Errorf("%s is not a section", sec)

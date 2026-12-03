@@ -357,10 +357,18 @@ func (s *Server) fixPlan(w http.ResponseWriter, r *http.Request) {
 			opts.ISP = rep.ISP
 		}
 	}
+	if ql := s.queryLogAddress(o.Host, opts.NCCAddress); ql != "" {
+		opts.QueryLog = ql
+	}
 	plan, err := recursorfix.Inspect(ctx, conn, opts)
 	if err != nil {
 		writeErr(w, 502, err.Error())
 		return
+	}
+	if opts.QueryLog != "" && !s.DNSLog.Allows(o.Host) {
+		if ip := net.ParseIP(o.Host); ip != nil {
+			plan.Warnings = append(plan.Warnings, "NCC's dns_log.allow doesn't include "+o.Host+", so NCC will refuse its query logs. Add it to dns_log.allow in NCC's config.yaml (or ncc_dns_log in terraform.tfvars) and restart NCC.")
+		}
 	}
 	// remember the login (and pin the host key) for the next fix
 	if in.Remember {
@@ -437,6 +445,25 @@ func (s *Server) fixApply(w http.ResponseWriter, r *http.Request) {
 	_ = s.Audit.Record(r.Context(), actor(r), "dns.recursor.fix", "target/"+t.Name,
 		map[string]any{"host": pf.plan.Host, "mode": pf.plan.Mode, "ok": res.OK, "rolled_back": res.RolledBack, "error": res.Error, "url": res.URL})
 	writeJSON(w, 200, map[string]any{"result": res, "mode": pf.plan.Mode})
+}
+
+// queryLogAddress is NCC's DNS query log receiver as the DNS server at host reaches it
+// ("192.168.1.247:4242"), or "" when dns_log is off.
+func (s *Server) queryLogAddress(host, self string) string {
+	if s.DNSLog == nil {
+		return ""
+	}
+	_, port, err := net.SplitHostPort(s.DNSLog.Status().Listen)
+	if err != nil || port == "" || port == "0" {
+		return ""
+	}
+	if self == "" {
+		self = sourceAddress(host)
+	}
+	if self == "" {
+		return ""
+	}
+	return net.JoinHostPort(self, port)
 }
 
 // sourceAddress is NCC's own address on the way to host (what the server sees connections

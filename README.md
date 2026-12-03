@@ -364,7 +364,12 @@ type. It uses three sources, each optional beyond the first:
    `terraform apply`; it writes the section and opens the port on the VM firewall to the
    resolver only: `ncc_dns_log = { allow = ["192.168.1.70"] }`.
 
-   Then point the resolver at it. PowerDNS Recursor 5 (`recursor.yml`):
+   Then point the resolver at it. For a PowerDNS Recursor NCC can do this itself: on the DNS
+   page the router DNS check gets a "query log" line per DNS server, and its **Fix** logs in over
+   SSH, previews the change (a `logging.protobuf_servers` entry in the YAML settings, or a
+   `protobufServer` line in the Lua config file for old-style settings), backs the files up,
+   restarts the Recursor and puts everything back if it doesn't come up. By hand, PowerDNS
+   Recursor 5 (`recursor.yml`, or `recursor.conf` when it holds YAML):
 
    ```yaml
    logging:

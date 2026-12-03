@@ -172,27 +172,15 @@ func DNSChain(ctx context.Context, db *sql.DB, targets *Targets) (dnscheck.Repor
 	if err != nil {
 		return dnscheck.Report{}, err
 	}
-	statuses, err := resolverStatuses(ctx, db)
+	servers, err := dnsResolvers(ctx, db, all)
 	if err != nil {
 		return dnscheck.Report{}, err
 	}
 	byName := map[string]Target{}
-	var servers []dnscheck.Resolver
 	for _, t := range all {
-		if !t.Enabled {
-			continue
+		if t.Enabled {
+			byName[t.Name] = t
 		}
-		byName[t.Name] = t
-		if t.Category != CategoryDNS {
-			continue
-		}
-		r := dnscheck.Resolver{ID: t.ID, Name: t.Name, ISP: dnscheck.SplitList(t.Options[OptISPDNS])}
-		if st, ok := statuses[t.ID]; ok {
-			r.Addresses, r.Forwarding, r.NoResolver, r.Error, r.Live = st.Addresses, st.Forwarding, st.NoResolver, st.Error, st.Live
-		} else {
-			r.Addresses = resolverAddresses(&t)
-		}
-		servers = append(servers, r)
 	}
 	var routers []dnscheck.Router
 	for _, s := range snaps {
@@ -203,6 +191,36 @@ func DNSChain(ctx context.Context, db *sql.DB, targets *Targets) (dnscheck.Repor
 		routers = append(routers, dnscheck.Router{Name: s.Target, Kind: t.Kind, URL: adminURL(t.Address), Networks: s.Networks})
 	}
 	return dnscheck.Evaluate(routers, servers), nil
+}
+
+// DNSResolvers lists the enabled DNS server connections as the DNS check sees them.
+func DNSResolvers(ctx context.Context, db *sql.DB, targets *Targets) ([]dnscheck.Resolver, error) {
+	all, err := targets.List(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	return dnsResolvers(ctx, db, all)
+}
+
+func dnsResolvers(ctx context.Context, db *sql.DB, all []Target) ([]dnscheck.Resolver, error) {
+	statuses, err := resolverStatuses(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	var servers []dnscheck.Resolver
+	for _, t := range all {
+		if !t.Enabled || t.Category != CategoryDNS {
+			continue
+		}
+		r := dnscheck.Resolver{ID: t.ID, Name: t.Name, ISP: dnscheck.SplitList(t.Options[OptISPDNS])}
+		if st, ok := statuses[t.ID]; ok {
+			r.Addresses, r.Forwarding, r.NoResolver, r.Error, r.Live = st.Addresses, st.Forwarding, st.NoResolver, st.Error, st.Live
+		} else {
+			r.Addresses = resolverAddresses(&t)
+		}
+		servers = append(servers, r)
+	}
+	return servers, nil
 }
 
 // adminURL turns a connection address into a link a browser can open, or "".
