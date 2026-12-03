@@ -15,6 +15,8 @@ import (
 const (
 	CategoryDevice = "device"
 	CategoryDNS    = "dns"
+	// CategoryDHCP is a DHCP server (Windows DHCP, Kea, Pi-hole).
+	CategoryDHCP = "dhcp"
 	// CategoryHypervisor is a Proxmox VE or VMware vCenter/ESXi connection.
 	CategoryHypervisor = "hypervisor"
 	// CategoryStorage is a NAS, SMB or NFS server, or a storage device read over SNMP.
@@ -76,7 +78,7 @@ func (r *Targets) Create(ctx context.Context, t *Target) error {
 	if !nameRe.MatchString(t.Name) {
 		return errors.New("name may use letters, digits, dot, dash and underscore (max 63)")
 	}
-	if t.Category != CategoryDevice && t.Category != CategoryDNS && t.Category != CategoryHypervisor && t.Category != CategoryStorage &&
+	if t.Category != CategoryDevice && t.Category != CategoryDNS && t.Category != CategoryDHCP && t.Category != CategoryHypervisor && t.Category != CategoryStorage &&
 		t.Category != CategorySmartHome && t.Category != CategorySIEM {
 		return fmt.Errorf("unknown category %q", t.Category)
 	}

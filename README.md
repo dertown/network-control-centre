@@ -48,6 +48,22 @@ This first release (the MVP) covers:
   zones, networks, address and port groups and clients named, and every port forward with where it
   lands and who may reach it. "Enabled only" is on by default; UniFi's built-in policies are
   hidden unless you ask for them. A View Only account is enough.
+- **DHCP** (Services → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control
+  API, with the `lease_cmds` hook) and **Pi-hole v6**, with its pools, exclusions, leases and reservations,
+  and the **free addresses** in each pool (not leased, not reserved, not excluded and not used by any
+  device the network reports). Addresses used inside a pool without a lease (a static address DHCP could
+  hand out twice) are flagged. **Release leases** one at a time or in bulk, after a preview that warns
+  about devices still online; reservations are never touched and every release is audited. A UniFi
+  router's own DHCP is listed read-only (its API has no lease table to release from).
+- **IP scanner and rogue-device hunt** (Monitor → IP Scanner): every device NCC has seen, by MAC, from the
+  routers, switches and DHCP servers it reads, with its address, the addresses it used, **how long it has
+  been on the network** (first seen) and when it was last seen. Approve the devices you know; the
+  **rogue device hunt** flags devices online that nobody approved, devices new in the last 24 hours,
+  several MACs on one address (a conflict or ARP spoofing), addresses outside their network (a static
+  address or a rogue DHCP server) and private (randomised) MACs. A device never seen before raises a
+  **new-device alert** on the page and the Dashboard, and a `network.new_device` event for your SIEM.
+  Admins can **sweep a subnet** (private, up to a /22) from the NCC server to find addresses nothing else
+  reports.
 - **PowerDNS**: browse zones and records; add, edit and delete records with a preview step;
   matching **PTR records are created and removed automatically** in your reverse zone.
 - **DNS zones and VLANs** (DNS → Zones & VLANs): create zones and **subdomains** (e.g. `iot.home.lan`,
@@ -447,13 +463,16 @@ For servers NCC can log in to, **Certificate Deployment** has two more server ty
 ## Try it without touching your network
 
 ```sh
-go run ./cmd/ncc-mock      # pretend UniFi :9443, PowerDNS :9081, Proxmox VE :9006, vCenter :9007
+go run ./cmd/ncc-mock      # pretend UniFi :9443, PowerDNS :9081, Proxmox VE :9006, vCenter :9007, Pi-hole :9180, Kea :9800
 ./bin/ncc -config config.example.yaml
 ```
 
 To fill the Traffic page's site lists too, uncomment `dns_log` in the config and run
 `go run ./cmd/ncc-mock -dnslog localhost:4242`. Add `-loops` to cable two switching loops into the
 pretend network.
+
+For the DHCP and IP Scanner pages, add a Pi-hole at `http://localhost:9180` (password `demo-password`)
+and an ISC Kea at `http://localhost:9800` (user `ncc`, password `demo-password`).
 
 Add a UniFi console at `https://localhost:9443` (user `ncc`, password `demo-password`) and a
 PowerDNS server at `http://localhost:9081` (API key `demo-pdns-key`, Recursor API URL
@@ -479,7 +498,7 @@ How the pieces fit together (polling, live updates, the vault, the UI's conventi
 
 ```
 cmd/ncc/                 server entry point
-cmd/ncc-mock/            pretend UniFi, PowerDNS, Proxmox VE, vCenter, QNAP, Synology and Home Assistant
+cmd/ncc-mock/            pretend UniFi, PowerDNS, Proxmox VE, vCenter, QNAP, Synology, Home Assistant, Pi-hole and Kea
 internal/api/            HTTP API, auth middleware, static UI
 internal/auth/           users, Argon2id, TOTP, sessions, roles
 internal/audit/          hash-chained audit log

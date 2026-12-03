@@ -61,7 +61,7 @@ export interface Client {
   parent_port?: string; network?: string; vlan?: number; network_id?: string; ssid?: string;
 }
 export interface Target {
-  id: number; kind: string; category: "device" | "dns" | "hypervisor" | "storage" | "smarthome" | "siem"; name: string; address: string;
+  id: number; kind: string; category: "device" | "dns" | "dhcp" | "hypervisor" | "storage" | "smarthome" | "siem"; name: string; address: string;
   options: Record<string, string>; secret_path: string; enabled: boolean; last_poll?: string; last_error: string;
 }
 /** One input of a connection form, described by the server (see internal/catalog). */
@@ -449,3 +449,35 @@ export interface WiFiPlan {
   ssid: SSID; changes: { setting: string; from: string; to: string }[]; warnings: string[];
   resolves: WiFiFinding[]; remaining: WiFiFinding[];
 }
+
+// ---- DHCP and the IP scanner ----
+export interface DHCPRange { start: string; end: string }
+export interface DHCPUsage { size: number; leased: number; reserved: number; seen: number; free: number }
+export interface DHCPScope {
+  id: string; name: string; subnet: string; pools: DHCPRange[] | null; exclusions?: DHCPRange[]; gateway?: string; lease_secs?: number; active: boolean;
+  usage: DHCPUsage; free: string[]; unleased?: { ip: string; mac: string; name?: string }[];
+}
+export interface DHCPLease {
+  ip: string; mac?: string; hostname?: string; scope: string; expires?: string; reservation?: boolean; state?: string;
+  online: boolean; known_as?: string; approved: boolean;
+}
+export interface DHCPSource {
+  id: number; name: string; kind: string; address: string; enabled: boolean; last_error?: string; taken_at?: string;
+  router?: boolean; can_release: boolean; warnings?: string[]; scopes: DHCPScope[]; leases: DHCPLease[];
+}
+export interface ReleasePlan { server: string; leases: DHCPLease[]; warnings: string[] }
+export interface ReleaseResult { ip: string; ok: boolean; error?: string }
+
+export interface NetHost {
+  mac: string; ip?: string; name?: string; vendor?: string; network?: string; vlan?: number; wired: boolean; source?: string;
+  first_seen: string; last_seen: string; ips?: string[]; approved: boolean; approved_by?: string; approved_at?: string; note?: string;
+  online: boolean; lease?: { server: string; expires?: string; reservation?: boolean }; flags?: string[];
+}
+export interface HostFinding { code: string; severity: "high" | "medium" | "low"; title: string; detail: string; macs: string[] }
+export interface HostsView {
+  hosts: NetHost[]; findings: HostFinding[]; sources: number;
+  stats: { total: number; online: number; unknown: number; new_24h: number; approved: number };
+}
+export interface NewDeviceEvent { id: number; time: string; message: string; fields?: Record<string, string> }
+export interface ScanResult { ip: string; ports: number[]; name?: string; mac?: string; known_as?: string; unmanaged: boolean }
+export interface ScanReport { subnet: string; addresses: number; results: ScanResult[] }

@@ -56,6 +56,8 @@ type rawNetwork struct {
 	// DHCP and DNS (LAN networks). With dhcpd_dns_enabled off, DHCP hands out the
 	// gateway itself as the DNS server.
 	DHCPEnabled    bool   `json:"dhcpd_enabled"`
+	DHCPStart      string `json:"dhcpd_start"`
+	DHCPStop       string `json:"dhcpd_stop"`
 	DHCPDNSEnabled bool   `json:"dhcpd_dns_enabled"`
 	DHCPDNS1       string `json:"dhcpd_dns_1"`
 	DHCPDNS2       string `json:"dhcpd_dns_2"`
@@ -93,6 +95,9 @@ func networkDNS(r rawNetwork, gatewayDNS []string) *inv.NetworkDNS {
 		return nil
 	}
 	d := &inv.NetworkDNS{DHCP: r.DHCPEnabled, Domain: strings.TrimSuffix(strings.TrimSpace(r.DomainName), ".")}
+	if r.DHCPEnabled {
+		d.DHCPStart, d.DHCPStop = strings.TrimSpace(r.DHCPStart), strings.TrimSpace(r.DHCPStop)
+	}
 	if p, err := netip.ParsePrefix(strings.TrimSpace(r.IPSubnet)); err == nil {
 		d.Gateway = p.Addr().String()
 	}

@@ -180,6 +180,15 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/smarthome/matter/check", a(s.matterCheck))
 	mux.Handle("POST /api/smarthome/matter/pair", a(s.matterPair))
 
+	mux.Handle("GET /api/dhcp", v(s.listDHCP))
+	mux.Handle("POST /api/dhcp/release/plan", o(s.dhcpReleasePlan))
+	mux.Handle("POST /api/dhcp/release", a(s.dhcpRelease))
+	mux.Handle("GET /api/hosts", v(s.listHosts))
+	mux.Handle("GET /api/hosts/events", v(s.hostEvents))
+	mux.Handle("POST /api/hosts/approve", o(s.approveHosts))
+	mux.Handle("DELETE /api/hosts/{mac}", a(s.forgetHost))
+	mux.Handle("POST /api/hosts/scan", a(s.scanSubnet))
+
 	mux.Handle("GET /api/dns/check", v(s.dnsCheck))
 	mux.Handle("POST /api/dns/recursor-fix/{id}/discover", a(s.fixDiscover))
 	mux.Handle("POST /api/dns/recursor-fix/{id}/use", a(s.fixUse))

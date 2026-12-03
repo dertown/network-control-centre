@@ -1,0 +1,288 @@
+// DHCP page: every DHCP server NCC reads (Windows DHCP, Kea, Pi-hole) and the networks a router
+// hands out addresses on itself, with each scope's leases and free addresses. Leases can be
+// released (where the server allows it) through a preview that says what will happen.
+import { useMemo, useState } from "react";
+import { api, DHCPLease, DHCPScope, DHCPSource, ReleasePlan, ReleaseResult, User } from "../api";
+import { ago } from "../format";
+import { Icon } from "../icons";
+import { Meter } from "../charts";
+import { Modal, PageHeader, PageLoading, SourceBanners, Tile } from "../ui";
+import { ConnectionPicker, RefreshButton, useConnectionAdder, useSourceData } from "../connections";
+
+const addGroup = "dhcp";
+const kindLabel: Record<string, string> = { windowsdhcp: "Windows DHCP", kea: "ISC Kea", pihole: "Pi-hole", router: "Router" };
+
+function leaseLeft(iso?: string): string {
+  if (!iso) return "";
+  const s = (new Date(iso).getTime() - Date.now()) / 1000;
+  if (s <= 0) return "expired";
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min left`;
+  if (s < 86400 * 2) return `${Math.round(s / 3600)} h left`;
+  return `${Math.round(s / 86400)} days left`;
+}
+
+export function DHCP({ tick, user }: { tick: number; user: User }) {
+  const { data: sources, err, busy, refetch, refresh } = useSourceData<{ sources: DHCPSource[] }, DHCPSource[]>(
+    "/api/dhcp", tick, (d) => d.filter((s) => !s.router), (r) => r.sources);
+  const adder = useConnectionAdder(addGroup, user, refetch);
+  const [pick, setPick] = useState<string>("all");
+  const isAdmin = user.role === "admin";
+
+  const live = useMemo(() => (sources ?? []).filter((s) => s.enabled && s.taken_at), [sources]);
+  const scopes = live.flatMap((s) => s.scopes);
+  const size = scopes.reduce((n, s) => n + s.usage.size, 0);
+  const free = scopes.reduce((n, s) => n + s.usage.free, 0);
+  const leases = live.flatMap((s) => s.leases.filter((l) => !l.reservation));
+  const reservations = live.reduce((n, s) => n + s.leases.filter((l) => l.reservation).length, 0);
+  const unleased = scopes.reduce((n, s) => n + (s.unleased?.length ?? 0), 0);
+  const tight = scopes.filter((s) => s.usage.size > 0 && s.usage.free / s.usage.size < 0.1);
+
+  if (!sources) return <PageLoading title="DHCP" err={err} />;
+
+  if (live.length === 0 && sources.filter((s) => !s.router).length === 0) {
+    return (
+      <>
+        <h1>DHCP</h1>
+        <p className="muted lede">See every lease and free address on your DHCP servers, and release leases you no longer need.</p>
+        <section className="card">
+          <div className="empty" style={{ alignItems: "flex-start", textAlign: "left", padding: 0 }}>
+            <span className="tile-icon"><Icon name="dhcp" size={17} /></span>
+            <p style={{ margin: "4px 0 10px" }}>
+              No DHCP server connected yet. Windows DHCP Server (over WinRM), ISC Kea (its control API) and Pi-hole (v6 API) can be read
+              and their leases released from here. A UniFi router's own DHCP shows up here on its own once the router is connected.
+            </p>
+          </div>
+          {isAdmin ? <ConnectionPicker group={addGroup} onDone={refetch} primary /> : <p className="muted small">Ask an admin to add your DHCP server.</p>}
+        </section>
+      </>
+    );
+  }
+
+  const key = (s: DHCPSource) => `${s.router ? "r" : "d"}${s.id}-${s.name}`;
+  const shown = pick === "all" ? live : live.filter((s) => key(s) === pick);
+
+  return (
+    <>
+      <PageHeader title="DHCP">
+        {adder.button}
+        <RefreshButton user={user} busy={busy} onClick={refresh} />
+      </PageHeader>
+      {adder.panel}
+      <p className="muted lede">
+        {live.length} server{live.length === 1 ? "" : "s"} · {scopes.length} scope{scopes.length === 1 ? "" : "s"}
+        {live[0]?.taken_at && <> · updated {ago(live[0].taken_at)}</>}
+      </p>
+      {err && <div className="error block">{err}</div>}
+      <SourceBanners sources={sources.filter((s) => !s.router)} warnings={(s) => (s.enabled ? s.warnings : undefined)} />
+
+      <div className="tiles">
+        <Tile label="Free addresses" icon="dhcp" iconTone="c1" tone={tight.length ? "warn" : undefined}
+          value={<>{free}<small> of {size}</small></>}
+          sub={tight.length ? `${tight.map((s) => s.name || s.subnet).join(", ")} almost full` : "across every pool"}>
+          {size > 0 && <Meter value={(size - free) / size} />}
+        </Tile>
+        <Tile label="Leases" icon="client" iconTone="c2" value={leases.length}
+          sub={`${leases.filter((l) => l.online).length} online now`} />
+        <Tile label="Reservations" icon="lock" iconTone="c3" value={reservations} sub="fixed addresses" />
+        <Tile label="Static in a pool" icon="alert" tone={unleased ? "warn" : undefined} value={unleased}
+          sub={unleased ? "could be handed out twice" : "no conflicts seen"} />
+      </div>
+
+      {live.length > 1 && (
+        <div className="toolbar">
+          <div className="seg" role="group" aria-label="Server">
+            <button className={pick === "all" ? "on" : ""} onClick={() => setPick("all")}>All servers</button>
+            {live.map((s) => <button key={key(s)} className={pick === key(s) ? "on" : ""} onClick={() => setPick(key(s))}>{s.name}</button>)}
+          </div>
+        </div>
+      )}
+
+      {shown.map((s) => <Server key={key(s)} src={s} user={user} onChanged={refetch} />)}
+    </>
+  );
+}
+
+function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChanged: () => void }) {
+  const canRelease = src.can_release && !src.router && user.role !== "viewer";
+  return (
+    <section className="card dhcp-server">
+      <div className="st-head">
+        <span className="kind-chip st-chip"><Icon name={src.router ? "gateway" : "server"} size={18} /></span>
+        <div className="grow-col">
+          <h2 style={{ margin: 0 }}>{src.name}</h2>
+          <div className="muted small">
+            {kindLabel[src.kind] ?? src.kind}{src.address && <> · <span className="mono">{src.address}</span></>}
+            {src.router && " · the router's own DHCP, read-only (its API has no lease table to release from)"}
+          </div>
+        </div>
+      </div>
+      {src.scopes.map((sc) => (
+        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} isAdmin={user.role === "admin"} onChanged={onChanged} />
+      ))}
+      {src.scopes.length === 0 && <p className="muted">This server has no IPv4 scopes.</p>}
+    </section>
+  );
+}
+
+function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
+  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; isAdmin: boolean; onChanged: () => void;
+}) {
+  const [view, setView] = useState<"leases" | "free">("leases");
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [plan, setPlan] = useState<ReleasePlan | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const used = sc.usage.size ? (sc.usage.size - sc.usage.free) / sc.usage.size : 0;
+  const s = q.trim().toLowerCase();
+  const rows = leases.filter((l) => !s || [l.ip, l.mac, l.hostname, l.known_as].some((v) => v?.toLowerCase().includes(s)));
+  const freeRows = sc.free.filter((ip) => !s || ip.includes(s));
+  const toggle = (ip: string) => setSel((old) => { const n = new Set(old); n.has(ip) ? n.delete(ip) : n.add(ip); return n; });
+
+  const preview = async (ips: string[]) => {
+    setNote(null);
+    try {
+      setPlan(await api<ReleasePlan>("POST", "/api/dhcp/release/plan", { id: src.id, ips }));
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+    }
+  };
+  const release = async () => {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      const r = await api<{ ok: boolean; results: ReleaseResult[] }>("POST", "/api/dhcp/release", { id: src.id, ips: plan.leases.map((l) => l.ip), confirm: true });
+      const bad = r.results.filter((x) => !x.ok);
+      setNote(bad.length
+        ? { ok: false, text: `${r.results.length - bad.length} released; ${bad.map((b) => `${b.ip}: ${b.error}`).join("; ")}` }
+        : { ok: true, text: `Released ${r.results.length} lease${r.results.length === 1 ? "" : "s"}: ${r.results.map((x) => x.ip).join(", ")}. The address${r.results.length === 1 ? " is" : "es are"} free to hand out again.` });
+      setSel(new Set());
+      setPlan(null);
+      onChanged();
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+      setPlan(null);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="dhcp-scope">
+      <div className="dhcp-scope-head">
+        <div className="grow-col">
+          <h3>{sc.name || sc.subnet} {sc.name && <span className="mono muted small">{sc.subnet}</span>}
+            {!sc.active && <span className="pill warn">inactive</span>}</h3>
+          <div className="muted small">
+            Pool {(sc.pools ?? []).map((p) => `${p.start} – ${p.end}`).join(", ") || "none"}
+            {sc.exclusions?.length ? <> · excluded {sc.exclusions.map((x) => x.start === x.end ? x.start : `${x.start} – ${x.end}`).join(", ")}</> : null}
+            {sc.gateway && <> · gateway <span className="mono">{sc.gateway}</span></>}
+          </div>
+        </div>
+        <div className="dhcp-usage">
+          <div className="small"><strong>{sc.usage.free}</strong> free of {sc.usage.size}</div>
+          <Meter value={used} />
+          <div className="muted small">{sc.usage.leased} leased · {sc.usage.reserved} reserved{sc.usage.seen ? ` · ${sc.usage.seen} static` : ""}</div>
+        </div>
+      </div>
+
+      {sc.unleased && sc.unleased.length > 0 && (
+        <div className="banner warn small">
+          <Icon name="alert" size={15} />
+          <span>
+            {sc.unleased.map((u) => `${u.name || u.mac} (${u.ip})`).join(", ")} {sc.unleased.length === 1 ? "uses an address" : "use addresses"} inside
+            the pool without a lease. The server could hand {sc.unleased.length === 1 ? "it" : "them"} to another device: add a reservation, or move the
+            device outside the pool.
+          </span>
+        </div>
+      )}
+
+      <div className="toolbar">
+        <div className="seg" role="tablist" aria-label="Show">
+          <button role="tab" aria-selected={view === "leases"} className={view === "leases" ? "on" : ""} onClick={() => setView("leases")}>Leases ({leases.length})</button>
+          <button role="tab" aria-selected={view === "free"} className={view === "free" ? "on" : ""} onClick={() => setView("free")}>Free addresses ({sc.usage.free})</button>
+        </div>
+        <input placeholder={view === "leases" ? "Search IP, MAC or name" : "Search free addresses"} value={q} onChange={(e) => setQ(e.target.value)} />
+        {view === "leases" && canRelease && isAdmin && sel.size > 0 && (
+          <button className="primary" onClick={() => preview([...sel])}>Release {sel.size} selected…</button>
+        )}
+      </div>
+      {note && <div className={`banner ${note.ok ? "good" : "bad"} small`}><Icon name={note.ok ? "check" : "alert"} size={15} /><span>{note.text}</span></div>}
+
+      {view === "leases" ? (
+        <div className="scroll-x">
+          <table className="compact dhcp-table">
+            <thead>
+              <tr>
+                {canRelease && isAdmin && <th aria-label="Select" />}
+                <th>Address</th><th>Device</th><th className="hide-sm">MAC</th><th>Lease</th><th>Status</th>
+                {canRelease && isAdmin && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((l) => (
+                <tr key={l.ip} className={sel.has(l.ip) ? "sel" : ""}>
+                  {canRelease && isAdmin && (
+                    <td>{!l.reservation && <input type="checkbox" checked={sel.has(l.ip)} onChange={() => toggle(l.ip)} aria-label={`Select ${l.ip}`} />}</td>
+                  )}
+                  <td className="mono">{l.ip}</td>
+                  <td>
+                    <div className="iot-name">
+                      <strong>{l.known_as || l.hostname || <span className="muted">unnamed</span>}</strong>
+                      {l.known_as && l.hostname && l.hostname !== l.known_as && <span className="muted small">{l.hostname}</span>}
+                    </div>
+                  </td>
+                  <td className="mono small hide-sm">{l.mac || "—"}</td>
+                  <td className="small">{l.reservation ? <span className="pill">reservation</span> : leaseLeft(l.expires) || (src.router ? "—" : "no expiry")}</td>
+                  <td>
+                    {l.state && l.state !== "Active" && l.state !== "Online" ? <span className="pill warn">{l.state.toLowerCase()}</span>
+                      : l.online ? <span className="pill good">online</span>
+                        : !l.reservation && l.expires && new Date(l.expires).getTime() > Date.now()
+                          ? <span className="pill" title="The lease is active; no router or switch NCC reads reports this device">leased</span>
+                          : <span className="pill">not seen</span>}
+                  </td>
+                  {canRelease && isAdmin && (
+                    <td className="actions">{!l.reservation && <button className="link" onClick={() => preview([l.ip])}>Release</button>}</td>
+                  )}
+                </tr>
+              ))}
+              {rows.length === 0 && <tr><td colSpan={7} className="muted">{leases.length ? "Nothing matches." : "No leases in this scope."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="dhcp-free">
+          {freeRows.length === 0 && <p className="muted">{sc.usage.free ? "Nothing matches." : "The pool is full."}</p>}
+          {freeRows.map((ip) => (
+            <button key={ip} className="pill mono dhcp-ip" title="Copy" onClick={() => navigator.clipboard?.writeText(ip)}>{ip}</button>
+          ))}
+          {sc.usage.free > sc.free.length && <p className="muted small">Showing the first {sc.free.length} of {sc.usage.free} free addresses.</p>}
+          <p className="muted small">Free means inside the pool, not excluded, with no lease or reservation, and not used by any device the network reports. Click one to copy it.</p>
+        </div>
+      )}
+
+      {plan && (
+        <Modal title={`Release ${plan.leases.length} lease${plan.leases.length === 1 ? "" : "s"} on ${plan.server}?`} onClose={() => setPlan(null)}>
+          <p>NCC will ask {plan.server} to delete {plan.leases.length === 1 ? "this lease" : "these leases"}, so the address{plan.leases.length === 1 ? " goes" : "es go"} back
+            into the pool. Reservations are never touched.</p>
+          <table className="compact">
+            <thead><tr><th>Address</th><th>Device</th><th>MAC</th><th>Status</th></tr></thead>
+            <tbody>
+              {plan.leases.map((l) => (
+                <tr key={l.ip}>
+                  <td className="mono">{l.ip}</td><td>{l.known_as || l.hostname || "unnamed"}</td><td className="mono small">{l.mac}</td>
+                  <td>{l.online ? <span className="pill warn">online</span> : <span className="pill">not seen</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {plan.warnings.map((w) => <div key={w} className="banner warn small"><Icon name="alert" size={15} /><span>{w}</span></div>)}
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+            <button onClick={() => setPlan(null)}>Cancel</button>
+            <button className="primary" onClick={release} disabled={busy}>{busy ? "Releasing…" : `Release ${plan.leases.length === 1 ? plan.leases[0].ip : `${plan.leases.length} leases`}`}</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+

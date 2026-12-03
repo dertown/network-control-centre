@@ -19,6 +19,7 @@ import (
 var Groups = []Group{
 	{ID: GroupVirtualization, Label: "Virtualization", Summary: "Hypervisors and clusters: virtual machines, containers and host load."},
 	{ID: GroupDNS, Label: "DNS", Summary: "DNS servers and cloud DNS: browse zones, add and change records."},
+	{ID: GroupDHCP, Label: "DHCP", Summary: "DHCP servers: scopes, leases and free addresses; release a lease."},
 	{ID: GroupRouter, Label: "Routers & Gateways", Summary: "Internet gateways and routers: networks, clients, uplinks."},
 	{ID: GroupFirewall, Label: "Firewalls", Summary: "Firewalls and security gateways: interfaces, neighbours, rules where the API offers them."},
 	{ID: GroupSwitch, Label: "Switches & Access Points", Summary: "Managed switches and Wi-Fi: ports, PoE, LLDP neighbours, clients."},
@@ -31,6 +32,7 @@ var Groups = []Group{
 const (
 	GroupVirtualization = "virtualization"
 	GroupDNS            = "dns"
+	GroupDHCP           = "dhcp"
 	GroupRouter         = "router"
 	GroupFirewall       = "firewall"
 	GroupSwitch         = "switch"

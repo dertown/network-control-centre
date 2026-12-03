@@ -32,6 +32,9 @@ import (
 	"github.com/dertown/network-control-centre/web"
 
 	// drivers and providers register themselves
+	_ "github.com/dertown/network-control-centre/internal/dhcp/kea"
+	_ "github.com/dertown/network-control-centre/internal/dhcp/pihole"
+	_ "github.com/dertown/network-control-centre/internal/dhcp/windowsdhcp"
 	_ "github.com/dertown/network-control-centre/internal/dns/azuredns"
 	_ "github.com/dertown/network-control-centre/internal/dns/bind"
 	_ "github.com/dertown/network-control-centre/internal/dns/powerdns"

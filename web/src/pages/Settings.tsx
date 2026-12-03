@@ -10,7 +10,7 @@ import { Icon } from "../icons";
 
 // The connection table is grouped by what the connections are, in this order.
 const categories: [Target["category"], string][] = [
-  ["device", "Routers, Firewalls & Switches"], ["dns", "DNS"], ["hypervisor", "Virtualization"], ["storage", "Storage"], ["smarthome", "Smart Home"],
+  ["device", "Routers, Firewalls & Switches"], ["dns", "DNS"], ["dhcp", "DHCP"], ["hypervisor", "Virtualization"], ["storage", "Storage"], ["smarthome", "Smart Home"],
   ["siem", "SIEM"],
 ];
 
