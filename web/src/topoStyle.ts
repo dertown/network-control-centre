@@ -157,6 +157,9 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
     // the lines' labels show when their device is hovered, so the map stays readable
     { selector: "edge.flow-dns.hl, edge.flow-link.hl, edge.flow-in.hl", style: { "text-opacity": 1 } },
     { selector: "edge.flow[origin = 'client']", style: { "text-opacity": 0 } },
+    // one device's or client's flow picked: the rest of the map steps back
+    { selector: ".flow-dim", style: { opacity: 0.1 } },
+    { selector: "edge.flow-dns.flow-focus, edge.flow-link.flow-focus, edge.flow-in.flow-focus, edge.flow.flow-focus", style: { "text-opacity": 1, "z-index": 20 } },
     { selector: "edge.flow[origin = 'client'].hl", style: { "text-opacity": 1 } },
     { selector: "node[?flowNode]", style: { "border-style": "dashed", "border-color": dnsC, "font-weight": 600, color: ink } },
   ];

@@ -164,11 +164,14 @@ export function FlowNodeSection({ flow, node, nodes, win, onPick }: { flow: Flow
   const inn = flow.links.filter((l) => l.kind === "lookup" && l.to === node.id);
   const fwd = flow.inbound.filter((f) => f.to === node.id);
   const dns = flow.dns.filter((d) => d.node === node.id);
-  if (!me && !out.length && !inn.length && !fwd.length && !dns.length) return null;
+  if (!me && !out.length && !inn.length && !fwd.length && !dns.length) {
+    return <><h3 className="small">Data flow</h3><p className="muted small">The map shows only this device's path to the internet. Click an empty part of the map to see everything again.</p></>;
+  }
   const Who = ({ id }: { id: string }) => <button className="link" onClick={() => onPick(id)}>{name(id)}</button>;
   return (
     <>
       <h3 className="small">Data flow</h3>
+      <p className="muted small">The map shows only this {node.kind === "client" ? "client" : "device"}'s flow. Click an empty part of the map to see everything again.</p>
       <dl className="kv">
         {me && (<><dt>Traffic</dt><dd>{bytes(me.down)} down, {bytes(me.up)} up</dd></>)}
         {me && (me.down_rate > 0 || me.up_rate > 0) && (<><dt>Now</dt><dd>{rate(me.down_rate)} down, {rate(me.up_rate)} up</dd></>)}

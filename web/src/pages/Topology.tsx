@@ -8,7 +8,7 @@ import { discoveryLabel, kindLabel } from "../live";
 import { IdentityPanel, identityLine, identitySure, RelatedPanel } from "../identity";
 import { cssVar, topoStyle } from "../topoStyle";
 import { clusterID, clusterLinkID, INTERNET, Plan, planLayout, wanLinkID } from "./topoLayout";
-import { applyFlow } from "./topoFlow";
+import { applyFlow, focusFlow } from "./topoFlow";
 import { FlowCards, FlowNodeSection } from "../flows";
 import { Icon } from "../icons";
 import { PortsPanel } from "../ports";
@@ -208,6 +208,19 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
     if (!inst || !flowOn || !flow || !graph || !planRef.current) return;
     return applyFlow(inst, graph, planRef.current, flow);
   }, [built, flowOn, flow]);
+
+  // with data flow on, picking a client or device shows only its flow
+  const focusID = selected?.type === "node" ? selected.node.id : null;
+  const framed = useRef<string | null>(null);
+  useEffect(() => { if (!focusID) framed.current = null; }, [focusID]);
+  useEffect(() => {
+    const inst = cy.current;
+    if (!inst || !flowOn || !flow || !graph || !planRef.current || !focusID) return;
+    // frame the flow when it is picked, not again on every refresh
+    const reframe = framed.current !== focusID;
+    framed.current = focusID;
+    return focusFlow(inst, graph, planRef.current, flow, focusID, reframe);
+  }, [built, flowOn, flow, focusID]);
 
   useEffect(() => { cy.current?.edges().toggleClass("show-label", portLabels); }, [portLabels, graph, grouped, showClients, layoutRun]);
 
