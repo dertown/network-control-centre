@@ -11,6 +11,8 @@
 // QNAP NAS:       https://localhost:9050   user "admin", password "demo-password"
 // Synology NAS:   https://localhost:9051   user "ncc", password "demo-password"
 // Home Assistant: http://localhost:9123    long-lived token "demo-ha-token"
+// Pi-hole (DHCP): http://localhost:9180    password "demo-password"
+// Kea DHCPv4:     http://localhost:9800    user "ncc", password "demo-password"
 //
 // With -loops the pretend network has two switching loops cabled in, for loop detection.
 // With -homelab the Proxmox hosts and their VMs are plugged into the pretend switches, so the
@@ -101,6 +103,15 @@ func main() {
 	go func() {
 		log.Printf("mock Home Assistant on http://localhost:9123 (token demo-ha-token)")
 		log.Fatal(http.ListenAndServe(":9123", mocklab.HomeAssistant("demo-ha-token")))
+	}()
+
+	go func() {
+		log.Printf("mock Pi-hole on http://localhost:9180 (password demo-password)")
+		log.Fatal(http.ListenAndServe(":9180", mocklab.PiHole("demo-password")))
+	}()
+	go func() {
+		log.Printf("mock Kea Control Agent on http://localhost:9800 (user ncc / demo-password)")
+		log.Fatal(http.ListenAndServe(":9800", mocklab.Kea("ncc", "demo-password")))
 	}()
 
 	vc := simulator.VPX()

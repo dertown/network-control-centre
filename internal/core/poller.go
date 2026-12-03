@@ -152,6 +152,12 @@ func (p *Poller) poll(ctx context.Context, t *Target) (_ *inventory.Snapshot, er
 		err := p.checkDNS(ctx, t)
 		p.finish(ctx, t, err, "dns_status", func() map[string]any { return map[string]any{} })
 		return nil, err
+	case CategoryDHCP:
+		inv, err := p.collectDHCP(ctx, t)
+		p.finish(ctx, t, err, "dhcp", func() map[string]any {
+			return map[string]any{"scopes": len(inv.Scopes), "leases": len(inv.Leases)}
+		})
+		return nil, err
 	case CategoryHypervisor:
 		inv, err := p.collectVMs(ctx, t)
 		p.finish(ctx, t, err, "vms", func() map[string]any { return map[string]any{"vms": len(inv.VMs), "hosts": len(inv.Hosts)} })
@@ -184,6 +190,7 @@ func (p *Poller) poll(ctx context.Context, t *Target) (_ *inventory.Snapshot, er
 		return nil, err
 	}
 	p.noteLoops(ctx, t, snap)
+	p.noteHosts(ctx, t, snap)
 	return snap, nil
 }
 

@@ -12,7 +12,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  api, Cert, Client, Device, DNSReport, Firewall, Graph, Loop, NodeRole, PortForward, SmartSource, StorageSource, Target, TrafficView, VMView, WiFiTarget,
+  api, Cert, Client, Device, DNSReport, Firewall, Graph, HostsView, Loop, NodeRole, PortForward, SmartSource, StorageSource, Target, TrafficView, VMView, WiFiTarget,
 } from "../api";
 import { record, recent } from "../history";
 import { IconName } from "../icons";
@@ -34,6 +34,8 @@ export interface DashData {
   smart?: SmartSource[];
   dns?: DNSReport;
   wifi?: WiFiTarget[];
+  /** Every device seen on the network, with the rogue-device findings (IP Scanner). */
+  hosts?: HostsView;
   /** The topology map, for the names people gave devices there. */
   graph?: Graph;
   /** Recent samples for the sparklines (kept per browser tab by history.ts). */
@@ -44,7 +46,7 @@ export interface DashData {
 // or a permissions error) never blanks the rest of the page; it simply keeps its last value.
 async function loadAll(): Promise<Partial<DashData>> {
   const get = <T>(path: string) => api<T>("GET", path).catch(() => undefined);
-  const [devices, clients, targets, certs, loops, traffic, firewall, storage, vms, smart, dns, wifi, graph] = await Promise.all([
+  const [devices, clients, targets, certs, loops, traffic, firewall, storage, vms, smart, dns, wifi, graph, hosts] = await Promise.all([
     get<Device[]>("/api/devices"),
     get<Client[]>("/api/clients"),
     get<Target[]>("/api/targets"),
@@ -58,8 +60,9 @@ async function loadAll(): Promise<Partial<DashData>> {
     get<DNSReport>("/api/dns/check"),
     get<{ targets: WiFiTarget[] }>("/api/wifi"),
     get<Graph>("/api/topology"),
+    get<HostsView>("/api/hosts"),
   ]);
-  const out: Partial<DashData> = { devices, clients, targets, certs, loops, traffic, firewall, vms, dns, graph };
+  const out: Partial<DashData> = { devices, clients, targets, certs, loops, traffic, firewall, vms, dns, graph, hosts };
   if (storage) out.storage = storage.sources ?? [];
   if (smart) out.smart = smart.sources ?? [];
   if (wifi) out.wifi = wifi.targets;
@@ -288,6 +291,34 @@ export function buildAttention(d: DashData): Attention[] {
       title: c.days_left < 0 ? `Certificate ${c.name} has expired` : `Certificate ${c.name} expires in ${plural(c.days_left, "day")}`,
       detail: new Date(c.not_after).toLocaleDateString(undefined, { dateStyle: "medium" }),
     });
+  }
+
+  // rogue-device hunt: shared or out-of-place addresses are critical; new and unknown devices
+  // are one warning each, so a busy network doesn't fill the list
+  if (d.hosts) {
+    const byMAC = new Map(d.hosts.hosts.map((h) => [h.mac, h]));
+    const names = (macs: string[]) => {
+      const n = macs.slice(0, 4).map((m) => { const h = byMAC.get(m); return h?.name || h?.ip || m; });
+      return n.join(", ") + (macs.length > 4 ? ` and ${macs.length - 4} more` : "");
+    };
+    for (const f of d.hosts.findings) {
+      if (f.severity === "high") {
+        out.push({ key: `hosts-${f.code}`, level: "critical", icon: "shield", area: "IP Scanner", href: "#/hosts", title: f.title, detail: names(f.macs) });
+      }
+    }
+    const fresh = d.hosts.findings.find((f) => f.code === "new");
+    if (fresh) {
+      out.push({ key: "hosts-new", level: "warning", icon: "shield", area: "IP Scanner", href: "#/hosts",
+        title: `${plural(fresh.macs.length, "new device")} joined the network today`, detail: names(fresh.macs) });
+    }
+    const unknown = d.hosts.findings.find((f) => f.code === "unknown");
+    if (unknown && d.hosts.stats.approved > 0) {
+      const old = unknown.macs.filter((m) => !fresh?.macs.includes(m));
+      if (old.length) {
+        out.push({ key: "hosts-unknown", level: "warning", icon: "shield", area: "IP Scanner", href: "#/hosts",
+          title: `${plural(old.length, "device")} online that nobody approved`, detail: names(old) });
+      }
+    }
   }
 
   for (const t of (d.targets ?? []).filter((x) => x.enabled && x.last_error)) {

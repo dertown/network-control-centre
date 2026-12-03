@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dertown/network-control-centre/internal/core"
+	"github.com/dertown/network-control-centre/internal/dhcp"
 	"github.com/dertown/network-control-centre/internal/dns"
 	"github.com/dertown/network-control-centre/internal/drivers"
 	"github.com/dertown/network-control-centre/internal/hypervisor"
@@ -27,7 +28,7 @@ func (s *Server) bg() context.Context {
 }
 
 func (s *Server) listDrivers(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string][]string{"device": drivers.Kinds(), "dns": dns.Kinds(), "hypervisor": hypervisor.Kinds(), "storage": storage.Kinds(), "smarthome": smarthome.Kinds(), "siem": siem.Kinds()})
+	writeJSON(w, 200, map[string][]string{"device": drivers.Kinds(), "dns": dns.Kinds(), "dhcp": dhcp.Kinds(), "hypervisor": hypervisor.Kinds(), "storage": storage.Kinds(), "smarthome": smarthome.Kinds(), "siem": siem.Kinds()})
 }
 
 // ---- targets ----
@@ -58,6 +59,8 @@ func providerRegistered(category, kind string) error {
 		_, err = drivers.Get(kind)
 	case core.CategoryDNS:
 		_, err = dns.Get(kind)
+	case core.CategoryDHCP:
+		_, err = dhcp.Get(kind)
 	case core.CategoryHypervisor:
 		_, err = hypervisor.Get(kind)
 	case core.CategoryStorage:
@@ -67,7 +70,7 @@ func providerRegistered(category, kind string) error {
 	case core.CategorySIEM:
 		_, err = siem.Get(kind)
 	default:
-		err = errors.New("category must be device, dns, hypervisor, storage, smarthome or siem")
+		err = errors.New("category must be device, dns, dhcp, hypervisor, storage, smarthome or siem")
 	}
 	return err
 }

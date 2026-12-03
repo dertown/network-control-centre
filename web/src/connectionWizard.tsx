@@ -9,7 +9,7 @@ import { api, Catalog, CatalogField, CatalogVendor, Target } from "./api";
 import { Icon, IconName } from "./icons";
 
 const groupIcons: Record<string, IconName> = {
-  virtualization: "vm", dns: "dns", router: "gateway", firewall: "firewall", switch: "switch", storage: "nas", smarthome: "home", siem: "shield",
+  virtualization: "vm", dns: "dns", dhcp: "dhcp", router: "gateway", firewall: "firewall", switch: "switch", storage: "nas", smarthome: "home", siem: "shield",
 };
 
 /** platformWord is a group's label for "Which … platform?": lower case, but acronyms (DNS, SIEM) kept. */

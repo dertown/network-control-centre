@@ -307,6 +307,32 @@ var migrations = []string{
 		updated_by TEXT NOT NULL DEFAULT '',
 		updated_at TIMESTAMP NOT NULL
 	)`,
+	// dhcp_inventory holds the latest read of each DHCP server: scopes and leases.
+	`CREATE TABLE IF NOT EXISTS dhcp_inventory (
+		target_id INTEGER PRIMARY KEY REFERENCES targets(id) ON DELETE CASCADE,
+		taken_at TIMESTAMP NOT NULL,
+		data TEXT NOT NULL
+	)`,
+	// network_hosts is every device NCC has seen on the network, by MAC: when it first and
+	// last appeared, its latest address, and whether someone approved it as known.
+	`CREATE TABLE IF NOT EXISTS network_hosts (
+		mac TEXT PRIMARY KEY,
+		ip TEXT NOT NULL DEFAULT '',
+		name TEXT NOT NULL DEFAULT '',
+		vendor TEXT NOT NULL DEFAULT '',
+		network TEXT NOT NULL DEFAULT '',
+		vlan INTEGER NOT NULL DEFAULT 0,
+		wired INTEGER NOT NULL DEFAULT 0,
+		source TEXT NOT NULL DEFAULT '',
+		first_seen TIMESTAMP NOT NULL,
+		last_seen TIMESTAMP NOT NULL,
+		ips TEXT NOT NULL DEFAULT '[]',
+		approved INTEGER NOT NULL DEFAULT 0,
+		approved_by TEXT NOT NULL DEFAULT '',
+		approved_at TIMESTAMP,
+		note TEXT NOT NULL DEFAULT ''
+	)`,
+	`CREATE INDEX IF NOT EXISTS network_hosts_first_seen ON network_hosts(first_seen)`,
 }
 
 // Open opens (and migrates) the database in dataDir.

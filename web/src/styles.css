@@ -1072,3 +1072,29 @@ table.compact th { text-transform: none; font-size: 12.5px; letter-spacing: 0; w
   .wiz-steps li:not(.on) { font-size: 0; gap: 0; }
   .ca-cmd { flex-direction: column; align-items: stretch; }
 }
+
+/* ───────────── DHCP ───────────── */
+.dhcp-server { margin-bottom: 18px; }
+.dhcp-scope { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.dhcp-scope-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.dhcp-scope-head h3 { margin: 0 0 3px; font-size: 14.5px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dhcp-scope-head .grow-col { flex: 1; min-width: 220px; }
+.dhcp-usage { width: 220px; display: flex; flex-direction: column; gap: 4px; }
+.dhcp-scope .banner { margin-bottom: 12px; }
+.dhcp-table tr.sel td { background: var(--accent-soft); }
+.dhcp-table td.mono, .dhcp-table .pill { white-space: nowrap; }
+.dhcp-free { display: flex; flex-wrap: wrap; gap: 6px; }
+.dhcp-free p { flex-basis: 100%; margin: 6px 0 0; }
+button.pill.dhcp-ip { box-shadow: none; cursor: copy; font-size: 12px; padding: 3px 9px; color: var(--ink-2); }
+button.pill.dhcp-ip:hover { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 640px) { .dhcp-usage { width: 100%; } }
+
+/* ───────────── IP scanner ───────────── */
+.hunt li { align-items: flex-start; }
+.hunt li .dot { margin-top: 6px; }
+.hunt li.on { background: var(--accent-soft); }
+.hunt li .small { margin-top: 2px; line-height: 1.45; }
+.hosts-table td.mono, .hosts-table .pill, .hosts-table td.small { white-space: nowrap; }
+.hosts-table tr.sel td { background: var(--accent-soft); }
+.hunt-confirm { max-height: 220px; overflow: auto; margin: 8px 0 14px; display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 640px) { .hosts-table .hide-sm, .dhcp-table .hide-sm { display: none; } }

@@ -37,6 +37,8 @@ const VirtualMachines = named(() => import("./pages/VirtualMachines"), "VirtualM
 const Storage = named(() => import("./pages/Storage"), "Storage");
 const IoT = named(() => import("./pages/IoT"), "IoT");
 const DNS = named(() => import("./pages/DNS"), "DNS");
+const DHCP = named(() => import("./pages/DHCP"), "DHCP");
+const Hosts = named(() => import("./pages/Hosts"), "Hosts");
 const Traffic = named(() => import("./pages/Traffic"), "Traffic");
 const Firewall = named(() => import("./pages/Firewall"), "Firewall");
 const Vault = named(() => import("./pages/Vault"), "Vault");
@@ -53,6 +55,7 @@ const pages = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard", group: "Monitor" },
   { id: "topology", label: "Topology", icon: "topology", group: "Monitor" },
   { id: "devices", label: "Devices", icon: "devices", group: "Monitor" },
+  { id: "hosts", label: "IP Scanner", icon: "radar", group: "Monitor" },
   { id: "vms", label: "Virtual Machines", icon: "vm", group: "Monitor" },
   { id: "storage", label: "Storage", icon: "nas", group: "Monitor" },
   { id: "traffic", label: "Traffic", icon: "traffic", group: "Monitor" },
@@ -62,6 +65,7 @@ const pages = [
   { id: "iot", label: "IoT Devices", icon: "plug", group: "Configure" },
   { id: "assistant", label: "AI Assistant", icon: "sparkle", group: "Configure" },
   { id: "dns", label: "DNS", icon: "dns", group: "Services" },
+  { id: "dhcp", label: "DHCP", icon: "dhcp", group: "Services" },
   { id: "vault", label: "Vault & Certificates", icon: "vault", group: "Services" },
   { id: "ca", label: "Certificate Authority", icon: "shield", group: "Services" },
   { id: "deploy", label: "Certificate Deployment", icon: "upload", group: "Services" },
@@ -191,6 +195,8 @@ export default function App() {
           {page === "dashboard" && <Dashboard tick={tick} />}
           {page === "topology" && <Topology tick={tick} user={user} />}
           {page === "devices" && <Devices tick={tick} />}
+          {page === "hosts" && <Hosts tick={tick} user={user} />}
+          {page === "dhcp" && <DHCP tick={tick} user={user} />}
           {page === "vms" && <VirtualMachines tick={tick} user={user} />}
           {page === "storage" && <Storage tick={tick} user={user} />}
           {page === "traffic" && <Traffic tick={tick} />}

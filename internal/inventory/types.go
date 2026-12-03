@@ -93,6 +93,9 @@ type NetworkDNS struct {
 	// LAN networks.
 	// DHCP is set when the router hands out addresses on the network.
 	DHCP bool `json:"dhcp"`
+	// DHCPStart and DHCPStop are the range DHCP hands out, when the driver can tell.
+	DHCPStart string `json:"dhcp_start,omitempty"`
+	DHCPStop  string `json:"dhcp_stop,omitempty"`
 	// Gateway is the router's own address on the network (what clients get as DNS when
 	// Servers is empty).
 	Gateway string `json:"gateway,omitempty"`

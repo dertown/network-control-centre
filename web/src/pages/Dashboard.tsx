@@ -124,6 +124,12 @@ function AreaTiles({ d, attention }: { d: DashData; attention: Attention[] }) {
         <Sparkline values={d.hist.clients} color="var(--c2)" />
       </Tile>
 
+      {d.hosts && d.hosts.stats.total > 0 && (
+        <Tile label="Unknown devices" icon="shield" href="#/hosts" tone={toneFor("IP Scanner", true)}
+          value={<>{d.hosts.stats.unknown}<small> of {d.hosts.stats.online} online</small></>}
+          sub={d.hosts.stats.new_24h ? `${plural(d.hosts.stats.new_24h, "new device")} today` : d.hosts.stats.unknown ? "not approved yet" : "every device online is known"} />
+      )}
+
       {hosts.length > 0 && (
         <Tile label="Virtual machines" icon="vm" href="#/vms" tone={toneFor("Virtual machines", true)}
           value={<>{running}<small> / {vms.length} running</small></>}

@@ -160,7 +160,7 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 			}
 			count[[2]string{t.Category, state}]++
 		}
-		for _, c := range []string{core.CategoryDevice, core.CategoryDNS, core.CategoryHypervisor, core.CategoryStorage, core.CategorySmartHome, core.CategorySIEM} {
+		for _, c := range []string{core.CategoryDevice, core.CategoryDNS, core.CategoryDHCP, core.CategoryHypervisor, core.CategoryStorage, core.CategorySmartHome, core.CategorySIEM} {
 			for _, st := range []string{"ok", "error", "unchecked", "disabled"} {
 				fmt.Fprintf(&b, "ncc_connections{category=%q,state=%q} %d\n", c, st, count[[2]string{c, st}])
 			}
