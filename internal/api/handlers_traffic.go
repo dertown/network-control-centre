@@ -58,33 +58,27 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := TrafficView{Window: win, Categories: []inventory.AppUsage{}, Clients: []TrafficClient{}, Sites: []dnslog.SiteCount{}}
-	var current []inventory.ClientTraffic
+	reports := s.freshTraffic()
 	cats := map[int]*inventory.AppUsage{}
-	if s.Traffic != nil {
-		for _, rep := range s.Traffic.Latest() {
-			if time.Since(rep.TakenAt) > staleTraffic {
-				continue // the target was disabled, deleted or has stopped answering
-			}
-			if view.TakenAt == nil || rep.TakenAt.After(*view.TakenAt) {
-				t := rep.TakenAt
-				view.TakenAt = &t
-			}
-			view.DPI = view.DPI || rep.DPI
-			if rep.DPISource != "" {
-				view.DPISources = append(view.DPISources, rep.DPISource)
-			}
-			if rep.DPINote != "" {
-				view.DPINotes = append(view.DPINotes, rep.Target+": "+rep.DPINote)
-			}
-			current = append(current, rep.Clients...)
-			for _, c := range rep.Categories {
-				if a := cats[c.Cat]; a != nil {
-					a.DownBytes += c.DownBytes
-					a.UpBytes += c.UpBytes
-				} else {
-					cc := c
-					cats[c.Cat] = &cc
-				}
+	for _, rep := range reports {
+		if view.TakenAt == nil || rep.TakenAt.After(*view.TakenAt) {
+			t := rep.TakenAt
+			view.TakenAt = &t
+		}
+		view.DPI = view.DPI || rep.DPI
+		if rep.DPISource != "" {
+			view.DPISources = append(view.DPISources, rep.DPISource)
+		}
+		if rep.DPINote != "" {
+			view.DPINotes = append(view.DPINotes, rep.Target+": "+rep.DPINote)
+		}
+		for _, c := range rep.Categories {
+			if a := cats[c.Cat]; a != nil {
+				a.DownBytes += c.DownBytes
+				a.UpBytes += c.UpBytes
+			} else {
+				cc := c
+				cats[c.Cat] = &cc
 			}
 		}
 	}
@@ -93,31 +87,10 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(view.Categories, func(i, j int) bool { return view.Categories[i].Total() > view.Categories[j].Total() })
 
-	byMAC := map[string]*TrafficClient{}
-	for _, c := range current {
-		tc := &TrafficClient{ClientTraffic: c, Online: true, WindowDown: c.DownBytes, WindowUp: c.UpBytes}
-		byMAC[c.MAC] = tc
-	}
-	if d > 0 && s.Traffic != nil {
-		used, err := s.Traffic.UsageSince(r.Context(), time.Now().Add(-d), current)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		for _, tc := range byMAC {
-			tc.WindowDown, tc.WindowUp = 0, 0
-		}
-		for mac, u := range used {
-			tc := byMAC[mac]
-			if tc == nil {
-				if u.DownBytes+u.UpBytes == 0 {
-					continue
-				}
-				tc = &TrafficClient{ClientTraffic: inventory.ClientTraffic{MAC: mac, Name: u.Name, IP: u.IP}}
-				byMAC[mac] = tc
-			}
-			tc.WindowDown, tc.WindowUp = u.DownBytes, u.UpBytes
-		}
+	byMAC, err := s.windowTraffic(r, reports, d)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 
 	view.DNSLog = s.DNSLog.Status()
@@ -162,4 +135,54 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request) {
 		return a.Name < b.Name
 	})
 	writeJSON(w, 200, view)
+}
+
+// freshTraffic is each target's latest traffic report, leaving out stale ones.
+func (s *Server) freshTraffic() []inventory.TrafficReport {
+	if s.Traffic == nil {
+		return nil
+	}
+	var out []inventory.TrafficReport
+	for _, rep := range s.Traffic.Latest() {
+		if time.Since(rep.TakenAt) > staleTraffic {
+			continue // the target was disabled, deleted or has stopped answering
+		}
+		out = append(out, rep)
+	}
+	return out
+}
+
+// windowTraffic is every client's traffic in the window d (0: since each connected), by MAC.
+func (s *Server) windowTraffic(r *http.Request, reports []inventory.TrafficReport, d time.Duration) (map[string]*TrafficClient, error) {
+	var current []inventory.ClientTraffic
+	for _, rep := range reports {
+		current = append(current, rep.Clients...)
+	}
+	byMAC := map[string]*TrafficClient{}
+	for _, c := range current {
+		tc := &TrafficClient{ClientTraffic: c, Online: true, WindowDown: c.DownBytes, WindowUp: c.UpBytes}
+		byMAC[c.MAC] = tc
+	}
+	if d == 0 || s.Traffic == nil {
+		return byMAC, nil
+	}
+	used, err := s.Traffic.UsageSince(r.Context(), time.Now().Add(-d), current)
+	if err != nil {
+		return nil, err
+	}
+	for _, tc := range byMAC {
+		tc.WindowDown, tc.WindowUp = 0, 0
+	}
+	for mac, u := range used {
+		tc := byMAC[mac]
+		if tc == nil {
+			if u.DownBytes+u.UpBytes == 0 {
+				continue
+			}
+			tc = &TrafficClient{ClientTraffic: inventory.ClientTraffic{MAC: mac, Name: u.Name, IP: u.IP}}
+			byMAC[mac] = tc
+		}
+		tc.WindowDown, tc.WindowUp = u.DownBytes, u.UpBytes
+	}
+	return byMAC, nil
 }

@@ -145,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/loops", v(s.loops))
 	mux.Handle("GET /api/firewall", v(s.firewall))
 	mux.Handle("GET /api/traffic", v(s.traffic))
+	mux.Handle("GET /api/flows", v(s.flows))
 	mux.Handle("GET /api/vlans", v(s.listVLANs))
 	mux.Handle("POST /api/vlans/networks", a(s.createVLAN))
 	mux.Handle("POST /api/vlans/plan", v(s.planVLANMove))

@@ -519,6 +519,10 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .topo-legend-show { position: absolute; left: 12px; top: 12px; font-size: 12px; padding: 5px 10px; }
 .lg-cable { stroke: var(--line-strong); stroke-width: 2.5; stroke-linecap: round; }
 .lg-wifi { stroke: var(--c3); stroke-width: 2.5; stroke-dasharray: 5 4; }
+.lg-flow { stroke: var(--accent); stroke-width: 4; stroke-dasharray: 7 4; }
+.lg-flow-dns { stroke: var(--c3); stroke-width: 2; stroke-dasharray: 3 3; }
+.lg-flow-link { stroke: var(--c5); stroke-width: 2.5; stroke-dasharray: 3 3; }
+.lg-flow-in { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 3 3; }
 .lg-bad { stroke: var(--bad); stroke-width: 3.5; }
 .lg-warn { stroke: var(--warn); stroke-width: 3.5; }
 .lg-good { fill: var(--good); }
@@ -1098,3 +1102,16 @@ button.pill.dhcp-ip:hover { border-color: var(--accent); color: var(--accent); }
 .section-tabs a.on { background: var(--accent); color: var(--accent-ink); }
 .crumbs b { white-space: nowrap; }
 @media (max-width: 640px) { .crumb-path { display: none; } }
+
+/* topology data flow */
+.small-seg button { padding: 4px 10px; font-size: 12.5px; }
+.flow-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-top: 18px; align-items: start; }
+.flow-cards .flow-wide { grid-column: 1 / -1; }
+.flow-cards td .link, .topo-side .link { padding: 0; font-size: inherit; text-align: left; }
+.flow-sites { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; }
+.flow-dns-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 12px; }
+.flow-dns-list li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.flow-dns-list li:last-child { border-bottom: 0; }
+.flow-pill-link { background: color-mix(in srgb, var(--c5) 14%, transparent); color: var(--c5); border-color: transparent; }
+.flow-limits { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.flow-cards .compact td:first-child { white-space: nowrap; }

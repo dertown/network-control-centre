@@ -467,8 +467,9 @@ go run ./cmd/ncc-mock      # pretend UniFi :9443, PowerDNS :9081, Proxmox VE :90
 ./bin/ncc -config config.example.yaml
 ```
 
-To fill the Traffic page's site lists too, uncomment `dns_log` in the config and run
-`go run ./cmd/ncc-mock -dnslog localhost:4242`. Add `-loops` to cable two switching loops into the
+To fill the Traffic page's site lists and the Topology map's **Data flow** view (lookups per device, and which
+devices call which servers by name), uncomment `dns_log` in the config and run
+`go run ./cmd/ncc-mock -homelab -dnslog localhost:4242`. Add `-loops` to cable two switching loops into the
 pretend network.
 
 For the DHCP and IP Scanner pages, add a Pi-hole at `http://localhost:9180` (password `demo-password`)

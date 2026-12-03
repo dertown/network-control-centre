@@ -42,7 +42,7 @@ export function Traffic({ tick }: { tick: number }) {
   const [win, setWin] = useState(() => hashParam("window") ?? "24h");
   const [view, setView] = useState<TrafficView | null>(null);
   const [err, setErr] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => hashParam("q") ?? "");
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {

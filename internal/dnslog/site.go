@@ -44,6 +44,31 @@ func Site(name string) string {
 	return strings.Join(labels[n-keep:], ".")
 }
 
+// LocalName returns a query name that stays inside the home network ("nas.home.lan", or a
+// bare "nas"), lower case without the trailing dot, or "" for internet names, reverse
+// lookups, service discovery and addresses.
+func LocalName(name string) string {
+	name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+	if name == "" || strings.HasSuffix(name, ".arpa") || strings.HasPrefix(name, "_") || strings.Contains(name, "._") {
+		return ""
+	}
+	if _, err := netip.ParseAddr(name); err == nil {
+		return ""
+	}
+	if name == "localhost" || strings.HasSuffix(name, ".localhost") || name == "wpad" || strings.HasPrefix(name, "wpad.") {
+		return ""
+	}
+	if !strings.Contains(name, ".") {
+		return name
+	}
+	for _, s := range localSuffixes {
+		if strings.HasSuffix(name, s) {
+			return name
+		}
+	}
+	return ""
+}
+
 // services names well-known services from the sites they use.
 var services = map[string]string{
 	"youtube.com": "YouTube", "googlevideo.com": "YouTube", "ytimg.com": "YouTube", "youtu.be": "YouTube",

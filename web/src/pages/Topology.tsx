@@ -2,16 +2,20 @@
 // highlighting, client clusters, search and a details panel for the selected node, link or network.
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import cytoscape, { Core } from "cytoscape";
-import { api, Graph, GEdge, GNetwork, GNode, Loop, User } from "../api";
+import { api, FlowView, Graph, GEdge, GNetwork, GNode, Loop, User } from "../api";
 import { LoopList, worstLoop } from "../loops";
 import { discoveryLabel, kindLabel } from "../live";
 import { IdentityPanel, identityLine, identitySure, RelatedPanel } from "../identity";
 import { cssVar, topoStyle } from "../topoStyle";
-import { clusterID, clusterLinkID, INTERNET, planLayout, wanLinkID } from "./topoLayout";
+import { clusterID, clusterLinkID, INTERNET, Plan, planLayout, wanLinkID } from "./topoLayout";
+import { applyFlow } from "./topoFlow";
+import { FlowCards, FlowNodeSection } from "../flows";
 import { Icon } from "../icons";
 import { PortsPanel } from "../ports";
 import { groupID, groupNodes, networkColors, trunkLabel, vlanText, zonePill, zoneText } from "./topoVlan";
 import { loadPref, savePref } from "../route";
+
+const flowWindows = [{ id: "session", label: "Since connected" }, { id: "1h", label: "1 h" }, { id: "24h", label: "24 h" }, { id: "7d", label: "7 days" }];
 
 type Selection = { type: "node"; node: GNode } | { type: "edge"; edge: GEdge } | { type: "network"; id: string };
 
@@ -61,6 +65,14 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
   const [miss, setMiss] = useState(false);
   const [layoutRun, setLayoutRun] = useState(0);
   const [reload, setReload] = useState(0);
+  const [flowOn, setFlowOnState] = useState(() => loadPref("ncc-topo-flow", ["on", "off"] as const, "off") === "on");
+  const setFlowOn = (on: boolean) => { setFlowOnState(on); savePref("ncc-topo-flow", on ? "on" : "off"); };
+  const [flowWin, setFlowWin] = useState<string>(() => loadPref("ncc-topo-flow-win", ["1h", "24h", "7d", "session"] as const, "24h"));
+  const chooseWin = (w: string) => { setFlowWin(w); savePref("ncc-topo-flow-win", w); };
+  const [flow, setFlow] = useState<FlowView | null>(null);
+  const [flowErr, setFlowErr] = useState("");
+  const planRef = useRef<Plan | null>(null);
+  const [built, setBuilt] = useState(0);
   const showClients = withClients || grouped;
   const mode = `${grouped}|${showClients}`;
   const lastMode = useRef(mode);
@@ -69,6 +81,11 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
   useEffect(() => {
     api<Graph>("GET", `/api/topology${showClients ? "?clients=1" : ""}`).then(setGraph).catch(() => {});
   }, [tick, showClients, reload]);
+
+  useEffect(() => {
+    if (!flowOn) return;
+    api<FlowView>("GET", `/api/flows?window=${flowWin}`).then((f) => { setFlow(f); setFlowErr(""); }).catch((e) => setFlowErr((e as Error).message));
+  }, [tick, flowOn, flowWin, reload]);
 
   // a fresh graph (new poll, or a saved identity) refreshes the node shown in the side panel
   useEffect(() => {
@@ -158,13 +175,14 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
     else { fitView(inst); requestAnimationFrame(() => { if (!inst.destroyed()) fitView(inst); }); }
     inst.on("tap", "node", (ev) => {
       const d = ev.target.data();
+      if (d.flowNode) return;
       if (d.kind === "vlan-group") setSelected({ type: "network", id: d.network });
       else if (d.kind === "client-cluster") setSelected({ type: "node", node: graph.nodes.find((n) => n.id === d.device)! });
       else setSelected({ type: "node", node: d as GNode });
     });
     inst.on("tap", "edge", (ev) => {
       const d = ev.target.data();
-      if (d.origin === "cluster" || d.origin === "wan") return;
+      if (d.origin === "cluster" || d.origin === "wan" || String(d.origin).startsWith("flow")) return;
       setSelected({ type: "edge", edge: d as GEdge });
     });
     inst.on("tap", (ev) => { if (ev.target === inst) setSelected(null); });
@@ -180,7 +198,16 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
     });
     inst.on("mouseout", "node", () => { inst.elements().removeClass("hover-fade hl"); });
     cy.current = inst;
+    planRef.current = plan;
+    setBuilt((b) => b + 1);
   }, [graph, grouped, showClients, colors, loopsByID, layoutRun]);
+
+  // data flow: widen links by traffic, draw DNS lookups, server links and port forwards
+  useEffect(() => {
+    const inst = cy.current;
+    if (!inst || !flowOn || !flow || !graph || !planRef.current) return;
+    return applyFlow(inst, graph, planRef.current, flow);
+  }, [built, flowOn, flow]);
 
   useEffect(() => { cy.current?.edges().toggleClass("show-label", portLabels); }, [portLabels, graph, grouped, showClients, layoutRun]);
 
@@ -259,7 +286,10 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
   };
   const pickNode = (id: string) => {
     const n = graph?.nodes.find((x) => x.id === id);
-    if (n) selectNode(n);
+    if (!n) return;
+    selectNode(n);
+    // picked from the lists under the map: bring the map back into view
+    if (ref.current && ref.current.getBoundingClientRect().top < 0) ref.current.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const sel = selected?.type === "node" ? selected.node : null;
 
@@ -274,6 +304,16 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
         <label className="check" title="Show the port numbers on every link (hover a device to see its own)">
           <input type="checkbox" checked={portLabels} onChange={(e) => setPortLabels(e.target.checked)} /> Port labels
         </label>
+        <label className="check" title="Show traffic and DNS lookups flowing to the internet, and which devices call which servers">
+          <input type="checkbox" checked={flowOn} onChange={(e) => setFlowOn(e.target.checked)} /> Data flow
+        </label>
+        {flowOn && (
+          <div className="seg small-seg" role="group" aria-label="Data flow period">
+            {flowWindows.map((w) => (
+              <button key={w.id} className={w.id === flowWin ? "on" : ""} aria-pressed={w.id === flowWin} onClick={() => chooseWin(w.id)}>{w.label}</button>
+            ))}
+          </div>
+        )}
         <button onClick={relayout} title="Put every device back in its tier">Tidy up</button>
         <form className={`topo-search${miss ? " miss" : ""}`} onSubmit={find} role="search">
           <Icon name="search" size={15} />
@@ -324,6 +364,14 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
                 <li><svg width="28" height="12"><circle cx="8" cy="6" r="4.5" className="lg-good" /><circle cx="21" cy="6" r="4.5" className="lg-off" /></svg>Online / offline</li>
                 <li><svg width="28" height="14"><rect x="7" y="1.5" width="14" height="11" rx="3" className="lg-dashed" /></svg>Switch NCC found, not managed</li>
                 <li><svg width="28" height="14"><circle cx="14" cy="7" r="4" className="lg-dmz" /></svg>DMZ host; client colour = VLAN</li>
+                {flowOn && (
+                  <>
+                    <li><svg width="28" height="10"><path d="M2 5h24" className="lg-flow" /></svg>Traffic (wider = more data)</li>
+                    <li><svg width="28" height="10"><path d="M2 5h24" className="lg-flow-dns" /></svg>DNS lookups and upstream</li>
+                    <li><svg width="28" height="10"><path d="M2 5h24" className="lg-flow-link" /></svg>Device calls a server by name</li>
+                    <li><svg width="28" height="10"><path d="M2 5h24" className="lg-flow-in" /></svg>Port forwarded in from the internet</li>
+                  </>
+                )}
               </ul>
             </div>
           ) : (
@@ -378,6 +426,7 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
                 </table>
               </>
             )}
+            {flowOn && flow && graph && <FlowNodeSection flow={flow} node={sel} nodes={graph.nodes} win={flowWin} onPick={pickNode} />}
             {sel.ip && (
               <a className="button" href={`#/dns?ip=${encodeURIComponent(sel.ip)}&name=${encodeURIComponent(sel.label.toLowerCase().replace(/[^a-z0-9-]+/g, "-"))}`}>
                 Add DNS record…
@@ -424,6 +473,8 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
           );
         })()}
       </div>
+      {flowOn && flowErr && <p className="error">Data flow: {flowErr}</p>}
+      {flowOn && flow && graph && <FlowCards flow={flow} nodes={graph.nodes} nets={nets} win={flowWin} onPick={pickNode} />}
       {graph && graph.nodes.length === 0 && <p className="muted">No topology yet. Add your UniFi console in <a href="#/settings">Settings</a>.</p>}
     </>
   );

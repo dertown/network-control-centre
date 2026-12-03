@@ -134,7 +134,12 @@ var demoLookups = map[string][]string{
 	"192.168.1.61": {"r3---sn-ab5l6n7s.googlevideo.com", "i.ytimg.com", "www.youtube.com", "ipv4-c001.nflxvideo.net", "api-global.netflix.com", "samsungcloud.com"},
 	"192.168.1.70": {"scontent.cdninstagram.com", "i.instagram.com", "v16-webapp.tiktokv.com", "mmg.whatsapp.net", "www.bbc.co.uk", "gateway.icloud.com"},
 	"192.168.1.80": {"cdn.steamcontent.com", "store.steampowered.com", "gateway.discord.gg", "discord.com", "github.com", "www.google.com", "www.reddit.com"},
-	"192.168.1.50": {"update.synology.com", "global.synologydownload.com", "s3.amazonaws.com"},
+	"192.168.1.50": {"update.synology.com", "global.synologydownload.com", "s3.amazonaws.com", "pve1.home.lan"},
+	// home-network names: which device calls which server, for the map's data-flow view
+	"192.168.1.71":  {"nas.home.lan", "www.bbc.co.uk", "pve1.home.lan", "github.com", "old.home.lan"},
+	"192.168.30.10": {"nas.home.lan", "pve1.home.lan", "api.github.com"},
+	"192.168.1.247": {"pve1.home.lan", "router.home.lan", "pve2.home.lan"},
+	"192.168.1.105": {"nas", "reolink.com"},
 }
 
 func sendDNS(addr string) {

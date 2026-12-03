@@ -35,6 +35,7 @@ export interface Plan {
   flipped: Set<string>;         // tree edges whose API source is the lower device
   clusters: { device: string; members: string[]; wireless: boolean }[];
   internet: string[];           // gateways the Internet node connects to
+  up: Map<string, { id: string; edge: string }>; // each device's parent device and the link to it
 }
 
 function gridSize(n: number) {
@@ -175,5 +176,6 @@ export function planLayout(nodes: GNode[], edges: GEdge[], opts: { withClusters:
   const clusters = opts.withClusters
     ? [...clientsOf].map(([device, members]) => ({ device, members, wireless: wireless.get(device) ?? false }))
     : [];
-  return { positions, treeEdges, flipped, clusters, internet };
+  const up = new Map([...parent].map(([id, p]) => [id, { id: p.id, edge: p.e.id }]));
+  return { positions, treeEdges, flipped, clusters, internet, up };
 }
