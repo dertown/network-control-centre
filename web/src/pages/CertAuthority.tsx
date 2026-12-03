@@ -6,6 +6,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, CAList, CertAuthority as CA, CertSuggestion, IssueResult, IssuedCert, TrustPlatform, User } from "../api";
 import { Icon } from "../icons";
 import { Modal, PageHeader, PageLoading } from "../ui";
+import { hashParam } from "../route";
 
 const keyLabels: Record<string, string> = {
   "rsa-2048": "RSA 2048", "rsa-3072": "RSA 3072", "rsa-4096": "RSA 4096", "ecdsa-p256": "ECDSA P-256", "ecdsa-p384": "ECDSA P-384",
@@ -15,7 +16,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day:
 const colonFP = (h: string) => h.toUpperCase().match(/.{2}/g)?.join(":") ?? h;
 
 function wantsNew(): boolean {
-  return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("new") === "1";
+  return hashParam("new") === "1";
 }
 
 export function CertAuthority({ user, tick }: { user: User; tick: number }) {

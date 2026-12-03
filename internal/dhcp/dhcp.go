@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dertown/network-control-centre/internal/catalog"
+	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
 // Server is a configured DHCP server.
@@ -127,21 +128,7 @@ func Kinds() []string {
 }
 
 // NormMAC lower-cases a MAC and uses colons: AA-BB-CC-DD-EE-FF -> aa:bb:cc:dd:ee:ff.
-func NormMAC(m string) string {
-	m = strings.ToLower(strings.TrimSpace(m))
-	m = strings.ReplaceAll(m, "-", ":")
-	if len(m) == 12 && !strings.Contains(m, ":") {
-		var b strings.Builder
-		for i := 0; i < 12; i += 2 {
-			if i > 0 {
-				b.WriteByte(':')
-			}
-			b.WriteString(m[i : i+2])
-		}
-		m = b.String()
-	}
-	return m
-}
+func NormMAC(m string) string { return netutil.NormMAC(m) }
 
 // maxWalk caps how many addresses Free looks at, so a /8 scope can't stall a request.
 const maxWalk = 1 << 18

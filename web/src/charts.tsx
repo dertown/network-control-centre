@@ -1,40 +1,5 @@
 // Dependency-free SVG charts for the dashboard and tiles.
 
-export interface Segment { label: string; value: number; color: string }
-
-// Donut draws a ring split into segments, with a big number in the middle and a legend beside it.
-export function Donut({ segments, center, sub, size = 132 }: { segments: Segment[]; center: string | number; sub?: string; size?: number }) {
-  const total = segments.reduce((s, x) => s + x.value, 0);
-  const r = 15.9155; // circumference of 100 so dash lengths are percentages
-  let offset = 25; // start at 12 o'clock
-  return (
-    <div className="donut">
-      <svg width={size} height={size} viewBox="0 0 42 42" role="img" aria-label={segments.map((s) => `${s.label}: ${s.value}`).join(", ")}>
-        <circle cx="21" cy="21" r={r} fill="none" className="donut-track" strokeWidth="5" />
-        {total > 0 &&
-          segments.filter((s) => s.value > 0).map((s) => {
-            const pct = (s.value / total) * 100;
-            // a 0.6 gap between segments reads better than touching arcs, except for a full ring
-            const gap = pct < 100 ? 0.6 : 0;
-            const el = (
-              <circle key={s.label} cx="21" cy="21" r={r} fill="none" stroke={s.color} strokeWidth="5"
-                strokeDasharray={`${Math.max(pct - gap, 0.01)} ${100 - pct + gap}`} strokeDashoffset={offset} />
-            );
-            offset -= pct;
-            return el;
-          })}
-        <text x="21" y={sub ? 21.5 : 23} textAnchor="middle" className="donut-value">{center}</text>
-        {sub && <text x="21" y="27" textAnchor="middle" className="donut-sub">{sub}</text>}
-      </svg>
-      <ul className="legend">
-        {segments.map((s) => (
-          <li key={s.label}><i style={{ background: s.color }} />{s.label}<b>{s.value}</b></li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 // Sparkline is a small area chart of recent values; it renders nothing until there are two points.
 export function Sparkline({ values, color = "var(--accent)", height = 34, width = 120 }: { values: number[]; color?: string; height?: number; width?: number }) {
   if (values.length < 2) return <div className="spark-empty" style={{ height }} />;

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -443,7 +444,7 @@ func (s *Service) installEnv(nodeBin string) []string {
 	_ = os.MkdirAll(home, 0o750)
 	env := []string{
 		"HOME=" + home,
-		"PATH=" + nodeBin + string(os.PathListSeparator) + firstOf(os.Getenv("PATH"), "/usr/local/bin:/usr/bin:/bin"),
+		"PATH=" + nodeBin + string(os.PathListSeparator) + cmp.Or(os.Getenv("PATH"), "/usr/local/bin:/usr/bin:/bin"),
 		"npm_config_cache=" + filepath.Join(s.ToolsDir, "npm-cache"),
 		"npm_config_userconfig=" + filepath.Join(home, ".npmrc"),
 		"npm_config_update_notifier=false",

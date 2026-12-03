@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -134,12 +135,12 @@ func BuildPicture(in Inputs) *Picture {
 		}
 		for _, c := range snap.Clients {
 			mac := iot.NormMAC(c.MAC)
-			cl := Client{MAC: mac, Name: firstOf(c.Name, mac), IP: c.IP, Vendor: c.Vendor, NetworkID: c.NetworkID, Wired: c.Wired}
+			cl := Client{MAC: mac, Name: cmp.Or(c.Name, mac), IP: c.IP, Vendor: c.Vendor, NetworkID: c.NetworkID, Wired: c.Wired}
 			if d := inv[mac]; d != nil {
 				if d.Ignored {
 					cl.NotIoT = true
 				} else {
-					cl.IoTType = firstOf(d.Type, iot.TypeOther)
+					cl.IoTType = cmp.Or(d.Type, iot.TypeOther)
 					cl.KeepWhereItIs, cl.KeepReason = d.NetworkOK, d.NetworkOKReason
 					if d.Label != "" {
 						cl.Name = d.Label
@@ -244,15 +245,6 @@ func (p *Picture) Size() string {
 		zones += len(d.Zones)
 	}
 	return fmt.Sprintf("%d networks, %d devices, %d DNS zones", nets, clients, zones)
-}
-
-func firstOf(ss ...string) string {
-	for _, s := range ss {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }
 
 func nonEmpty(ss ...string) []string {

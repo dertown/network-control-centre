@@ -5,9 +5,6 @@
 // the counter returned by useLive as a dependency and refetch what they show when it changes.
 import { useEffect, useState } from "react";
 
-// ago and uptime moved to format.ts; they are re-exported here so existing imports keep working.
-export { ago, uptime } from "./format";
-
 /**
  * How long to wait for more events before bumping the counter. The poller polls every
  * connection at once, so one cycle arrives as a burst of N events within a second or two;

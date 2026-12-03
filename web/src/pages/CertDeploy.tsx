@@ -5,6 +5,7 @@ import { api, Cert, DeployKind, DeployPlan, DeployTarget, Deployment, ServedCert
 import { ago } from "../format";
 import { Icon } from "../icons";
 import { Modal } from "../ui";
+import { hashParam } from "../route";
 
 const statusTone: Record<string, string> = { ok: "good", running: "warn", failed: "bad" };
 const stepIcon: Record<string, string> = { write: "upload", edit: "edit", run: "play" };
@@ -22,8 +23,7 @@ function deployable(kind: DeployKind | undefined, c: Cert): boolean {
 }
 
 function wantedCert(): number {
-  const q = window.location.hash.split("?")[1];
-  return Number(new URLSearchParams(q ?? "").get("cert") ?? 0);
+  return Number(hashParam("cert") ?? 0);
 }
 
 export function CertDeploy({ user, tick }: { user: User; tick: number }) {

@@ -6,6 +6,7 @@ import { ago } from "../format";
 import { Icon, IconName } from "../icons";
 import { AlertList, PageHeader, PageLoading, SourceBanners, Tile } from "../ui";
 import { ConnectionPicker, RefreshButton, useConnectionAdder, useSourceData } from "../connections";
+import { loadPref, savePref } from "../route";
 
 const addGroup = "smarthome";
 
@@ -105,15 +106,13 @@ function normalise(s: SmartSource): SmartSource {
 export function SmartHome({ tick, user, title = "Smart home", nav }: { tick: number; user: User; title?: string; nav?: ReactNode }) {
   const { data: sources, err, busy, refetch, refresh } = useSourceData<{ sources: SmartSource[] | null }, SmartSource[]>(
     "/api/smarthome", tick, (d) => d, (r) => (r.sources ?? []).map(normalise));
-  const [group, setGroup] = useState<"rooms" | "types">(() => {
-    try { return localStorage.getItem("ncc-iot-group") === "types" ? "types" : "rooms"; } catch { return "rooms"; }
-  });
+  const [group, setGroup] = useState(() => loadPref("ncc-iot-group", ["rooms", "types"] as const, "rooms"));
   const [q, setQ] = useState("");
   const [pairing, setPairing] = useState(false);
   const isAdmin = user.role === "admin";
 
   const adder = useConnectionAdder(addGroup, user, refetch);
-  useEffect(() => { try { localStorage.setItem("ncc-iot-group", group); } catch { /* storage blocked */ } }, [group]);
+  useEffect(() => savePref("ncc-iot-group", group), [group]);
 
   const live = useMemo(() => (sources ?? []).filter((s) => s.enabled && s.inventory), [sources]);
 

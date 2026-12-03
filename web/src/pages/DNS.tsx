@@ -6,14 +6,9 @@ import { useEffect, useMemo, useState } from "react";
 import { api, Change, DNSCheck, DNSReport, RRSet, Target, User, Zone, ZonePlan } from "../api";
 import { DNSZones } from "./DNSZones";
 import { RecursorFix } from "./RecursorFix";
+import { hashParams } from "../route";
 
 const TYPES = ["A", "AAAA", "CNAME", "TXT", "MX", "SRV", "PTR", "NS", "CAA"];
-
-function hashParams(): URLSearchParams {
-  const h = window.location.hash;
-  const i = h.indexOf("?");
-  return new URLSearchParams(i >= 0 ? h.slice(i + 1) : "");
-}
 
 function relative(name: string, zone: string) {
   if (name === zone) return "@";

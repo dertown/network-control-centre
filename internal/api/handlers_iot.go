@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"sort"
@@ -127,12 +128,12 @@ func (s *Server) iotState(ctx context.Context) (*iotView, []inventory.Snapshot, 
 		}
 		switch {
 		case d.Wired && d.SwitchMAC != "":
-			d.Uplink = firstNonEmpty(devName[iot.NormMAC(d.SwitchMAC)], d.SwitchMAC)
+			d.Uplink = cmp.Or(devName[iot.NormMAC(d.SwitchMAC)], d.SwitchMAC)
 			if d.SwitchPort > 0 {
 				d.Uplink += " port " + strconv.Itoa(d.SwitchPort)
 			}
 		case !d.Wired && d.APMAC != "":
-			d.Uplink = firstNonEmpty(devName[iot.NormMAC(d.APMAC)], d.APMAC)
+			d.Uplink = cmp.Or(devName[iot.NormMAC(d.APMAC)], d.APMAC)
 			if d.SSID != "" {
 				d.Uplink += " (" + d.SSID + ")"
 			}
@@ -159,8 +160,8 @@ func (s *Server) iotState(ctx context.Context) (*iotView, []inventory.Snapshot, 
 			}
 			seen[m] = true
 			guess, _ := iot.Classify(c.Vendor, c.Name)
-			view.Candidates = append(view.Candidates, iotCandidate{MAC: m, Name: firstNonEmpty(c.Name, m), IP: c.IP, Vendor: c.Vendor,
-				Network: firstNonEmpty(c.Network, netName(netByID[c.NetworkID])), Guess: guess})
+			view.Candidates = append(view.Candidates, iotCandidate{MAC: m, Name: cmp.Or(c.Name, m), IP: c.IP, Vendor: c.Vendor,
+				Network: cmp.Or(c.Network, netName(netByID[c.NetworkID])), Guess: guess})
 		}
 	}
 	// ignored devices can be brought back from the same list
@@ -181,15 +182,6 @@ func netName(n *inventory.Network) string {
 		return ""
 	}
 	return n.Name
-}
-
-func firstNonEmpty(ss ...string) string {
-	for _, s := range ss {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }
 
 func (s *Server) listIoT(w http.ResponseWriter, r *http.Request) {

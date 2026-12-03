@@ -11,6 +11,7 @@ import { clusterID, clusterLinkID, INTERNET, planLayout, wanLinkID } from "./top
 import { Icon } from "../icons";
 import { PortsPanel } from "../ports";
 import { groupID, groupNodes, networkColors, trunkLabel, vlanText, zonePill, zoneText } from "./topoVlan";
+import { loadPref, savePref } from "../route";
 
 type Selection = { type: "node"; node: GNode } | { type: "edge"; edge: GEdge } | { type: "network"; id: string };
 
@@ -54,8 +55,8 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
   const [selected, setSelected] = useState<Selection | null>(null);
   const [loopFocus, setLoopFocus] = useState<string | null>(null);
   const [portLabels, setPortLabels] = useState(false);
-  const [legend, setLegendState] = useState(() => { try { return localStorage.getItem("ncc-topo-key") !== "hidden"; } catch { return true; } });
-  const setLegend = (on: boolean) => { setLegendState(on); try { localStorage.setItem("ncc-topo-key", on ? "shown" : "hidden"); } catch { /* storage blocked */ } };
+  const [legend, setLegendState] = useState(() => loadPref("ncc-topo-key", ["shown", "hidden"] as const, "shown") === "shown");
+  const setLegend = (on: boolean) => { setLegendState(on); savePref("ncc-topo-key", on ? "shown" : "hidden"); };
   const [query, setQuery] = useState("");
   const [miss, setMiss] = useState(false);
   const [layoutRun, setLayoutRun] = useState(0);

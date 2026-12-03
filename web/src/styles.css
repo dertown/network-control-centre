@@ -272,15 +272,6 @@ a.tile:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
 .tile-value.small-value { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ───────────── Charts ───────────── */
-.donut { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
-.donut svg { flex-shrink: 0; }
-.donut-track { stroke: color-mix(in srgb, var(--line) 70%, transparent); }
-.donut-value { font-size: 8.5px; font-weight: 700; fill: var(--ink); font-variant-numeric: tabular-nums; }
-.donut-sub { font-size: 3.6px; fill: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 140px; flex: 1; }
-.legend li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
-.legend i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
-.legend b { margin-left: auto; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .meter { height: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .meter.good span { background: var(--good); }
@@ -1098,3 +1089,12 @@ button.pill.dhcp-ip:hover { border-color: var(--accent); color: var(--accent); }
 .hosts-table tr.sel td { background: var(--accent-soft); }
 .hunt-confirm { max-height: 220px; overflow: auto; margin: 8px 0 14px; display: flex; flex-direction: column; gap: 4px; }
 @media (max-width: 640px) { .hosts-table .hide-sm, .dhcp-table .hide-sm { display: none; } }
+
+/* ───────────── Section tabs (pages grouped under one menu entry) ───────────── */
+.section-tabs { margin: 0 0 16px; flex-wrap: wrap; max-width: 100%; }
+.section-tabs a { color: var(--ink-2); padding: 6px 14px; text-decoration: none; font-weight: 500; }
+.section-tabs a + a { border-left: 1px solid var(--line); }
+.section-tabs a:hover { background: var(--surface-2, var(--line)); }
+.section-tabs a.on { background: var(--accent); color: var(--accent-ink); }
+.crumbs b { white-space: nowrap; }
+@media (max-width: 640px) { .crumb-path { display: none; } }

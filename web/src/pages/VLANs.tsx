@@ -6,6 +6,7 @@ import { ago } from "../format";
 import { Icon } from "../icons";
 import { Modal } from "../ui";
 import { networkColors, zonePill, zoneText } from "./topoVlan";
+import { hashParam } from "../route";
 
 // Vendors whose devices are almost always "smart home" gear. Used by "Select likely IoT".
 const iotVendors = [
@@ -37,7 +38,7 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
   const [q, setQ] = useState("");
   const [medium, setMedium] = useState<"" | "wired" | "wifi">("");
   // the IoT page links here with ?select=mac,mac to move those devices
-  const [sel, setSel] = useState<Set<string>>(() => new Set(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("select")?.split(",").filter(Boolean) ?? []));
+  const [sel, setSel] = useState<Set<string>>(() => new Set(hashParam("select")?.split(",").filter(Boolean) ?? []));
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [move, setMove] = useState<{ network: Network; macs: string[] } | null>(null);

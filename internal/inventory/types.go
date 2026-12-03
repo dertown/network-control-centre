@@ -2,8 +2,9 @@
 package inventory
 
 import (
-	"strings"
 	"time"
+
+	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
 // Device kinds.
@@ -300,18 +301,4 @@ type LoopPort struct {
 }
 
 // NormMAC lower-cases a MAC and normalises separators to colons.
-func NormMAC(m string) string {
-	m = strings.ToLower(strings.TrimSpace(m))
-	m = strings.NewReplacer("-", ":", ".", "").Replace(m)
-	if len(m) == 12 && !strings.Contains(m, ":") {
-		var b strings.Builder
-		for i := 0; i < 12; i += 2 {
-			if i > 0 {
-				b.WriteByte(':')
-			}
-			b.WriteString(m[i : i+2])
-		}
-		return b.String()
-	}
-	return m
-}
+func NormMAC(m string) string { return netutil.NormMAC(m) }
