@@ -95,10 +95,10 @@ export interface SIEMSource {
 export interface Catalog { groups: CatalogGroup[]; vendors: CatalogVendor[] }
 /** One finding of the DNS chain check (router hands out the internal DNS server, which forwards to the ISP). */
 export interface DNSCheck {
-  id: string; kind: "dhcp" | "forwarders" | "setup" | "live"; status: "pass" | "skip" | "unknown" | "warn" | "fail";
+  id: string; kind: "dhcp" | "forwarders" | "setup" | "live" | "query-log"; status: "pass" | "skip" | "unknown" | "warn" | "fail";
   subject: string; title: string; expected?: string; actual?: string; detail?: string; fix?: string; fix_url?: string;
   /** A fix NCC can carry out itself (after a preview), for the connection `target`. */
-  action?: "recursor-api"; target?: number;
+  action?: "recursor-api" | "recursor-query-log"; target?: number;
 }
 export interface RecursorProbe {
   url: string; status?: number; daemon_type?: string; version?: string; recursor: boolean; key_ok: boolean; error?: string;
@@ -115,6 +115,8 @@ export interface RecursorPlan {
   facts: {
     os?: string; version?: string; config_file?: string; style?: string; on_port_53?: string; listening?: string[]; ufw?: boolean;
     auth_config?: string; current: Record<string, string>;
+    /** Where the Recursor sends protobuf query logs now. */
+    query_log?: string[]; lua_config?: string;
   };
 }
 export interface RecursorResult {

@@ -187,13 +187,13 @@ function DNSHint({ view }: { view: TrafficView }) {
   if (!d.enabled) {
     return (
       <p className="muted">
-        Not set up. Point PowerDNS Recursor or dnsdist's protobuf query logging at NCC and add a <code>dns_log</code> section to
-        NCC's config; the README has both snippets.
+        Not set up. Add a <code>dns_log</code> section to NCC's config, then press Fix on the "query log" check on
+        the <a href="#/dns">DNS page</a> to point the PowerDNS Recursor at NCC (dnsdist: see the README).
       </p>
     );
   }
   if (!d.received) {
-    return <p className="muted">Listening on <span className="mono">{d.listen}</span>, but no query logs have arrived since NCC started.</p>;
+    return <p className="muted">Listening on <span className="mono">{d.listen}</span>, but no query logs have arrived since NCC started. Press Fix on the "query log" check on the <a href="#/dns">DNS page</a> to point the Recursor at NCC.</p>;
   }
   const routerOnly = (view.unmatched_sources ?? []).length > 0 && view.clients.every((c) => !c.sites?.length);
   return (

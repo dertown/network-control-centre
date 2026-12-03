@@ -4,6 +4,8 @@
 // logs in to the DNS server over SSH and previews the exact changes: turning the API on, or,
 // when the server only runs the authoritative server, installing the Recursor and putting it
 // on port 53. Nothing on the server changes until the person confirms the preview.
+// With queryLog (the "No query logs" check) it goes straight to the SSH login: the plan then
+// also points the Recursor's protobuf query logging at NCC.
 import { useEffect, useState } from "react";
 import { api, RecursorDiscovery, RecursorPlan, RecursorResult } from "../api";
 import { Icon } from "../icons";
@@ -16,7 +18,7 @@ interface SSHForm {
   sudo: boolean; remember: boolean; make_resolver: boolean; useKey: boolean;
 }
 
-export function RecursorFix({ target, name, onClose }: { target: number; name: string; onClose: (changed: boolean) => void }) {
+export function RecursorFix({ target, name, queryLog = false, onClose }: { target: number; name: string; queryLog?: boolean; onClose: (changed: boolean) => void }) {
   const [phase, setPhase] = useState<Phase>("looking");
   const [disc, setDisc] = useState<RecursorDiscovery | null>(null);
   const [err, setErr] = useState("");
@@ -35,7 +37,7 @@ export function RecursorFix({ target, name, onClose }: { target: number; name: s
     api<RecursorDiscovery>("POST", `${base}/discover`, {}).then((d) => {
       setDisc(d);
       setForm((f) => ({ ...f, host: d.ssh.host, port: String(d.ssh.port || 22), user: d.ssh.user, sudo: d.ssh.sudo, make_resolver: d.no_resolver }));
-      setPhase(d.discovery.found ? "found" : "ssh");
+      setPhase(d.discovery.found && !queryLog ? "found" : "ssh");
     }).catch((e) => { setErr((e as Error).message); setPhase("ssh"); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
@@ -87,7 +89,7 @@ export function RecursorFix({ target, name, onClose }: { target: number; name: s
   const canPreview = !!form.host && !!form.user && (form.useKey ? !!form.private_key || !!disc?.ssh.has_key : !!form.password || !!disc?.ssh.has_password);
 
   return (
-    <Modal title={`Fix the Recursor API of ${name}`} onClose={close} wide>
+    <Modal title={queryLog ? `Send ${name}'s query logs to NCC` : `Fix the Recursor API of ${name}`} onClose={close} wide>
       {phase === "looking" && <p className="muted"><span className="spin" /> Looking for the PowerDNS Recursor's API on the DNS server's usual ports…</p>}
 
       {phase === "found" && found && (
@@ -113,7 +115,8 @@ export function RecursorFix({ target, name, onClose }: { target: number; name: s
 
       {phase === "ssh" && (
         <>
-          {nothing && (
+          {queryLog && <p className="muted small">NCC adds protobuf query logging (queries only, not answers) to the Recursor's settings and restarts it. NCC keeps hourly counts per client and site, not single lookups.</p>}
+          {nothing && !queryLog && (
             <div className="banner warn">
               <Icon name="alert" size={16} />
               <span>
@@ -123,7 +126,7 @@ export function RecursorFix({ target, name, onClose }: { target: number; name: s
               </span>
             </div>
           )}
-          {nothing && <ProbeList disc={disc!} />}
+          {nothing && !queryLog && <ProbeList disc={disc!} />}
           <h3>Log in to the DNS server</h3>
           <p className="muted small">NCC reads how PowerDNS is set up and shows every change before making it. The login is kept in the vault when you tick “Remember”.</p>
           <div className="row">
@@ -184,7 +187,9 @@ export function RecursorFix({ target, name, onClose }: { target: number; name: s
               {result.ok
                 ? plan?.plan.mode === "install"
                   ? <>The Recursor is installed (and stopped). Next, preview how it is set up.</>
-                  : <>Done. NCC now reads the Recursor at <b className="mono">{result.url}</b>; the check is updated.</>
+                  : queryLog
+                    ? <>Done. The Recursor now sends its query logs to NCC; lookups show on Traffic and Data flow within a minute or two.</>
+                    : <>Done. NCC now reads the Recursor at <b className="mono">{result.url}</b>; the check is updated.</>
                 : <>{result.error}{result.rolled_back && <>. Everything was put back as it was.</>}</>}
             </span>
           </div>
@@ -227,12 +232,13 @@ function PlanView({ plan }: { plan: RecursorPlan }) {
   const f = plan.facts;
   const what = plan.mode === "install" ? "Step 1 of 2: install the PowerDNS Recursor"
     : plan.mode === "resolver" ? "Make the Recursor answer DNS on port 53 and turn on its API" : "Turn on the Recursor's web server and API";
+  const logs = f.query_log && f.query_log.length > 0 ? `query logs → ${f.query_log.join(", ")}` : "";
   return (
     <>
       {plan.blocked && <div className="banner warn"><Icon name="alert" size={16} /> <span>{plan.blocked}</span></div>}
       {!plan.blocked && <h3>{what} on {plan.host}</h3>}
       <p className="muted small">
-        {[f.os, f.version && `Recursor ${f.version}`, f.config_file, f.on_port_53 && `port 53: ${f.on_port_53}`, f.ufw && "ufw on"].filter(Boolean).join(" · ")}
+        {[f.os, f.version && `Recursor ${f.version}`, f.config_file, f.on_port_53 && `port 53: ${f.on_port_53}`, f.ufw && "ufw on", logs].filter(Boolean).join(" · ")}
       </p>
       {plan.warnings.map((w) => <div key={w} className="banner warn"><Icon name="alert" size={16} /> <span>{w}</span></div>)}
       {!plan.blocked && (
