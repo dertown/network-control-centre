@@ -11,7 +11,7 @@ import (
 	inv "github.com/dertown/network-control-centre/internal/inventory"
 )
 
-// Firewall rules and port forwards, read-only.
+// Firewall rules, zones and port forwards. Reading is here; changing rules is in firewall_write.go.
 //
 // UniFi has two firewalls:
 //   - zone-based firewall (Network 9 and later): policies between zones, from
@@ -171,6 +171,19 @@ func BuildFirewall(target string, fw *firewallData, cfg *siteConfig, clients []r
 	}
 	out.Notes = fw.Notes
 	nm := newFwNames(fw, cfg, clients)
+	if fw.PoliciesKnown && cfg != nil {
+		for _, z := range cfg.Zones {
+			name := z.Name
+			if n, ok := zoneNames[z.ZoneKey]; ok && name == "" {
+				name = n
+			}
+			nets := []string{}
+			for _, id := range z.NetworkIDs {
+				nets = append(nets, nm.network(id))
+			}
+			out.Zones = append(out.Zones, inv.FirewallZone{ID: z.ID, Name: name, Key: z.ZoneKey, Networks: nets})
+		}
+	}
 
 	// A console with zone-based firewall still answers rest/firewallrule, usually with
 	// nothing or with rules it no longer applies, so policies win when there are any.
@@ -282,7 +295,7 @@ func list(items []string, f func(string) string) string {
 }
 
 func (nm *fwNames) endpoint(e rawPolicyEndpoint) inv.FirewallEndpoint {
-	out := inv.FirewallEndpoint{Zone: nm.zones[e.ZoneID], Match: "Any"}
+	out := inv.FirewallEndpoint{Zone: nm.zones[e.ZoneID], ZoneID: e.ZoneID, Match: "Any"}
 	if out.Zone == "" && e.ZoneID != "" {
 		out.Zone = "zone " + e.ZoneID
 	}

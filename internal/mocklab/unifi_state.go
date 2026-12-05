@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -17,6 +18,8 @@ type uState struct {
 	mu       sync.Mutex
 	networks []map[string]any
 	wlans    []map[string]any
+	// policies are the v2 zone firewall policies (a bare JSON array, no envelope).
+	policies []map[string]any
 	devices  []map[string]any
 	clients  []map[string]any
 	users    map[string]map[string]any // by MAC
@@ -40,7 +43,7 @@ func dataOf(b []byte) []map[string]any {
 }
 
 func newUState(devices []byte) *uState {
-	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
+	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
 	for _, d := range s.devices {
 		if str(d["_id"]) == "" {
 			d["_id"] = "dev_" + strings.ReplaceAll(strings.ToLower(str(d["mac"])), ":", "")
@@ -490,4 +493,68 @@ func (s *uState) updateRadios(w http.ResponseWriter, r *http.Request, raw []byte
 		dev["wlan_overrides"] = list
 	}
 	_, _ = w.Write(envelope([]any{}))
+}
+
+func policiesOf() []map[string]any {
+	var out []map[string]any
+	if err := json.Unmarshal(FirewallPolicies, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func (s *uState) listPolicies(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.policies)
+}
+
+// changePolicy handles PUT (replace), POST (create) and DELETE on v2 firewall-policies.
+// The console's predefined policies refuse a change or a delete.
+func (s *uState) changePolicy(w http.ResponseWriter, r *http.Request) {
+	var in map[string]any
+	if r.Method != http.MethodDelete {
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, `{"message":"invalid payload"}`, http.StatusBadRequest)
+			return
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	s.writes = append(s.writes, r.Method+" firewall-policies/"+id)
+	if r.Method == http.MethodPost {
+		if str(in["name"]) == "" || in["source"] == nil || in["destination"] == nil {
+			http.Error(w, `{"message":"api.err.InvalidPayload"}`, http.StatusBadRequest)
+			return
+		}
+		s.nextID++
+		in["_id"] = "fp_new_" + strconv.Itoa(s.nextID)
+		in["predefined"] = false
+		in["index"] = 10000 + len(s.policies)
+		s.policies = append(s.policies, in)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(in)
+		return
+	}
+	for i, p := range s.policies {
+		if str(p["_id"]) != id {
+			continue
+		}
+		if p["predefined"] == true {
+			http.Error(w, `{"message":"api.err.PredefinedPolicy"}`, http.StatusBadRequest)
+			return
+		}
+		if r.Method == http.MethodDelete {
+			s.policies = append(s.policies[:i], s.policies[i+1:]...)
+		} else {
+			in["_id"] = id
+			s.policies[i] = in
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+		return
+	}
+	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
 }

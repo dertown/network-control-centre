@@ -1,9 +1,10 @@
-// Firewall page (read-only): the router's firewall policies or legacy rule sets and its port
-// forwards, with zones, groups and clients named.
+// Firewall page: the router's firewall policies or legacy rule sets, the zone-to-zone policy
+// matrix, and its port forwards, with zones, groups and clients named. Admins can edit, add and
+// delete their own rules; every change is previewed first. Port forwards are read-only.
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { api, Firewall as FirewallData, FirewallEndpoint, FirewallRule, PortForward } from "../api";
+import { api, Firewall as FirewallData, FirewallEndpoint, FirewallPlan, FirewallRequest, FirewallRule, FirewallZone, PortForward, User } from "../api";
 import { Icon } from "../icons";
-import { Tile } from "../ui";
+import { Modal, Tile } from "../ui";
 
 const actionTone: Record<string, string> = { allow: "good", block: "bad", reject: "warn" };
 
@@ -21,17 +22,22 @@ function matches(q: string, ...vals: (string | undefined)[]) {
   return !q || vals.some((v) => v?.toLowerCase().includes(q));
 }
 
-export function Firewall({ tick }: { tick: number }) {
+export function Firewall({ tick, user }: { tick: number; user: User }) {
   const [data, setData] = useState<FirewallData[] | null>(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [enabledOnly, setEnabledOnly] = useState(true);
   const [builtin, setBuiltin] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [pair, setPair] = useState<{ src: string; dst: string } | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [notice, setNotice] = useState("");
+  const [reload, setReload] = useState(0);
+  const isAdmin = user.role === "admin";
 
   useEffect(() => {
     api<FirewallData[]>("GET", "/api/firewall").then((d) => { setData(d); setErr(""); }).catch((e) => setErr((e as Error).message));
-  }, [tick]);
+  }, [tick, reload]);
 
   const all = data ?? [];
   const many = all.length > 1;
@@ -40,10 +46,12 @@ export function Firewall({ tick }: { tick: number }) {
   const forwards = all.flatMap((f) => f.forwards);
   const s = q.trim().toLowerCase();
 
+  const zoneList = all.flatMap((f) => f.zones ?? []);
   const shownRules = useMemo(() => rules.filter((r) =>
-    (!enabledOnly || r.enabled) && (builtin || !r.builtin) &&
+    (pair || ((!enabledOnly || r.enabled) && (builtin || !r.builtin))) &&
+    (!pair || (r.source.zone_id === pair.src && r.destination.zone_id === pair.dst)) &&
     matches(s, r.name, r.description, r.ruleset, r.protocol, r.action, r.source.zone, r.source.match, r.source.port,
-      r.destination.zone, r.destination.match, r.destination.port)), [rules, enabledOnly, builtin, s]);
+      r.destination.zone, r.destination.match, r.destination.port)), [rules, enabledOnly, builtin, s, pair]);
   const shownForwards = useMemo(() => forwards.filter((f) =>
     (!enabledOnly || f.enabled) &&
     matches(s, f.name, f.external_port, f.forward_ip, f.forward_port, f.forward_client, f.source, f.protocol)), [forwards, enabledOnly, s]);
@@ -66,13 +74,16 @@ export function Firewall({ tick }: { tick: number }) {
     <>
       <h1>Firewall</h1>
       <p className="muted">
-        The firewall rules and port forwards your router has, read from it on every poll. This page is read-only: change rules
-        in UniFi Network under Settings › Security{zones ? " › Firewall policies" : ""} and Settings › Routing › Port forwarding.
+        The firewall rules and port forwards your router has, read from it on every poll.
+        {isAdmin ? " Admins can edit, add and delete their own rules here; NCC shows what will change before it touches the router." : ""}
+        {" "}Built-in rules and port forwards are changed in UniFi Network under Settings › Security{zones ? " › Firewall policies" : ""} and Settings › Routing › Port forwarding.
       </p>
       {err && <div className="banner bad" role="alert">Could not load firewall rules: {err}</div>}
       {all.flatMap((f) => (f.notes ?? []).map((n) => (
         <div key={f.target + n} className="banner warn"><Icon name="alert" size={16} />{many ? `${f.target}: ` : ""}{n}</div>
       )))}
+
+      {notice && <div className="banner good" role="status"><Icon name="check" size={16} />{notice}</div>}
 
       <div className="tiles">
         <Tile label="Your rules enabled" icon="firewall" value={<>{custom.filter((r) => r.enabled).length}<small> / {custom.length}</small></>}
@@ -82,6 +93,10 @@ export function Firewall({ tick }: { tick: number }) {
         <Tile label="Port forwards on" icon="internet" tone={fwdOn ? "warn" : "good"} value={<>{fwdOn}<small> / {forwards.length}</small></>}
           sub={fwdOn ? "open to the internet" : "nothing open from outside"} />
       </div>
+
+      {zones && zoneList.length > 0 && (
+        <ZoneMatrix fws={all.filter((f) => f.zones?.length)} pair={pair} onPick={(p) => { setPair(p); setOpen(null); }} />
+      )}
 
       <div className="toolbar">
         <input placeholder="Search name, address, port or network" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -95,6 +110,16 @@ export function Firewall({ tick }: { tick: number }) {
         <div className="card-head fw-head">
           <h2>Firewall rules</h2>
           <span className="muted small">{shownRules.length} of {rules.length}{zones ? " · zone-based firewall" : ""}</span>
+          {pair && (
+            <button type="button" className="link" onClick={() => setPair(null)}>
+              {zoneName(zoneList, pair.src)} → {zoneName(zoneList, pair.dst)} ✕
+            </button>
+          )}
+          {isAdmin && all.filter((f) => f.can_create).map((f) => (
+            <button key={f.target} type="button" className="primary" onClick={() => setDialog({ kind: "create", fw: f })}>
+              <Icon name="plus" size={14} /> Add policy{many ? ` on ${f.target}` : ""}
+            </button>
+          ))}
         </div>
         <table className="fw-table">
           <thead>
@@ -105,6 +130,10 @@ export function Firewall({ tick }: { tick: number }) {
           </thead>
           <tbody>
             {shownRules.map((r) => <RuleRow key={r.target + r.id} r={r} many={many} zones={zones} open={open === r.target + r.id}
+              fw={isAdmin && !r.builtin ? all.find((f) => f.target === r.target && f.writable) : undefined} onAct={(kind) => {
+                const fw = all.find((f) => f.target === r.target);
+                if (fw) setDialog({ kind, fw, rule: r });
+              }}
               onToggle={() => setOpen(open === r.target + r.id ? null : r.target + r.id)} />)}
             {shownRules.length === 0 && (
               <tr><td colSpan={8} className="muted">
@@ -137,11 +166,203 @@ export function Firewall({ tick }: { tick: number }) {
           </tbody>
         </table>
       </div>
+      {dialog && (
+        <FirewallDialog d={dialog} zones={dialog.fw.zones ?? []} onClose={(msg) => {
+          setDialog(null);
+          if (msg) { setNotice(msg); setReload((n) => n + 1); }
+        }} />
+      )}
     </>
   );
 }
 
-function RuleRow({ r, many, zones, open, onToggle }: { r: FirewallRule; many: boolean; zones: boolean; open: boolean; onToggle: () => void }) {
+type Dialog = { kind: "edit" | "delete" | "create"; fw: FirewallData; rule?: FirewallRule };
+
+function zoneName(zones: FirewallZone[], id: string) {
+  return zones.find((z) => z.id === id)?.name ?? id;
+}
+
+/** ZoneMatrix is the zone-to-zone policy grid: for each source and destination zone, how many of the admin's
+ *  own policies allow or block, and what the router's built-in policy does by default. Click a cell to list its policies. */
+function ZoneMatrix({ fws, pair, onPick }: { fws: FirewallData[]; pair: { src: string; dst: string } | null; onPick: (p: { src: string; dst: string } | null) => void }) {
+  return (
+    <>
+      {fws.map((f) => {
+        const zs = f.zones ?? [];
+        const cell = (src: string, dst: string) => {
+          const rs = f.rules.filter((r) => r.source.zone_id === src && r.destination.zone_id === dst);
+          const mine = rs.filter((r) => !r.builtin && r.enabled);
+          const def = rs.filter((r) => r.builtin).sort((a, b) => b.index - a.index).pop();
+          return {
+            allow: mine.filter((r) => r.action === "allow").length,
+            block: mine.filter((r) => r.action !== "allow").length,
+            off: rs.filter((r) => !r.builtin && !r.enabled).length,
+            def: def?.action, total: rs.length,
+          };
+        };
+        return (
+          <div className="card flush" key={f.target}>
+            <div className="card-head fw-head">
+              <h2>Zone policies{fws.length > 1 ? ` · ${f.target}` : ""}</h2>
+              <span className="muted small">traffic from the row zone to the column zone</span>
+            </div>
+            <div className="fw-matrix-wrap">
+              <table className="fw-matrix">
+                <thead>
+                  <tr><th>From ↓ / To →</th>{zs.map((z) => <th key={z.id} title={z.networks.join(", ")}>{z.name}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {zs.map((src) => (
+                    <tr key={src.id}>
+                      <th title={src.networks.join(", ") || "no networks"}>{src.name}</th>
+                      {zs.map((dst) => {
+                        const c = cell(src.id, dst.id);
+                        const on = pair?.src === src.id && pair?.dst === dst.id;
+                        return (
+                          <td key={dst.id} className={`fw-cell ${on ? "on" : ""}`}>
+                            {c.total === 0 ? <span className="muted">·</span> : (
+                              <button type="button" className="fw-cellbtn" aria-pressed={on} onClick={() => onPick(on ? null : { src: src.id, dst: dst.id })}
+                                title={`${src.name} → ${dst.name}: ${c.total} polic${c.total === 1 ? "y" : "ies"}`}>
+                                {c.allow > 0 && <span className="pill good">{c.allow} allow</span>}
+                                {c.block > 0 && <span className="pill bad">{c.block} block</span>}
+                                {c.allow === 0 && c.block === 0 && c.def && <span className={`pill ${actionTone[c.def] ?? ""} fw-def`}>{c.def}</span>}
+                                {c.off > 0 && <span className="muted small">{c.off} off</span>}
+                              </button>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted small fw-matrix-note">Pills count your enabled policies; a faded pill is the router's built-in policy for that pair. A dot means no policy is listed, so the router's default applies.</p>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function FirewallDialog({ d, zones, onClose }: { d: Dialog; zones: FirewallZone[]; onClose: (msg?: string) => void }) {
+  const r = d.rule;
+  const [name, setName] = useState(r?.name ?? "");
+  const [desc, setDesc] = useState(r?.description ?? "");
+  const [action, setAction] = useState(r?.action ?? "block");
+  const [enabled, setEnabled] = useState(r?.enabled ?? true);
+  const [logging, setLogging] = useState(!!r?.logging);
+  const [src, setSrc] = useState(zones[0]?.id ?? "");
+  const [dst, setDst] = useState(zones[1]?.id ?? zones[0]?.id ?? "");
+  const [proto, setProto] = useState("all");
+  const [port, setPort] = useState("");
+  const [plan, setPlan] = useState<FirewallPlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const body = (): FirewallRequest => {
+    const b: FirewallRequest = { target_id: d.fw.target_id };
+    if (d.kind === "create") {
+      b.new = { name, description: desc, action, source_zone: src, dest_zone: dst, protocol: proto, dest_port: port, logging, enabled };
+      return b;
+    }
+    b.rule_id = r!.id;
+    if (d.kind === "delete") { b.delete = true; return b; }
+    if (name.trim() !== r!.name) b.name = name.trim();
+    if (desc.trim() !== (r!.description ?? "")) b.description = desc.trim();
+    if (action !== r!.action) b.action = action;
+    if (enabled !== r!.enabled) b.enabled = enabled;
+    if (logging !== !!r!.logging) b.logging = logging;
+    return b;
+  };
+  const review = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setBusy(true); setErr("");
+    try { setPlan(await api<FirewallPlan>("POST", "/api/firewall/plan", body())); } catch (x) { setErr((x as Error).message); }
+    setBusy(false);
+  };
+  const apply = async () => {
+    setBusy(true); setErr("");
+    try {
+      await api("POST", "/api/firewall/apply", body());
+      onClose(`${plan?.summary ?? "Change"} was sent to ${d.fw.target}. The table updates after the next refresh.`);
+      return;
+    } catch (x) { setErr((x as Error).message); }
+    setBusy(false);
+  };
+
+  const title = d.kind === "create" ? `Add policy on ${d.fw.target}` : d.kind === "delete" ? `Delete ${r!.name}` : `Edit ${r!.name}`;
+  const form = d.kind !== "delete";
+  const legacy = d.fw.mode === "legacy";
+  return (
+    <Modal title={title} onClose={() => onClose()}>
+      <form onSubmit={review} className="fw-form">
+        {form && (
+          <>
+            <label>Name<input value={name} onChange={(e) => { setName(e.target.value); setPlan(null); }} required maxLength={128} /></label>
+            {!legacy && <label>Description<input value={desc} onChange={(e) => { setDesc(e.target.value); setPlan(null); }} /></label>}
+            {d.kind === "create" && (
+              <div className="row">
+                <label>From zone<select value={src} onChange={(e) => { setSrc(e.target.value); setPlan(null); }}>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
+                <label>To zone<select value={dst} onChange={(e) => { setDst(e.target.value); setPlan(null); }}>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
+              </div>
+            )}
+            <div className="row">
+              <label>Action
+                <select value={action} onChange={(e) => { setAction(e.target.value); setPlan(null); }}>
+                  <option value="allow">Allow</option><option value="block">Block (drop)</option><option value="reject">Reject (tell the sender)</option>
+                </select>
+              </label>
+              {d.kind === "create" && (
+                <>
+                  <label>Protocol
+                    <select value={proto} onChange={(e) => { setProto(e.target.value); setPlan(null); }}>
+                      <option value="all">Any</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp_udp">TCP/UDP</option><option value="icmp">ICMP</option>
+                    </select>
+                  </label>
+                  <label>Destination port<input placeholder="any, or 443, 80,443, 8000-8100" value={port} onChange={(e) => { setPort(e.target.value); setPlan(null); }} /></label>
+                </>
+              )}
+            </div>
+            <div className="row">
+              <label className="check"><input type="checkbox" checked={enabled} onChange={(e) => { setEnabled(e.target.checked); setPlan(null); }} /> Enabled</label>
+              <label className="check"><input type="checkbox" checked={logging} onChange={(e) => { setLogging(e.target.checked); setPlan(null); }} /> Log matching traffic</label>
+            </div>
+            {d.kind === "create" && <p className="muted small">The new policy matches any address in the two zones. Narrow it to networks, clients or addresses in UniFi Network if you need to.</p>}
+          </>
+        )}
+        {!form && !plan && <p style={{ marginTop: 0 }}>This removes the rule from the router. Review what happens first.</p>}
+        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {plan ? (
+          <div className="subcard">
+            <h3 style={{ marginTop: 0 }}>What changes on {d.fw.target}</h3>
+            <table className="vlan-plan">
+              <thead><tr><th>Setting</th><th>Now</th><th>Becomes</th></tr></thead>
+              <tbody>{plan.changes.map((c) => <tr key={c.setting}><td>{c.setting}</td><td>{c.from || "—"}</td><td><strong>{c.to}</strong></td></tr>)}</tbody>
+            </table>
+            {plan.warnings.map((w) => <div key={w} className="banner warn"><Icon name="alert" size={16} /><span>{w}</span></div>)}
+            <div className="row">
+              <button type="button" className={plan.kind === "delete" ? "danger-solid" : "primary"} disabled={busy} onClick={apply}>
+                {busy ? "Applying…" : plan.kind === "delete" ? `Delete on ${d.fw.target}` : `Apply to ${d.fw.target}`}
+              </button>
+              <button type="button" onClick={() => setPlan(null)}>Back</button>
+            </div>
+          </div>
+        ) : (
+          <div className="row" style={{ marginTop: 14 }}>
+            <button className="primary" disabled={busy}>{busy ? "Checking…" : "Review changes"}</button>
+            <button type="button" onClick={() => onClose()}>Cancel</button>
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+function RuleRow({ r, many, zones, open, onToggle, fw, onAct }: {
+  r: FirewallRule; many: boolean; zones: boolean; open: boolean; onToggle: () => void;
+  fw?: FirewallData; onAct: (kind: "edit" | "delete") => void;
+}) {
   const cols = 7 + (many ? 1 : 0) + (zones ? 0 : 1);
   return (
     <Fragment>
@@ -169,6 +390,12 @@ function RuleRow({ r, many, zones, open, onToggle }: { r: FirewallRule; many: bo
               <dt>Logging</dt><dd>{r.logging ? "on" : "off"}</dd>
               <dt>Rule id</dt><dd className="mono">{r.id}</dd>
             </dl>
+            {fw && (
+              <div className="row">
+                <button type="button" onClick={() => onAct("edit")}><Icon name="edit" size={14} /> Edit</button>
+                <button type="button" onClick={() => onAct("delete")}>Delete…</button>
+              </div>
+            )}
           </td>
         </tr>
       )}
