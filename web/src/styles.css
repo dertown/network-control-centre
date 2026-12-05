@@ -1115,3 +1115,19 @@ button.pill.dhcp-ip:hover { border-color: var(--accent); color: var(--accent); }
 .flow-pill-link { background: color-mix(in srgb, var(--c5) 14%, transparent); color: var(--c5); border-color: transparent; }
 .flow-limits { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .flow-cards .compact td:first-child { white-space: nowrap; }
+
+/* Firewall: zone policy matrix and rule form */
+.fw-matrix-wrap { overflow-x: auto; padding: 0 16px; }
+.fw-matrix { border-collapse: separate; border-spacing: 4px; width: 100%; }
+.fw-matrix th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: center; padding: 4px 6px; white-space: nowrap; }
+.fw-matrix tbody th { text-align: right; color: var(--ink-2); }
+.fw-cell { text-align: center; border: 1px solid var(--line); border-radius: var(--radius-sm); min-width: 84px; height: 40px; padding: 2px; background: var(--surface); }
+.fw-cell.on { border-color: var(--accent); background: var(--accent-soft); }
+.fw-cellbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; box-shadow: none; padding: 2px 4px; cursor: pointer; }
+.fw-def { opacity: 0.55; }
+.fw-matrix-note { padding: 8px 16px 14px; margin: 0; }
+.fw-form label { display: block; margin-bottom: 10px; }
+.fw-form label.check { display: inline-flex; margin-right: 14px; }
+.fw-form input:not([type="checkbox"]), .fw-form select { width: 100%; }
+.fw-form .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.fw-form .row > label:not(.check) { flex: 1 1 140px; }

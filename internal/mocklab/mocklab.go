@@ -362,7 +362,16 @@ func unifiWithClients(loops bool, extra []map[string]any) (http.Handler, *uState
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/wlanconf", dyn(func(s *uState) []map[string]any { return s.wlans }))
 	mux.HandleFunc("PUT /proxy/network/api/s/default/rest/wlanconf/{id}", canWrite(st.updateWLAN))
 	mux.HandleFunc("GET /proxy/network/v2/api/site/default/firewall/zone", serve(FirewallZones))
-	mux.HandleFunc("GET /proxy/network/v2/api/site/default/firewall-policies", serve(FirewallPolicies))
+	mux.HandleFunc("GET /proxy/network/v2/api/site/default/firewall-policies", func(w http.ResponseWriter, r *http.Request) {
+		if !ok(r) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		st.listPolicies(w, r)
+	})
+	mux.HandleFunc("POST /proxy/network/v2/api/site/default/firewall-policies", canWrite(st.changePolicy))
+	mux.HandleFunc("PUT /proxy/network/v2/api/site/default/firewall-policies/{id}", canWrite(st.changePolicy))
+	mux.HandleFunc("DELETE /proxy/network/v2/api/site/default/firewall-policies/{id}", canWrite(st.changePolicy))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallgroup", serve(RestFirewallGroup))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallrule", serve(RestFirewallRule))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/portforward", serve(RestPortForward))

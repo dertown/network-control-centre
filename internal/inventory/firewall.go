@@ -9,12 +9,24 @@ const (
 // Firewall is the router's firewall rules and port forwards, read-only.
 type Firewall struct {
 	// Mode is FirewallZones or FirewallLegacy; empty when no rule list could be read.
-	Mode     string         `json:"mode,omitempty"`
+	Mode string `json:"mode,omitempty"`
+	// Zones are the firewall zones (zone-based firewall only), with the networks in each.
+	Zones    []FirewallZone `json:"zones,omitempty"`
 	Rules    []FirewallRule `json:"rules"`
 	Forwards []PortForward  `json:"forwards"`
 	// Notes say which lists the router refused or does not have.
 	Notes  []string `json:"notes,omitempty"`
 	Target string   `json:"target"`
+}
+
+// FirewallZone is a firewall zone: a group of networks that policies are written between.
+type FirewallZone struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Key is UniFi's own name for a built-in zone (internal, external, gateway, vpn, hotspot,
+	// dmz); empty for zones the admin made.
+	Key      string   `json:"key,omitempty"`
+	Networks []string `json:"networks"`
 }
 
 // FirewallRule is one firewall policy or rule.
@@ -43,7 +55,8 @@ type FirewallRule struct {
 
 // FirewallEndpoint is the source or destination of a rule.
 type FirewallEndpoint struct {
-	Zone string `json:"zone,omitempty"` // zone name, for zone policies
+	Zone   string `json:"zone,omitempty"` // zone name, for zone policies
+	ZoneID string `json:"zone_id,omitempty"`
 	// Match is what the rule matches in that zone, e.g. "Any", "IoT network", "10.0.0.5".
 	Match string `json:"match"`
 	Port  string `json:"port,omitempty"`

@@ -43,11 +43,17 @@ This first release (the MVP) covers:
   free. Devices still on an old address are flagged, with a button to reconnect them. Every
   change is previewed first and audited. Changes need a UniFi account with a
   Network role that can change settings (Site Admin or Full Management), not View Only.
-- **Firewall rules and port forwards (read-only)**: the **Firewall** tab (Monitor → Traffic & Firewall) lists the router's
+- **Firewall rules, zone policies and port forwards**: the **Firewall** tab (Monitor → Traffic & Firewall) lists the router's
   zone-based firewall policies (UniFi Network 9+) or older rule sets (WAN_IN, LAN_IN...), with
   zones, networks, address and port groups and clients named, and every port forward with where it
-  lands and who may reach it. "Enabled only" is on by default; UniFi's built-in policies are
-  hidden unless you ask for them. A View Only account is enough.
+  lands and who may reach it. On a zone-based firewall a **zone policy matrix** shows, for every
+  source zone and destination zone, how many of your policies allow or block and what the router's
+  built-in policy does; click a cell to list its policies. Admins can **edit** (name, description,
+  action, on/off, logging), **delete** and, on zone-based firewalls, **add** policies between two
+  zones; each change is previewed with warnings first and audited. UniFi's built-in policies and
+  port forwards stay read-only. "Enabled only" is on by default and built-in policies are hidden
+  unless you ask for them. Reading needs only a View Only account; changing needs a Network role
+  that can change settings.
 - **DHCP** (Services → DNS & DHCP → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control
   API, with the `lease_cmds` hook) and **Pi-hole v6**, with its pools, exclusions, leases and reservations,
   and the **free addresses** in each pool (not leased, not reserved, not excluded and not used by any

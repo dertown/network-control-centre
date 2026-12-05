@@ -166,7 +166,7 @@ export interface Loop {
   id: string; severity: "critical" | "warning"; kind: "self" | "parallel" | "cycle" | "stp" | "event";
   summary: string; detail?: string; ports: LoopPort[]; links?: LoopLink[]; count?: number; seen_at?: string; target: string;
 }
-export interface FirewallEndpoint { zone?: string; match: string; port?: string; negate?: boolean }
+export interface FirewallEndpoint { zone?: string; zone_id?: string; match: string; port?: string; negate?: boolean }
 export interface FirewallRule {
   id: string; name: string; description?: string; enabled: boolean; action: "allow" | "block" | "reject" | string; index: number;
   builtin?: boolean; ruleset?: string; source: FirewallEndpoint; destination: FirewallEndpoint; protocol: string;
@@ -176,7 +176,20 @@ export interface PortForward {
   id: string; name: string; enabled: boolean; interface?: string; protocol: string; external_port: string; source: string;
   destination?: string; forward_ip: string; forward_port: string; forward_client?: string; logging?: boolean; target: string;
 }
-export interface Firewall { mode?: "zones" | "legacy"; rules: FirewallRule[]; forwards: PortForward[]; notes?: string[]; target: string }
+export interface FirewallZone { id: string; name: string; key?: string; networks: string[] }
+export interface Firewall {
+  mode?: "zones" | "legacy"; zones?: FirewallZone[]; rules: FirewallRule[]; forwards: PortForward[]; notes?: string[]; target: string;
+  target_id: number; writable: boolean; can_create: boolean;
+}
+export interface NewFirewallPolicy {
+  name: string; description?: string; action: string; source_zone: string; dest_zone: string; protocol: string; dest_port?: string;
+  logging?: boolean; enabled: boolean;
+}
+export interface FirewallRequest {
+  target_id: number; rule_id?: string; delete?: boolean; name?: string; description?: string; enabled?: boolean; action?: string;
+  logging?: boolean; new?: NewFirewallPolicy;
+}
+export interface FirewallPlan { summary: string; kind: "edit" | "delete" | "create"; changes: { setting: string; from: string; to: string }[]; warnings: string[] }
 export interface Zone { name: string; kind?: string; serial?: number }
 export interface RRSet { name: string; type: string; ttl: number; records: string[] }
 export interface Change { op: "REPLACE" | "DELETE"; rrset: RRSet }

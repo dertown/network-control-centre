@@ -227,7 +227,7 @@ export default function App() {
           {page === "vms" && <VirtualMachines tick={tick} user={user} />}
           {page === "storage" && <Storage tick={tick} user={user} />}
           {page === "traffic" && <Traffic tick={tick} />}
-          {page === "firewall" && <Firewall tick={tick} />}
+          {page === "firewall" && <Firewall tick={tick} user={user} />}
           {page === "vlans" && <VLANs tick={tick} user={user} />}
           {page === "wifi" && <WiFi tick={tick} user={user} />}
           {page === "iot" && <IoT tick={tick} user={user} />}

@@ -195,3 +195,37 @@ type WiFiWriter interface {
 	// WLANPassphrase reads the current passphrase of the SSID with id ssidID.
 	WLANPassphrase(ctx context.Context, t Target, creds vault.Secret, ssidID string) (string, error)
 }
+
+// FirewallRuleChange is a change to a firewall rule or zone policy. Nil fields are left as they are.
+type FirewallRuleChange struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	// Action is allow, block or reject.
+	Action  *string `json:"action,omitempty"`
+	Logging *bool   `json:"logging,omitempty"`
+}
+
+// NewFirewallPolicy is a zone policy to create: traffic from one zone to another, any source
+// and destination address inside them.
+type NewFirewallPolicy struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Action      string `json:"action"` // allow | block | reject
+	SourceZone  string `json:"source_zone"`
+	DestZone    string `json:"dest_zone"`
+	// Protocol is all, tcp, udp, tcp_udp or icmp.
+	Protocol string `json:"protocol"`
+	// DestPort is a port list or range such as "443" or "80,443,8000-8100"; empty for any.
+	DestPort string `json:"dest_port,omitempty"`
+	Logging  bool   `json:"logging,omitempty"`
+	Enabled  bool   `json:"enabled"`
+}
+
+// FirewallWriter is a driver that can change firewall rules. mode is the inventory firewall
+// mode of the router ("zones" or "legacy").
+type FirewallWriter interface {
+	UpdateFirewallRule(ctx context.Context, t Target, creds vault.Secret, mode, id string, ch FirewallRuleChange) error
+	DeleteFirewallRule(ctx context.Context, t Target, creds vault.Secret, mode, id string) error
+	CreateFirewallPolicy(ctx context.Context, t Target, creds vault.Secret, p NewFirewallPolicy) error
+}

@@ -144,6 +144,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("DELETE /api/topology/identity/{id}", o(s.clearNodeIdentity))
 	mux.Handle("GET /api/loops", v(s.loops))
 	mux.Handle("GET /api/firewall", v(s.firewall))
+	mux.Handle("POST /api/firewall/plan", v(s.planFirewall))
+	mux.Handle("POST /api/firewall/apply", a(s.applyFirewall))
 	mux.Handle("GET /api/traffic", v(s.traffic))
 	mux.Handle("GET /api/flows", v(s.flows))
 	mux.Handle("GET /api/vlans", v(s.listVLANs))
