@@ -400,6 +400,7 @@ export interface IoTDevice {
   uplink?: string; target_id?: number; target?: string; first_seen: string; last_seen: string; online: boolean;
   owner: string; site: string; building: string; floor: string; room: string; notes: string; ignored: boolean;
   network_ok: boolean; network_ok_reason?: string; updated_at?: string; updated_by?: string; model?: string; firmware?: string;
+  stale_ip?: boolean; // holds an address outside its network's subnet
   issues: ("wrong_network" | "offline" | "no_location" | "no_owner")[];
 }
 export interface IoTNetwork { id: string; name: string; vlan?: number; subnet?: string; zone?: string; target: string; iot: boolean; suggested: boolean; devices: number }
