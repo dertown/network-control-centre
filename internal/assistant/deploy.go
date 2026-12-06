@@ -20,7 +20,7 @@ import (
 func (s *Service) MakePlan(ctx context.Context, p *Picture, provider, goal, by string) (*Plan, error) {
 	base := Baseline(p)
 	plan := &Plan{ID: newID(), CreatedAt: time.Now().UTC(), CreatedBy: by, Provider: provider, Goal: strings.TrimSpace(goal),
-		Status: PlanProposed, Source: "rules", Notes: []string{}}
+		Status: PlanProposed, Source: "rules", Notes: []string{}, Chat: []ChatMessage{}}
 	ans := base
 	if provider != "" {
 		st, err := s.Get(ctx, provider)
@@ -103,6 +103,9 @@ func (s *Service) LoadPlan(ctx context.Context, id string) (*Plan, error) {
 	var p Plan
 	if err := json.Unmarshal([]byte(d), &p); err != nil {
 		return nil, err
+	}
+	if p.Chat == nil {
+		p.Chat = []ChatMessage{}
 	}
 	return &p, nil
 }

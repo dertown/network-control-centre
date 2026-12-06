@@ -221,6 +221,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/assistant/plans", o(s.aiMakePlan))
 	mux.Handle("GET /api/assistant/plans/{id}", v(s.aiPlan))
 	mux.Handle("POST /api/assistant/plans/{id}/discard", o(s.aiDiscard))
+	mux.Handle("POST /api/assistant/plans/{id}/chat", o(s.aiChat))
 	mux.Handle("POST /api/assistant/plans/{id}/deploy", a(s.aiDeploy))
 
 	mux.Handle("GET /api/certs", v(s.listCerts))

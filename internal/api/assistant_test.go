@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -196,5 +198,165 @@ func TestAssistantDNSZones(t *testing.T) {
 	c.do("GET", "/api/dns/zonemap", nil, &rep)
 	if r := zoneRow(rep, "IoT"); r.Zone != "iot.home.lan." || !r.ZoneFound || r.DHCPDomain != "iot.home.lan" {
 		t.Fatalf("IoT after: %+v", r)
+	}
+}
+
+// fakeModel is an Ollama server that answers conversation turns from a script.
+func fakeModel(t *testing.T, answers ...string) (*httptest.Server, *[]string) {
+	var prompts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Prompt string `json:"prompt"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		prompts = append(prompts, in.Prompt)
+		a := "{}"
+		if len(answers) > 0 {
+			a, answers = answers[0], answers[1:]
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"response": a})
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &prompts
+}
+
+func TestAssistantChatRevisesPlan(t *testing.T) {
+	unifi.BounceDown = 50 * time.Millisecond
+	unifi.ProvisionWait, unifi.VerifyWait = 0, time.Second
+	c, lab, _, done := vlanSetup(t, "ncc")
+	defer done()
+
+	// the model first explains, then drops the DMZ move, then gives an answer NCC can't use
+	explain := `{"reply":"The DMZ move is not picked because it changes the NAS address.","plan":null}`
+	revise := `{"reply":"Removed the DMZ move.","plan":{"summary":"Only move the IoT devices.","notes":[],"steps":[` +
+		`{"kind":"move_clients","router_id":1,"network":"IoT","macs":["de:ad:be:ef:00:99"],"why":"no such device"}]}}`
+	srv, prompts := fakeModel(t, explain, "", "plain words, no JSON")
+	_ = srv
+
+	var plan assistant.Plan
+	if code := c.do("POST", "/api/assistant/plans", map[string]string{}, &plan); code != 201 || len(plan.Steps) != 2 || plan.Revision != 0 || plan.Chat == nil {
+		t.Fatalf("plan: %d %+v", code, plan)
+	}
+	chat := func(body map[string]any, out any) int {
+		return c.do("POST", "/api/assistant/plans/"+plan.ID+"/chat", body, out)
+	}
+	// the rules can't talk, and a provider must be switched on
+	if code := chat(map[string]any{"message": "why?"}, nil); code != 400 {
+		t.Fatalf("chat without a model: %d", code)
+	}
+	if code := chat(map[string]any{"message": "why?", "provider": "ollama"}, nil); code != 409 {
+		t.Fatalf("chat with a model that is off: %d", code)
+	}
+	if code := c.do("PUT", "/api/assistant/providers/ollama", map[string]any{"enabled": true, "address": srv.URL}, nil); code != 200 {
+		t.Fatalf("enable ollama: %d", code)
+	}
+	if code := chat(map[string]any{"message": "  ", "provider": "ollama"}, nil); code != 400 {
+		t.Fatalf("empty message: %d", code)
+	}
+
+	// a question: answered, plan untouched
+	var got assistant.Plan
+	if code := chat(map[string]any{"message": "Why is the DMZ move not picked?", "provider": "ollama"}, &got); code != 200 {
+		t.Fatalf("question: %d", code)
+	}
+	if got.Revision != 0 || len(got.Steps) != 2 || len(got.Chat) != 2 || got.Chat[0].Role != "user" || got.Chat[1].Revised ||
+		!strings.Contains(got.Chat[1].Text, "NAS address") || got.Chat[0].By == "" {
+		t.Fatalf("after question: %+v", got)
+	}
+	if !strings.Contains((*prompts)[0], "Why is the DMZ move not picked?") || !strings.Contains((*prompts)[0], `"kind":"move_clients"`) {
+		t.Fatalf("the model was not shown the plan and the question: %s", (*prompts)[0])
+	}
+
+	// a revision the model sends that matches nothing is refused, and the plan stays
+	reviseBad := revise
+	srv2, _ := fakeModel(t, reviseBad)
+	c.do("PUT", "/api/assistant/providers/ollama", map[string]any{"address": srv2.URL}, nil)
+	var bad assistant.Plan
+	if code := chat(map[string]any{"message": "make a mess", "provider": "ollama"}, &bad); code != 200 {
+		t.Fatalf("bad revision: %d", code)
+	}
+	if bad.Revision != 0 || len(bad.Steps) != 2 || bad.Chat[len(bad.Chat)-1].Revised || !strings.Contains(bad.Chat[len(bad.Chat)-1].Text, "left as it was") {
+		t.Fatalf("a revision matching nothing changed the plan: %+v", bad)
+	}
+
+	// a real revision: only the IoT move stays; the plan changes in place
+	keep := plan.Steps[0]
+	macs := []string{}
+	for _, cl := range keep.Clients {
+		macs = append(macs, `"`+cl.MAC+`"`)
+	}
+	good := `{"reply":"Removed the DMZ move.","plan":{"summary":"Only move the IoT devices.","notes":["DMZ left for later."],"steps":[` +
+		`{"kind":"move_clients","router_id":1,"network":"IoT","macs":[` + strings.Join(macs, ",") + `],"why":"Cameras and plugs go there."}]}}`
+	srv3, _ := fakeModel(t, good, "just chatting")
+	c.do("PUT", "/api/assistant/providers/ollama", map[string]any{"address": srv3.URL}, nil)
+	var rev assistant.Plan
+	if code := chat(map[string]any{"message": "Leave out the DMZ", "provider": "ollama", "revision": 0}, &rev); code != 200 {
+		t.Fatalf("revision: %d", code)
+	}
+	if rev.Revision != 1 || rev.Summary != "Only move the IoT devices." || len(rev.Steps) != 1 || rev.Steps[0].Kind != assistant.StepMove ||
+		rev.Steps[0].NetworkName != "IoT" || len(rev.Notes) == 0 || rev.Notes[0] != "DMZ left for later." || rev.Source != "ai" {
+		t.Fatalf("revised plan: %+v", rev)
+	}
+	last := rev.Chat[len(rev.Chat)-1]
+	if !last.Revised || last.Revision != 1 {
+		t.Fatalf("chat marks: %+v", last)
+	}
+	var reread assistant.Plan
+	c.do("GET", "/api/assistant/plans/"+plan.ID, nil, &reread)
+	if reread.Revision != 1 || len(reread.Steps) != 1 || len(reread.Chat) != len(rev.Chat) {
+		t.Fatalf("revision not kept: %+v", reread)
+	}
+	// a stale revision can't be talked to either
+	if code := chat(map[string]any{"message": "again", "provider": "ollama", "revision": 0}, nil); code != 409 {
+		t.Fatalf("stale chat: %d", code)
+	}
+
+	// nothing has been applied by talking
+	if len(lab.Writes()) != 0 {
+		t.Fatalf("the conversation changed the console: %v", lab.Writes())
+	}
+
+	// deploying needs the latest revision to be confirmed
+	dep := func(rv *int) int {
+		return c.do("POST", "/api/assistant/plans/"+plan.ID+"/deploy", map[string]any{"steps": []string{"s1"}, "confirm": true, "revision": rv}, nil)
+	}
+	zero, one := 0, 1
+	if code := dep(&zero); code != 409 {
+		t.Fatalf("deploy of the old revision: %d", code)
+	}
+	if code := dep(nil); code != 409 {
+		t.Fatalf("deploy without naming the revision of a revised plan: %d", code)
+	}
+	if len(lab.Writes()) != 0 {
+		t.Fatalf("console changed: %v", lab.Writes())
+	}
+	if code := c.do("POST", "/api/assistant/plans/"+plan.ID+"/deploy", map[string]any{"steps": []string{"s1"}, "confirm": true, "revision": &one}, nil); code != 202 {
+		t.Fatalf("deploy of the latest: %d", code)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		c.do("GET", "/api/assistant/plans/"+plan.ID, nil, &reread)
+		if reread.Status != assistant.PlanDeploying || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if reread.Status != assistant.PlanDeployed {
+		t.Fatalf("deployed: %s", reread.Status)
+	}
+	// and a deployed plan is closed to conversation
+	if code := chat(map[string]any{"message": "too late", "provider": "ollama"}, nil); code != 409 {
+		t.Fatalf("chat after deploy: %d", code)
+	}
+	var audit []struct {
+		Action string `json:"action"`
+	}
+	c.do("GET", "/api/audit", nil, &audit)
+	seen := false
+	for _, a := range audit {
+		seen = seen || a.Action == "assistant.chat"
+	}
+	if !seen {
+		t.Error("audit misses assistant.chat")
 	}
 }

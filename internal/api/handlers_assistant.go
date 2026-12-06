@@ -26,6 +26,9 @@ type assistantState struct {
 	installs  *assistant.Installs
 	deploying sync.Mutex
 	busy      bool
+	// planMu keeps a conversation from saving a revised plan over one that is being deployed,
+	// and a deploy from starting on steps a conversation has just replaced.
+	planMu sync.Mutex
 }
 
 func (s *Server) ai() *assistant.Service {
@@ -472,19 +475,17 @@ func (s *Server) aiDiscard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, p)
 }
 
-// aiDeploy applies the steps a person picked. It needs confirm: true, so nothing is ever
-// applied by the assistant on its own; the deploy runs in the background and the page follows
-// it by reading the plan.
-func (s *Server) aiDeploy(w http.ResponseWriter, r *http.Request) {
+// aiChat is the conversation about a plan that has not been deployed: the person asks about it
+// or asks for changes, and the model answers and, when asked, sends back a revised plan that
+// replaces the steps in place. Nothing is applied; the person still reviews and confirms the
+// latest plan.
+func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Steps   []string `json:"steps"`
-		Confirm bool     `json:"confirm"`
+		Message  string `json:"message"`
+		Provider string `json:"provider"`
+		Revision *int   `json:"revision"`
 	}
 	if !readJSON(w, r, &in) {
-		return
-	}
-	if !in.Confirm {
-		writeErr(w, 400, "confirm the deployment first")
 		return
 	}
 	svc := s.ai()
@@ -498,7 +499,111 @@ func (s *Server) aiDeploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Status != assistant.PlanProposed {
+		writeErr(w, 409, assistant.ErrPlanClosed.Error())
+		return
+	}
+	if in.Provider == "" {
+		in.Provider = p.Provider
+	}
+	k, err := assistant.KindByID(in.Provider)
+	if err != nil {
+		writeErr(w, 400, "choose an AI model to talk to; NCC's rules can't discuss a plan")
+		return
+	}
+	st, err := svc.Get(r.Context(), k.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !st.Enabled {
+		writeErr(w, 409, k.Label+" is not switched on; switch it on under AI providers")
+		return
+	}
+	pic, err := s.picture(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	before := p.Revision
+	if in.Revision != nil && *in.Revision != before {
+		writeErr(w, 409, "the plan changed; reload it and ask again")
+		return
+	}
+	if err := svc.Discuss(r.Context(), pic, p, k.ID, in.Message, actor(r)); err != nil {
+		if errors.Is(err, assistant.ErrPlanClosed) {
+			writeErr(w, 409, err.Error())
+		} else if strings.HasPrefix(err.Error(), "write a message") || strings.HasPrefix(err.Error(), "keep the message") {
+			writeErr(w, 400, err.Error())
+		} else {
+			writeErr(w, 502, k.Label+" could not answer: "+err.Error())
+		}
+		return
+	}
+	// the model may have taken minutes: save only onto the plan as it still is
+	s.aiState.planMu.Lock()
+	defer s.aiState.planMu.Unlock()
+	cur, err := svc.LoadPlan(r.Context(), p.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if cur.Status != assistant.PlanProposed || cur.Revision != before {
+		writeErr(w, 409, "the plan changed while the assistant was answering; reload it and ask again")
+		return
+	}
+	if err := svc.SavePlan(r.Context(), p); err != nil {
+		s.fail(w, err)
+		return
+	}
+	_ = s.Audit.Record(r.Context(), actor(r), "assistant.chat", "plan/"+p.ID,
+		map[string]any{"provider": k.ID, "revised": p.Revision != before, "revision": p.Revision, "steps": len(p.Steps)})
+	writeJSON(w, 200, p)
+}
+
+// aiDeploy applies the steps a person picked. It needs confirm: true, so nothing is ever
+// applied by the assistant on its own; the deploy runs in the background and the page follows
+// it by reading the plan.
+func (s *Server) aiDeploy(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Steps   []string `json:"steps"`
+		Confirm bool     `json:"confirm"`
+		// Revision is the revision of the plan the person looked at and confirmed.
+		Revision *int `json:"revision"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if !in.Confirm {
+		writeErr(w, 400, "confirm the deployment first")
+		return
+	}
+	svc := s.ai()
+	s.aiState.planMu.Lock()
+	planLocked := true
+	unlockPlan := func() {
+		if planLocked {
+			planLocked = false
+			s.aiState.planMu.Unlock()
+		}
+	}
+	defer unlockPlan()
+	p, err := svc.LoadPlan(r.Context(), r.PathValue("id"))
+	if errors.Is(err, assistant.ErrNoPlan) {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if p.Status != assistant.PlanProposed {
 		writeErr(w, 409, "this plan was already "+p.Status+"; make a new plan")
+		return
+	}
+	// only the plan the person confirmed is deployed: a plan changed by the conversation since
+	// needs another look
+	if (in.Revision == nil && p.Revision > 0) || (in.Revision != nil && *in.Revision != p.Revision) {
+		writeErr(w, 409, "the plan was changed since you looked at it; review the latest plan and confirm again")
 		return
 	}
 	if time.Since(p.CreatedAt) > 24*time.Hour {
@@ -546,7 +651,8 @@ func (s *Server) aiDeploy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	_ = s.Audit.Record(r.Context(), who, "assistant.deploy", "plan/"+p.ID, map[string]any{"steps": in.Steps})
+	unlockPlan()
+	_ = s.Audit.Record(r.Context(), who, "assistant.deploy", "plan/"+p.ID, map[string]any{"steps": in.Steps, "revision": p.Revision})
 	go func() {
 		defer func() {
 			s.aiState.deploying.Lock()

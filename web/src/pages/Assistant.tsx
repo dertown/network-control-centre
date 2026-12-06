@@ -6,7 +6,7 @@
 // server and shows it here, and keeps the result in the vault. No API keys. An admin can also
 // have NCC install a tool itself (from the official npm registry, into NCC's own data folder).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AIInstall, AIInstallPlan, AIPlan, AIProvider, AISignIn, AIStep, api, User } from "../api";
+import { AIChatMessage, AIInstall, AIInstallPlan, AIPlan, AIProvider, AISignIn, AIStep, api, User } from "../api";
 import { ago } from "../format";
 import { Icon, IconName } from "../icons";
 import { Modal, PageHeader, PageLoading } from "../ui";
@@ -58,7 +58,7 @@ export function Assistant({ tick, user }: { tick: number; user: User }) {
       <div className="ai-layout">
         <div className="ai-main">
           {canPlan && <Ask ready={ready} onPlan={(p) => { setPlan(p); refetch(); }} />}
-          {plan ? <PlanView key={plan.id} plan={plan} providers={home.providers} isAdmin={isAdmin} onChange={(p) => { setPlan(p); refetch(); }} />
+          {plan ? <PlanView key={`${plan.id}:${plan.revision}`} plan={plan} providers={home.providers} ready={ready} canChat={canPlan} isAdmin={isAdmin} onChange={(p) => { setPlan(p); refetch(); }} />
             : <div className="card empty"><Icon name="sparkle" size={22} /><p>No plans yet. Ask for one above.</p></div>}
         </div>
         <div className="ai-side">
@@ -148,7 +148,7 @@ function SentModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function PlanView({ plan, providers, isAdmin, onChange }: { plan: AIPlan; providers: AIProvider[]; isAdmin: boolean; onChange: (p: AIPlan) => void }) {
+function PlanView({ plan, providers, ready, canChat, isAdmin, onChange }: { plan: AIPlan; providers: AIProvider[]; ready: AIProvider[]; canChat: boolean; isAdmin: boolean; onChange: (p: AIPlan) => void }) {
   const open = plan.status === "proposed";
   const [picked, setPicked] = useState<Set<string>>(() => new Set(plan.steps.filter((s) => s.recommended && !s.problem).map((s) => s.id)));
   const [confirm, setConfirm] = useState(false);
@@ -200,6 +200,8 @@ function PlanView({ plan, providers, isAdmin, onChange }: { plan: AIPlan; provid
         </ol>
       )}
 
+      {open && canChat && <Discuss plan={plan} ready={ready} providers={providers} onChange={onChange} />}
+
       {open && (
         <div className="ai-actions">
           {!isAdmin ? <span className="muted small">An admin approves and deploys plans.</span> : (
@@ -217,6 +219,83 @@ function PlanView({ plan, providers, isAdmin, onChange }: { plan: AIPlan; provid
       {err && <div className="error">{err}</div>}
       {confirm && <ConfirmDeploy plan={plan} steps={chosen} onClose={() => setConfirm(false)} onDone={(p) => { setConfirm(false); onChange(p); }} />}
     </div>
+  );
+}
+
+const examples = ["Why are these steps proposed?", "What could go wrong with the moves?", "Leave out the DMZ", "Put the cameras on their own VLAN"];
+
+/** Talk about the plan: ask questions, or ask for changes, which replace the steps above in place.
+ *  Nothing here applies anything; the plan still has to be reviewed and confirmed. */
+function Discuss({ plan, ready, providers, onChange }: { plan: AIPlan; ready: AIProvider[]; providers: AIProvider[]; onChange: (p: AIPlan) => void }) {
+  const [text, setText] = useState("");
+  const [provider, setProvider] = useState(() => (ready.some((p) => p.id === plan.provider) ? plan.provider : ready[0]?.id ?? ""));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [pending, setPending] = useState("");
+  const log = plan.chat ?? [];
+  const label = (ready.find((p) => p.id === provider)?.label ?? "the assistant").replace(/ \(.*\)$/, "");
+  const send = async (e?: React.FormEvent, msg = text) => {
+    e?.preventDefault();
+    if (!msg.trim() || busy) return;
+    setBusy(true);
+    setErr("");
+    setPending(msg);
+    try {
+      const p = await api<AIPlan>("POST", `/api/assistant/plans/${plan.id}/chat`, { message: msg, provider, revision: plan.revision });
+      setText("");
+      onChange(p);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+      setPending("");
+    }
+  };
+  return (
+    <section className="ai-chat" aria-label="Talk about this plan">
+      <h3><Icon name="sparkle" size={15} /> Talk about this plan</h3>
+      <p className="muted small">Ask why a step is there, or ask for changes: “leave out the DMZ”, “use VLAN 40 for IoT”. A change replaces the steps above;
+        nothing is applied until you review and deploy the plan.</p>
+      {ready.length === 0 ? (
+        <p className="muted small">Connect an AI provider (right) to talk about the plan. NCC's own rules can't discuss it.</p>
+      ) : (
+        <>
+          {(log.length > 0 || pending) && (
+            <ul className="plain ai-chat-log" aria-live="polite">
+              {log.map((m, i) => <ChatLine key={i} m={m} />)}
+              {pending && <ChatLine m={{ role: "user", text: pending, at: "" }} />}
+              {busy && <li className="ai-msg assistant"><span className="spin" /> {label} is thinking…</li>}
+            </ul>
+          )}
+          {log.length === 0 && (
+            <div className="ai-chips">{examples.map((x) => <button key={x} type="button" className="chip" disabled={busy} onClick={() => send(undefined, x)}>{x}</button>)}</div>
+          )}
+          <form className="ai-chat-form" onSubmit={send}>
+            <textarea rows={2} value={text} maxLength={2000} disabled={busy} placeholder="Ask a question or ask for a change…" aria-label="Message about the plan"
+              onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }} />
+            <div className="row">
+              {ready.length > 1 && (
+                <select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label="Model">
+                  {ready.map((p) => <option key={p.id} value={p.id}>{providerLabel(providers, { ...plan, source: "ai", provider: p.id })}</option>)}
+                </select>
+              )}
+              <div className="grow" />
+              <button className="primary" disabled={busy || !text.trim() || !provider}>{busy ? <span className="spin" /> : <Icon name="sparkle" size={15} />} Send</button>
+            </div>
+          </form>
+        </>
+      )}
+      {err && <div className="error">{err}</div>}
+    </section>
+  );
+}
+
+function ChatLine({ m }: { m: AIChatMessage }) {
+  return (
+    <li className={`ai-msg ${m.role}`}>
+      <div className="ai-msg-text">{m.text}</div>
+      {m.revised && <div className="ai-msg-tag"><Icon name="check" size={12} /> Plan updated (revision {m.revision})</div>}
+    </li>
   );
 }
 
@@ -277,7 +356,7 @@ function ConfirmDeploy({ plan, steps, onClose, onDone }: { plan: AIPlan; steps: 
     setBusy(true);
     setErr("");
     try {
-      onDone(await api<AIPlan>("POST", `/api/assistant/plans/${plan.id}/deploy`, { steps: steps.map((s) => s.id), confirm: true }));
+      onDone(await api<AIPlan>("POST", `/api/assistant/plans/${plan.id}/deploy`, { steps: steps.map((s) => s.id), confirm: true, revision: plan.revision }));
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);

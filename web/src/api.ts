@@ -431,10 +431,13 @@ export interface AIStep {
   warnings: string[]; problem?: string; recommended: boolean;
   result?: { state: "ok" | "failed" | "skipped"; message: string; at: string };
 }
+export interface AIChatMessage { role: "user" | "assistant"; text: string; by?: string; at: string; revised?: boolean; revision?: number }
 export interface AIPlan {
   id: string; created_at: string; created_by: string; provider: string; model?: string; goal?: string; summary: string; notes: string[];
   steps: AIStep[]; source: "ai" | "rules"; ai_error?: string;
   status: "proposed" | "deploying" | "deployed" | "partial" | "failed" | "discarded"; deployed_at?: string; deployed_by?: string;
+  /** Goes up each time the conversation changes the steps; a deploy names the revision that was confirmed. */
+  revision: number; chat: AIChatMessage[];
 }
 
 // ---- Wi-Fi ----
