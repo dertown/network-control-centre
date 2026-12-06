@@ -55,6 +55,11 @@ type Plan struct {
 	Status     string     `json:"status"`
 	DeployedAt *time.Time `json:"deployed_at,omitempty"`
 	DeployedBy string     `json:"deployed_by,omitempty"`
+	// Revision counts the times a conversation changed the steps. A deploy names the revision
+	// the person looked at, so a plan that changed meanwhile is never applied unseen.
+	Revision int `json:"revision"`
+	// Chat is the conversation about the plan: questions, answers and requested changes.
+	Chat []ChatMessage `json:"chat"`
 	// Picture is what was sent to the model (kept so the page can show it).
 	Picture string `json:"-"`
 }
@@ -396,22 +401,9 @@ func Prompt(p *Picture, base Answer, goal string) (string, error) {
 	b.WriteString(`You are the network assistant inside NCC, a network control centre for a small company or home network.
 Propose changes to the network described below. NCC shows your plan to a person, who picks the steps and approves them; nothing is applied without that.
 
-Rules:
-- Use only the routers, networks, clients (by MAC), DNS servers and zones in NETWORK. Never invent devices.
-- Allowed step kinds, as JSON objects:
-  {"kind":"create_vlan","router_id":N,"name":"IoT","vlan":30,"gateway":"192.168.30.1/24","isolated":true,"internet_access":true,"why":"..."}
-  {"kind":"move_clients","router_id":N,"network":"<existing network name or id, or the name of a network an earlier step creates>","macs":["aa:bb:cc:dd:ee:ff"],"why":"..."}
-  {"kind":"create_zone","dns_server_id":N,"zone":"iot.example.lan.","why":"..."}
-  {"kind":"assign_zone","router_id":N,"network":"<network>","zone":"iot.example.lan.","why":"..."}
-  Any step may add "recommended":false when the person should think before picking it.
-- VLAN IDs and subnets must not clash with existing networks. Use private /24 subnets.
-- IoT devices (iot_type set) belong on an IoT network unless keep_where_it_is is set or not_iot is set. Group sensibly: cameras and door controllers may warrant their own VLAN in a company.
-- Devices with port_forwards are reachable from the internet and belong in a DMZ; moving them changes their address, so mark such moves "recommended":false and say the port forward must be updated.
-- New DNS zones go under the internal domain (internal_domain) and should match the network they serve (iot.<domain>, dmz.<domain>).
-- Never move routers, switches, access points, servers, computers or phones unless the goal asks for it.
-- Keep "why" to one or two plain sentences a non-expert understands.
-
-NCC's own rule-based plan is in BASELINE. Improve on it for the GOAL: keep what is right, fix what is wrong, add what is missing, drop what is not needed.
+`)
+	b.WriteString(planRules)
+	b.WriteString(`NCC's own rule-based plan is in BASELINE. Improve on it for the GOAL: keep what is right, fix what is wrong, add what is missing, drop what is not needed.
 
 Answer with only one JSON object, no prose and no code fences:
 {"summary":"one or two sentences","notes":["anything the person should know"],"steps":[...]}
@@ -745,3 +737,21 @@ func parentZone(zones []string, z string) string {
 	}
 	return best
 }
+
+// planRules is what every request to the model says about the steps it may propose.
+const planRules = `Rules:
+- Use only the routers, networks, clients (by MAC), DNS servers and zones in NETWORK. Never invent devices.
+- Allowed step kinds, as JSON objects:
+  {"kind":"create_vlan","router_id":N,"name":"IoT","vlan":30,"gateway":"192.168.30.1/24","isolated":true,"internet_access":true,"why":"..."}
+  {"kind":"move_clients","router_id":N,"network":"<existing network name or id, or the name of a network an earlier step creates>","macs":["aa:bb:cc:dd:ee:ff"],"why":"..."}
+  {"kind":"create_zone","dns_server_id":N,"zone":"iot.example.lan.","why":"..."}
+  {"kind":"assign_zone","router_id":N,"network":"<network>","zone":"iot.example.lan.","why":"..."}
+  Any step may add "recommended":false when the person should think before picking it.
+- VLAN IDs and subnets must not clash with existing networks. Use private /24 subnets.
+- IoT devices (iot_type set) belong on an IoT network unless keep_where_it_is is set or not_iot is set. Group sensibly: cameras and door controllers may warrant their own VLAN in a company.
+- Devices with port_forwards are reachable from the internet and belong in a DMZ; moving them changes their address, so mark such moves "recommended":false and say the port forward must be updated.
+- New DNS zones go under the internal domain (internal_domain) and should match the network they serve (iot.<domain>, dmz.<domain>).
+- Never move routers, switches, access points, servers, computers or phones unless the goal asks for it.
+- Keep "why" to one or two plain sentences a non-expert understands.
+
+`

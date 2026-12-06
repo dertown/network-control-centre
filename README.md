@@ -144,7 +144,9 @@ This first release (the MVP) covers:
   Security VLAN when needed), which internet-facing devices belong in a DMZ, and which DNS zones to create and hand out
   on each VLAN. Every step is checked against the network by NCC (unknown devices are dropped, VLAN and subnet clashes,
   switch ports shared with other devices and ports to other switches are flagged, exactly as on the VLANs page) and
-  shown with the reason for it. Nothing changes until an admin picks the steps and confirms; deploys reuse the VLAN
+  shown with the reason for it. Before deploying you can talk about the plan with the model: ask why a step is there or
+  what could go wrong, or ask for changes ("leave out the DMZ"); the steps are replaced in place and re-checked, and a
+  deploy only applies the latest revision you confirmed. Nothing changes until an admin picks the steps and confirms; deploys reuse the VLAN
   create and move code and are audited. **No API keys**: models are reached through subscriptions you already have,
   by running each vendor's own command-line tool on the NCC server: **Claude Code** (Claude Pro/Max/Team/Enterprise),
   **GitHub Copilot CLI** (any Copilot plan), **Gemini CLI** (Login with Google) and **OpenAI Codex CLI** (ChatGPT
