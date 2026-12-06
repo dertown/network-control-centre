@@ -57,6 +57,10 @@ type Device struct {
 	Model    string `json:"model,omitempty"`
 	Firmware string `json:"firmware,omitempty"`
 
+	// StaleIP: the network says the device belongs on Network, but the address it holds is
+	// outside that network's subnet (it kept an old lease). Filled in by the API.
+	StaleIP bool `json:"stale_ip,omitempty"`
+
 	Issues []string `json:"issues"`
 }
 

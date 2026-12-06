@@ -252,7 +252,7 @@ function Inventory({ tick, user, nav }: { tick: number; user: User; nav: ReactNo
                       </span> : <span className="muted">—</span>}
                     </td>
                     <td className="small">{d.uplink || <span className="muted">—</span>}</td>
-                    <td className="mono small">{d.ip}</td>
+                    <td className="mono small">{d.ip}{d.stale_ip && <> <span className="pill warn" title={`Assigned to ${d.network}, but still holding an address from another subnet. Reconnect it on the VLANs page to pick up a new address.`}>old address</span></>}</td>
                     <td>{d.online ? <span className="pill good">online</span> : <span className="pill warn" title={d.last_seen}>seen {ago(d.last_seen)}</span>}</td>
                   </tr>
                 ))}
@@ -330,7 +330,7 @@ function EditDevice({ d, all, types, canEdit, isAdmin, onClose, onSaved }: {
         {d.model && <><dt>Model</dt><dd>{d.model}</dd></>}
         {d.firmware && <><dt>Firmware</dt><dd className="mono">{d.firmware}</dd></>}
         {d.hostname && <><dt>Network name</dt><dd>{d.hostname}</dd></>}
-        <dt>IP</dt><dd className="mono">{d.ip || "—"}</dd>
+        <dt>IP</dt><dd className="mono">{d.ip || "—"}{d.stale_ip && <> <span className="pill warn">outside {d.network}'s subnet — old lease, reconnect it on the VLANs page</span></>}</dd>
         <dt>Network</dt><dd>{d.network || "—"}{d.vlan ? ` (VLAN ${d.vlan})` : ""}{d.issues.includes("wrong_network") && <> <span className="pill bad">not an IoT network</span></>}</dd>
         <dt>Connected to</dt><dd>{d.uplink || "—"}{d.target && <span className="muted"> · {d.target}</span>}</dd>
         <dt>Seen</dt><dd>{d.online ? "online now" : `last ${ago(d.last_seen)}`} · first {ago(d.first_seen)}</dd>

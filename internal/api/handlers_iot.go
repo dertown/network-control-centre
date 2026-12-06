@@ -125,6 +125,7 @@ func (s *Server) iotState(ctx context.Context) (*iotView, []inventory.Snapshot, 
 			if d.VLAN == 0 {
 				d.VLAN = n.VLAN
 			}
+			d.StaleIP = core.StaleAddress(inventory.Client{IP: d.IP, NetworkID: d.NetworkID}, []inventory.Network{*n})
 		}
 		switch {
 		case d.Wired && d.SwitchMAC != "":
