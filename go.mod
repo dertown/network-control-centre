@@ -10,7 +10,7 @@ require (
 	github.com/hirochachacha/go-smb2 v1.1.0
 	github.com/miekg/dns v1.1.74
 	github.com/vmware/govmomi v0.56.2
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 	software.sslmate.com/src/go-pkcs12 v0.7.4
