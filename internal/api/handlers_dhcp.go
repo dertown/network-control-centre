@@ -43,6 +43,9 @@ type dhcpSeen struct {
 	IP   string `json:"ip"`
 	MAC  string `json:"mac"`
 	Name string `json:"name,omitempty"`
+	// Device is set for gear the controller manages (a switch or access point): its address is
+	// set in the device's own settings, so it can't be reserved from here.
+	Device bool `json:"device,omitempty"`
 }
 
 // dhcpSource is one DHCP connection, or a router that hands out addresses itself.
@@ -68,7 +71,10 @@ type dhcpSource struct {
 type onlineView struct {
 	byMAC map[string]inventory.Client
 	byIP  map[string]string
-	snaps []inventory.Snapshot
+	// managed are the MACs of devices a controller has adopted (UniFi gear): their address is
+	// set in the device's own settings, not as a client reservation.
+	managed map[string]bool
+	snaps   []inventory.Snapshot
 }
 
 func (s *Server) onlineNow(ctx context.Context) (*onlineView, error) {
@@ -76,7 +82,7 @@ func (s *Server) onlineNow(ctx context.Context) (*onlineView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &onlineView{byMAC: map[string]inventory.Client{}, byIP: map[string]string{}, snaps: snaps}
+	v := &onlineView{byMAC: map[string]inventory.Client{}, byIP: map[string]string{}, managed: map[string]bool{}, snaps: snaps}
 	for _, sn := range snaps {
 		for _, c := range sn.Clients {
 			mac := dhcp.NormMAC(c.MAC)
@@ -90,6 +96,9 @@ func (s *Server) onlineNow(ctx context.Context) (*onlineView, error) {
 				continue
 			}
 			mac := dhcp.NormMAC(d.MAC)
+			if d.Discovery == inventory.SourceController {
+				v.managed[mac] = true
+			}
 			if _, ok := v.byMAC[mac]; !ok {
 				v.byMAC[mac] = inventory.Client{MAC: mac, Name: d.Name, IP: d.IP, Vendor: d.Make, Wired: true}
 			}
@@ -200,7 +209,7 @@ func fillDHCP(src *dhcpSource, inv *dhcp.Inventory, on *onlineView, byHost map[s
 			}
 			seen[ip] = true
 			if !leased[ip] && inPools(sc, ip) {
-				unleased = append(unleased, dhcpSeen{IP: ip, MAC: mac, Name: on.byMAC[mac].Name})
+				unleased = append(unleased, dhcpSeen{IP: ip, MAC: mac, Name: on.byMAC[mac].Name, Device: on.managed[mac]})
 			}
 		}
 		sort.Slice(unleased, func(i, j int) bool { return ipLess(unleased[i].IP, unleased[j].IP) })
@@ -446,6 +455,13 @@ func (s *Server) planReserve(r *http.Request, in reserveIn) (*reserveTarget, *re
 	on, err := s.onlineNow(r.Context())
 	if err != nil {
 		return nil, nil, 0, err
+	}
+	if rt.fixed != nil && on.managed[rv.MAC] {
+		name := on.byMAC[rv.MAC].Name
+		if name == "" {
+			name = rv.MAC
+		}
+		return nil, nil, 400, fmt.Errorf("%s is a device %s manages, so it can't have a client reservation. Set its address in the UniFi console: Devices, pick it, Settings, IP configuration (static)", name, t.Name)
 	}
 	plan := &reservePlan{Server: t.Name, Reservation: rv, Warnings: warns}
 	if plan.Warnings == nil {

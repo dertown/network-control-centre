@@ -492,7 +492,7 @@ export interface DHCPRange { start: string; end: string }
 export interface DHCPUsage { size: number; leased: number; reserved: number; seen: number; free: number }
 export interface DHCPScope {
   id: string; name: string; subnet: string; pools: DHCPRange[] | null; exclusions?: DHCPRange[]; gateway?: string; lease_secs?: number; active: boolean;
-  usage: DHCPUsage; free: string[]; unleased?: { ip: string; mac: string; name?: string }[];
+  usage: DHCPUsage; free: string[]; unleased?: { ip: string; mac: string; name?: string; device?: boolean }[];
 }
 export interface DHCPLease {
   ip: string; mac?: string; hostname?: string; scope: string; expires?: string; reservation?: boolean; state?: string;
