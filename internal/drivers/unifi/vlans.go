@@ -905,10 +905,27 @@ func (d Driver) SetFixedIP(ctx context.Context, t drivers.Target, creds vault.Se
 		}
 		if u == nil {
 			data["mac"] = mac
-			_, err := write[rawUser](ctx, c, http.MethodPost, "group/user", map[string]any{"objects": []map[string]any{{"data": data}}})
+			if _, err := write[rawUser](ctx, c, http.MethodPost, "group/user", map[string]any{"objects": []map[string]any{{"data": data}}}); err != nil {
+				return err
+			}
+			return verifyFixedIP(ctx, c, mac, ip)
+		}
+		if _, err = write[json.RawMessage](ctx, c, http.MethodPut, "rest/user/"+url.PathEscape(u.ID), data); err != nil {
 			return err
 		}
-		_, err = write[json.RawMessage](ctx, c, http.MethodPut, "rest/user/"+url.PathEscape(u.ID), data)
-		return err
+		return verifyFixedIP(ctx, c, mac, ip)
 	})
+}
+
+// verifyFixedIP reads the client back: the controller can answer "ok" and still not keep the
+// setting, and a reservation that isn't there must not be reported as made.
+func verifyFixedIP(ctx context.Context, c *client, mac, ip string) error {
+	u, err := lookupUser(ctx, c, mac)
+	if err != nil {
+		return err
+	}
+	if u == nil || !u.UseFixedIP || u.FixedIP != ip {
+		return fmt.Errorf("the controller accepted the change but did not keep the fixed address %s for %s; set it in the UniFi client's settings instead", ip, mac)
+	}
+	return nil
 }

@@ -352,6 +352,11 @@ func (s *uState) updateUser(w http.ResponseWriter, r *http.Request) {
 	for k, v := range in {
 		u[k] = v
 	}
+	for _, c := range s.clients {
+		if strings.EqualFold(str(c["mac"]), str(u["mac"])) {
+			c["use_fixedip"], c["fixed_ip"] = u["use_fixedip"], u["fixed_ip"]
+		}
+	}
 	if u["virtual_network_override_enabled"] == true {
 		for _, c := range s.clients {
 			if strings.EqualFold(str(c["mac"]), str(u["mac"])) && c["is_wired"] != true {

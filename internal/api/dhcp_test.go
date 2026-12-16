@@ -213,6 +213,18 @@ func TestDHCP(t *testing.T) {
 		t.Fatalf("router reserve: %d %+v", code, rres)
 	}
 
+	// the router's read now shows the fixed IP as a reservation
+	c.do("POST", "/api/targets/"+itoa(rt.RouterID)+"/poll", nil, nil)
+	c.do("GET", "/api/dhcp", nil, &v)
+	rt = v.Sources[by["dream-router"]]
+	got := false
+	for _, l := range rt.Leases {
+		got = got || (l.IP == lease.IP && l.Reservation)
+	}
+	if !got {
+		t.Fatalf("router reservation for %s not shown: %+v", lease.IP, rt.Leases)
+	}
+
 	var audit []struct{ Action, Target string }
 	c.do("GET", "/api/audit", nil, &audit)
 	found := false

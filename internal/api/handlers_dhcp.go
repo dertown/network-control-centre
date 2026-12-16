@@ -624,6 +624,11 @@ func routerInventory(sn inventory.Snapshot, covered map[string]bool) *dhcp.Inven
 		}
 		inv.Scopes = append(inv.Scopes, sc)
 		for _, c := range sn.Clients {
+			if c.FixedIP != "" && dhcp.InScope(sc, c.FixedIP) {
+				// the router reserves this address for the client
+				inv.Leases = append(inv.Leases, dhcp.Lease{IP: c.FixedIP, MAC: dhcp.NormMAC(c.MAC), Hostname: c.Name, Scope: sc.ID, Reservation: true})
+				continue
+			}
 			if c.IP == "" || !dhcp.InScope(sc, c.IP) {
 				continue
 			}
