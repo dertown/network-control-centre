@@ -880,3 +880,35 @@ func (d Driver) SetNetworkDomain(ctx context.Context, t drivers.Target, creds va
 		return fmt.Errorf("unifi: %s", friendlyMsg("api.err.NetworkNotFound"))
 	})
 }
+
+// SetFixedIP implements drivers.FixedIPSetter: UniFi's "Fixed IP Address" on a client, which
+// is what the console shows as a DHCP reservation.
+func (d Driver) SetFixedIP(ctx context.Context, t drivers.Target, creds vault.Secret, mac, ip, networkID, name string) error {
+	mac = inv.NormMAC(mac)
+	return d.writeSession(ctx, t, creds, func(c *client) error {
+		users, err := getList[rawUser](ctx, c, "rest/user")
+		if err != nil {
+			return err
+		}
+		var u *rawUser
+		for i := range users {
+			if users[i].UseFixedIP && users[i].FixedIP == ip && inv.NormMAC(users[i].MAC) != mac {
+				return fmt.Errorf("%s is already the fixed address of %s", ip, users[i].MAC)
+			}
+			if inv.NormMAC(users[i].MAC) == mac && users[i].ID != "" {
+				u = &users[i]
+			}
+		}
+		data := map[string]any{"use_fixedip": true, "fixed_ip": ip, "network_id": networkID}
+		if name != "" {
+			data["name"] = name
+		}
+		if u == nil {
+			data["mac"] = mac
+			_, err := write[rawUser](ctx, c, http.MethodPost, "group/user", map[string]any{"objects": []map[string]any{{"data": data}}})
+			return err
+		}
+		_, err = write[json.RawMessage](ctx, c, http.MethodPut, "rest/user/"+url.PathEscape(u.ID), data)
+		return err
+	})
+}
