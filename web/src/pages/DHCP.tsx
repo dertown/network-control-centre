@@ -1,8 +1,9 @@
 // DHCP page: every DHCP server NCC reads (Windows DHCP, Kea, Pi-hole) and the networks a router
 // hands out addresses on itself, with each scope's leases and free addresses. Leases can be
-// released (where the server allows it) through a preview that says what will happen.
+// released, and addresses reserved for a device's MAC (where the server allows it), through a
+// preview that says what will happen.
 import { useMemo, useState } from "react";
-import { api, DHCPLease, DHCPScope, DHCPSource, ReleasePlan, ReleaseResult, User } from "../api";
+import { api, DHCPLease, DHCPScope, DHCPSource, ReleasePlan, ReleaseResult, ReservePlan, User } from "../api";
 import { ago } from "../format";
 import { Icon } from "../icons";
 import { Meter } from "../charts";
@@ -104,6 +105,7 @@ export function DHCP({ tick, user }: { tick: number; user: User }) {
 
 function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChanged: () => void }) {
   const canRelease = src.can_release && !src.router && user.role !== "viewer";
+  const canReserve = !!src.can_reserve && !src.router && user.role !== "viewer";
   return (
     <section className="card dhcp-server">
       <div className="st-head">
@@ -117,15 +119,15 @@ function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChang
         </div>
       </div>
       {src.scopes.map((sc) => (
-        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} isAdmin={user.role === "admin"} onChanged={onChanged} />
+        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} canReserve={canReserve} isAdmin={user.role === "admin"} onChanged={onChanged} />
       ))}
       {src.scopes.length === 0 && <p className="muted">This server has no IPv4 scopes.</p>}
     </section>
   );
 }
 
-function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
-  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; isAdmin: boolean; onChanged: () => void;
+function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: {
+  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; canReserve: boolean; isAdmin: boolean; onChanged: () => void;
 }) {
   const [view, setView] = useState<"leases" | "free">("leases");
   const [q, setQ] = useState("");
@@ -133,6 +135,9 @@ function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
   const [plan, setPlan] = useState<ReleasePlan | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState<{ ip: string; mac: string; hostname: string } | null>(null);
+  const [rplan, setRplan] = useState<ReservePlan | null>(null);
+  const [formErr, setFormErr] = useState("");
   const used = sc.usage.size ? (sc.usage.size - sc.usage.free) / sc.usage.size : 0;
   const s = q.trim().toLowerCase();
   const rows = leases.filter((l) => !s || [l.ip, l.mac, l.hostname, l.known_as].some((v) => v?.toLowerCase().includes(s)));
@@ -146,6 +151,36 @@ function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
     } catch (e) {
       setNote({ ok: false, text: (e as Error).message });
     }
+  };
+  const openReserve = (ip: string, mac: string, hostname: string) => {
+    setNote(null); setFormErr(""); setRplan(null);
+    setForm({ ip, mac, hostname: hostname.replace(/[^A-Za-z0-9._-]/g, "-") });
+  };
+  const previewReserve = async () => {
+    if (!form) return;
+    setFormErr("");
+    try {
+      setRplan(await api<ReservePlan>("POST", "/api/dhcp/reserve/plan", { id: src.id, scope: sc.id, ...form }));
+    } catch (e) {
+      setFormErr((e as Error).message);
+    }
+  };
+  const reserve = async () => {
+    if (!rplan) return;
+    setBusy(true);
+    try {
+      const r = await api<{ ok: boolean; results: ReleaseResult[] }>("POST", "/api/dhcp/reserve", { id: src.id, ...rplan.reservation, confirm: true });
+      setNote(r.ok
+        ? { ok: true, text: `Reserved ${rplan.reservation.ip} for ${rplan.reservation.mac} on ${rplan.server}. The device keeps that address from now on.` }
+        : { ok: false, text: r.results.map((x) => `${x.ip}: ${x.error}`).join("; ") });
+      setForm(null);
+      setRplan(null);
+      onChanged();
+    } catch (e) {
+      setFormErr((e as Error).message);
+      setRplan(null);
+    }
+    setBusy(false);
   };
   const release = async () => {
     if (!plan) return;
@@ -193,6 +228,9 @@ function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
             the pool without a lease. The server could hand {sc.unleased.length === 1 ? "it" : "them"} to another device: add a reservation, or move the
             device outside the pool.
           </span>
+          {canReserve && isAdmin && sc.unleased.map((u) => (
+            <button key={u.ip} className="link" onClick={() => openReserve(u.ip, u.mac, u.name ?? "")}>Reserve {u.ip}</button>
+          ))}
         </div>
       )}
 
@@ -215,7 +253,7 @@ function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
               <tr>
                 {canRelease && isAdmin && <th aria-label="Select" />}
                 <th>Address</th><th>Device</th><th className="hide-sm">MAC</th><th>Lease</th><th>Status</th>
-                {canRelease && isAdmin && <th />}
+                {((canRelease || canReserve) && isAdmin) && <th />}
               </tr>
             </thead>
             <tbody>
@@ -240,8 +278,11 @@ function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
                           ? <span className="pill" title="The lease is active; no router or switch NCC reads reports this device">leased</span>
                           : <span className="pill">not seen</span>}
                   </td>
-                  {canRelease && isAdmin && (
-                    <td className="actions">{!l.reservation && <button className="link" onClick={() => preview([l.ip])}>Release</button>}</td>
+                  {(canRelease || canReserve) && isAdmin && (
+                    <td className="actions">
+                      {!l.reservation && canReserve && l.mac && <button className="link" onClick={() => openReserve(l.ip, l.mac!, l.known_as || l.hostname || "")}>Reserve</button>}
+                      {!l.reservation && canRelease && <button className="link" onClick={() => preview([l.ip])}>Release</button>}
+                    </td>
                   )}
                 </tr>
               ))}
@@ -253,11 +294,54 @@ function Scope({ sc, src, leases, canRelease, isAdmin, onChanged }: {
         <div className="dhcp-free">
           {freeRows.length === 0 && <p className="muted">{sc.usage.free ? "Nothing matches." : "The pool is full."}</p>}
           {freeRows.map((ip) => (
-            <button key={ip} className="pill mono dhcp-ip" title="Copy" onClick={() => navigator.clipboard?.writeText(ip)}>{ip}</button>
+            <span key={ip} className="dhcp-free-item">
+              <button className="pill mono dhcp-ip" title="Copy" onClick={() => navigator.clipboard?.writeText(ip)}>{ip}</button>
+              {canReserve && isAdmin && <button className="link small" onClick={() => openReserve(ip, "", "")}>Reserve…</button>}
+            </span>
           ))}
           {sc.usage.free > sc.free.length && <p className="muted small">Showing the first {sc.free.length} of {sc.usage.free} free addresses.</p>}
           <p className="muted small">Free means inside the pool, not excluded, with no lease or reservation, and not used by any device the network reports. Click one to copy it.</p>
         </div>
+      )}
+
+      {form && (
+        <Modal title={rplan ? `Reserve ${rplan.reservation.ip} on ${rplan.server}?` : "Reserve an address"} onClose={() => { setForm(null); setRplan(null); }}>
+          {!rplan ? (
+            <>
+              <p>A reservation makes {src.name} always hand this address to this device (matched by its MAC address).</p>
+              <div>
+                <label>Address<input className="mono" value={form.ip} onChange={(e) => setForm({ ...form, ip: e.target.value })} /></label>
+                <label>MAC address<input className="mono" placeholder="aa:bb:cc:dd:ee:ff" value={form.mac} onChange={(e) => setForm({ ...form, mac: e.target.value })} /></label>
+                <label>Name (optional)<input value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} /></label>
+              </div>
+              {formErr && <div className="banner bad small"><Icon name="alert" size={15} /><span>{formErr}</span></div>}
+              <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+                <button onClick={() => setForm(null)}>Cancel</button>
+                <button className="primary" onClick={previewReserve} disabled={!form.ip || !form.mac}>Preview…</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>NCC will add this reservation on {rplan.server}. Nothing else on the server changes.</p>
+              <table className="compact">
+                <thead><tr><th>Address</th><th>MAC</th><th>Name</th><th>Device</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td className="mono">{rplan.reservation.ip}</td><td className="mono small">{rplan.reservation.mac}</td>
+                    <td>{rplan.reservation.hostname || <span className="muted">none</span>}</td>
+                    <td>{rplan.known_as || "unknown"} {rplan.online ? <span className="pill good">online</span> : <span className="pill">not seen</span>}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {rplan.warnings.map((w) => <div key={w} className="banner warn small"><Icon name="alert" size={15} /><span>{w}</span></div>)}
+              {formErr && <div className="banner bad small"><Icon name="alert" size={15} /><span>{formErr}</span></div>}
+              <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+                <button onClick={() => setRplan(null)}>Back</button>
+                <button className="primary" onClick={reserve} disabled={busy}>{busy ? "Reserving…" : `Reserve ${rplan.reservation.ip}`}</button>
+              </div>
+            </>
+          )}
+        </Modal>
       )}
 
       {plan && (

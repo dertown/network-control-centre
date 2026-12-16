@@ -28,6 +28,9 @@ func (p *Poller) collectDHCP(ctx context.Context, t *Target) (*dhcp.Inventory, e
 	if _, ok := prov.(dhcp.Releaser); !ok {
 		inv.CanRelease = false
 	}
+	if _, ok := prov.(dhcp.Reserver); !ok {
+		inv.CanReserve = false
+	}
 	inv.TakenAt = time.Now().UTC()
 	if err := SaveDHCP(ctx, p.DB, t.ID, inv); err != nil {
 		return nil, err

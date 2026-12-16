@@ -500,9 +500,12 @@ export interface DHCPLease {
 }
 export interface DHCPSource {
   id: number; name: string; kind: string; address: string; enabled: boolean; last_error?: string; taken_at?: string;
-  router?: boolean; can_release: boolean; warnings?: string[]; scopes: DHCPScope[]; leases: DHCPLease[];
+  router?: boolean; can_release: boolean; can_reserve?: boolean; warnings?: string[]; scopes: DHCPScope[]; leases: DHCPLease[];
 }
 export interface ReleasePlan { server: string; leases: DHCPLease[]; warnings: string[] }
+export interface ReservePlan {
+  server: string; reservation: { ip: string; mac: string; hostname?: string; scope: string }; known_as?: string; online: boolean; warnings: string[];
+}
 export interface ReleaseResult { ip: string; ok: boolean; error?: string }
 
 export interface NetHost {

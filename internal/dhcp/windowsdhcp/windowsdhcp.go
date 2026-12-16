@@ -85,7 +85,7 @@ func (Provider) Read(ctx context.Context, s dhcp.Server, creds map[string]string
 }
 
 func parse(scopes []rawScope) *dhcp.Inventory {
-	inv := &dhcp.Inventory{CanRelease: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
+	inv := &dhcp.Inventory{CanRelease: true, CanReserve: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
 	for _, r := range scopes {
 		sc := dhcp.Scope{ID: r.ID, Name: r.Name, Pools: []dhcp.Range{{Start: r.Start, End: r.End}}, Gateway: r.GW,
 			LeaseSecs: r.Lease, Active: strings.EqualFold(r.State, "Active")}
@@ -150,6 +150,37 @@ func (Provider) Release(ctx context.Context, s dhcp.Server, creds map[string]str
 			r.Error = "windows dhcp: " + err.Error()
 		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// Reserve implements dhcp.Reserver with Add-DhcpServerv4Reservation, like "New Reservation" in
+// the console.
+func (Provider) Reserve(ctx context.Context, s dhcp.Server, creds map[string]string, rs []dhcp.Reservation) []dhcp.Result {
+	out := make([]dhcp.Result, 0, len(rs))
+	sh, err := winps.Dial(ctx, s.Address, s.Options, creds)
+	if err != nil {
+		for _, r := range rs {
+			out = append(out, dhcp.Result{IP: r.IP, Error: "windows dhcp: " + err.Error()})
+		}
+		return out
+	}
+	defer sh.Close()
+	for _, r := range rs {
+		name := r.Hostname
+		if name == "" {
+			name = r.IP
+		}
+		// the console wants the MAC without separators or with dashes; dashes are accepted
+		cmd := "$ErrorActionPreference='Stop'; Add-DhcpServerv4Reservation -ScopeId " + winps.Quote(r.Scope) +
+			" -IPAddress " + winps.Quote(r.IP) + " -ClientId " + winps.Quote(strings.ReplaceAll(r.MAC, ":", "-")) +
+			" -Name " + winps.Quote(name) + " -Description " + winps.Quote("Reserved by NCC")
+		_, err := sh.Run(ctx, cmd)
+		res := dhcp.Result{IP: r.IP, OK: err == nil}
+		if err != nil {
+			res.Error = "windows dhcp: " + err.Error()
+		}
+		out = append(out, res)
 	}
 	return out
 }
