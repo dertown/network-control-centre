@@ -346,6 +346,9 @@ type rawClient struct {
 	Signal    int    `json:"signal"`  // dBm, wireless only
 	Radio     string `json:"radio"`   // ng | na | 6e, wireless only
 	Channel   int    `json:"channel"` // wireless only
+	// UseFixedIP and FixedIP are the controller's "Fixed IP Address" for the client: its DHCP reservation.
+	UseFixedIP bool   `json:"use_fixedip"`
+	FixedIP    string `json:"fixed_ip"`
 
 	RxBytes      int64     `json:"rx_bytes"`
 	TxBytes      int64     `json:"tx_bytes"`

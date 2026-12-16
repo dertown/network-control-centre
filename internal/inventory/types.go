@@ -140,7 +140,9 @@ type Client struct {
 	Network    string `json:"network,omitempty"`
 	VLAN       int    `json:"vlan,omitempty"`
 	NetworkID  string `json:"network_id,omitempty"`
-	SSID       string `json:"ssid,omitempty"`
+	// FixedIP is the address the router reserves for the client (UniFi "Fixed IP Address").
+	FixedIP string `json:"fixed_ip,omitempty"`
+	SSID    string `json:"ssid,omitempty"`
 	// SwitchMAC and SwitchPort are the managed switch (or gateway) port the controller sees a
 	// wired client on, even when the client really sits behind an unmanaged switch there.
 	SwitchMAC  string `json:"switch_mac,omitempty"`

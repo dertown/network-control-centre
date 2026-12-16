@@ -214,6 +214,9 @@ func Build(target string, devs []rawDevice, clients []rawClient, cfg *siteConfig
 			Wired: r.IsWired, Network: r.Network, VLAN: r.VLAN, SSID: r.ESSID,
 			NetworkID: ix.client(r),
 		}
+		if r.UseFixedIP {
+			c.FixedIP = r.FixedIP
+		}
 		if n, ok := ix.byID[c.NetworkID]; ok {
 			c.Network = n.Name
 			if c.VLAN == 0 {
