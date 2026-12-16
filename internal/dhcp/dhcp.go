@@ -67,7 +67,9 @@ type Inventory struct {
 	Scopes  []Scope   `json:"scopes"`
 	Leases  []Lease   `json:"leases"`
 	// CanRelease is set when the server lets NCC release (delete) leases.
-	CanRelease bool     `json:"can_release"`
+	CanRelease bool `json:"can_release"`
+	// CanReserve is set when the server lets NCC add reservations.
+	CanReserve bool     `json:"can_reserve,omitempty"`
 	Warnings   []string `json:"warnings,omitempty"`
 }
 
@@ -82,6 +84,20 @@ type Provider interface {
 // reconnected; the server just stops holding it.
 type Releaser interface {
 	Release(ctx context.Context, s Server, creds map[string]string, leases []Lease) []Result
+}
+
+// Reservation is a fixed address to create for a MAC.
+type Reservation struct {
+	IP       string `json:"ip"`
+	MAC      string `json:"mac"`
+	Hostname string `json:"hostname,omitempty"`
+	Scope    string `json:"scope"` // Scope.ID
+}
+
+// Reserver is implemented by providers that can add reservations (static leases): the server
+// then always hands the MAC that address.
+type Reserver interface {
+	Reserve(ctx context.Context, s Server, creds map[string]string, rs []Reservation) []Result
 }
 
 // Result is what happened to one lease of a release.
@@ -305,4 +321,59 @@ func Plan(inv *Inventory, ips []string) ([]Lease, error) {
 		out = append(out, l)
 	}
 	return out, nil
+}
+
+// PlanReserve checks a reservation before anything is sent, against the latest read of the
+// server: the scope must exist, the address must be in its subnet and not the gateway, no
+// reservation may already hold the address or the MAC in that scope, and a live lease on the
+// address must belong to the same MAC (reserve what the device has now, or a free address).
+// It returns the cleaned reservation, and a warning when a different address is reserved
+// than the one the device holds now.
+func PlanReserve(inv *Inventory, in Reservation) (Reservation, []string, error) {
+	in.IP = strings.TrimSpace(in.IP)
+	in.MAC = NormMAC(in.MAC)
+	in.Hostname = strings.TrimSpace(in.Hostname)
+	if a, err := netip.ParseAddr(in.IP); err != nil || !a.Is4() {
+		return in, nil, fmt.Errorf("%q is not an IPv4 address", in.IP)
+	}
+	if len(in.MAC) != 17 || strings.Count(in.MAC, ":") != 5 || in.MAC == "00:00:00:00:00:00" {
+		return in, nil, fmt.Errorf("%q is not a MAC address", in.MAC)
+	}
+	if len(in.Hostname) > 63 || strings.ContainsAny(in.Hostname, " ,\"'`$;\r\n") {
+		return in, nil, errors.New("the name must be at most 63 characters, without spaces or punctuation other than - _ .")
+	}
+	var sc *Scope
+	for i := range inv.Scopes {
+		if inv.Scopes[i].ID == in.Scope {
+			sc = &inv.Scopes[i]
+		}
+	}
+	if sc == nil {
+		return in, nil, fmt.Errorf("scope %q is not on this server; refresh and try again", in.Scope)
+	}
+	if !InScope(*sc, in.IP) {
+		return in, nil, fmt.Errorf("%s is outside the scope's subnet %s", in.IP, sc.Subnet)
+	}
+	if in.IP == sc.Gateway {
+		return in, nil, fmt.Errorf("%s is the gateway", in.IP)
+	}
+	var warns []string
+	for _, l := range inv.Leases {
+		if l.Scope != sc.ID {
+			continue
+		}
+		if l.Reservation && l.IP == in.IP {
+			return in, nil, fmt.Errorf("%s is already reserved for %s", in.IP, l.MAC)
+		}
+		if l.Reservation && l.MAC == in.MAC {
+			return in, nil, fmt.Errorf("%s already has a reservation (%s) in this scope", in.MAC, l.IP)
+		}
+		if !l.Reservation && l.IP == in.IP && l.MAC != in.MAC && !expired(l) {
+			return in, nil, fmt.Errorf("%s is leased to %s right now; pick a free address or release that lease first", in.IP, l.MAC)
+		}
+		if !l.Reservation && l.MAC == in.MAC && l.IP != in.IP && !expired(l) {
+			warns = append(warns, fmt.Sprintf("%s holds %s now. It moves to %s when it next renews or reconnects, and %s goes back to the pool.", in.MAC, l.IP, in.IP, l.IP))
+		}
+	}
+	return in, warns, nil
 }

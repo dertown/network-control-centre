@@ -174,7 +174,7 @@ func (Provider) Read(ctx context.Context, s dhcp.Server, creds map[string]string
 		return nil, err
 	}
 	d := cfg.Config.DHCP
-	inv := &dhcp.Inventory{CanRelease: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
+	inv := &dhcp.Inventory{CanRelease: true, CanReserve: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
 	if !d.Active {
 		inv.Warnings = append(inv.Warnings, "Pi-hole's DHCP server is switched off (Settings → DHCP), so it hands out no addresses.")
 	}
@@ -225,6 +225,33 @@ func (Provider) Release(ctx context.Context, s dhcp.Server, creds map[string]str
 			r.Error = err.Error()
 		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// Reserve implements dhcp.Reserver: PUT /api/config/dhcp/hosts/{mac,ip,name} adds a static
+// lease to Pi-hole's list.
+func (Provider) Reserve(ctx context.Context, s dhcp.Server, creds map[string]string, rs []dhcp.Reservation) []dhcp.Result {
+	out := make([]dhcp.Result, 0, len(rs))
+	c, err := login(ctx, s, creds)
+	if err != nil {
+		for _, r := range rs {
+			out = append(out, dhcp.Result{IP: r.IP, Error: err.Error()})
+		}
+		return out
+	}
+	defer c.logout(context.WithoutCancel(ctx))
+	for _, r := range rs {
+		host := r.MAC + "," + r.IP
+		if r.Hostname != "" {
+			host += "," + r.Hostname
+		}
+		err := c.do(ctx, http.MethodPut, "/config/dhcp/hosts/"+url.PathEscape(host), nil, nil)
+		res := dhcp.Result{IP: r.IP, OK: err == nil}
+		if err != nil {
+			res.Error = err.Error()
+		}
+		out = append(out, res)
 	}
 	return out
 }

@@ -31,6 +31,7 @@ func PiHole(password string) http.Handler {
 		{now + 23*3600, "Galaxy-S24", "6a:4f:12:9c:3e:b1", "192.168.1.150", "*"},
 		{now + 1*3600, "*", "de:ad:00:00:00:22", "192.168.1.151", "*"},
 	}
+	hosts := []string{"de:ad:00:00:00:0d,192.168.1.110,laptop"}
 	sid := "mock-pihole-sid"
 	mux := http.NewServeMux()
 	authed := func(r *http.Request) bool { return r.Header.Get("X-FTL-SID") == sid }
@@ -50,9 +51,11 @@ func PiHole(password string) http.Handler {
 			http.Error(w, `{"error":{"key":"unauthorized","message":"Unauthorized"}}`, http.StatusUnauthorized)
 			return
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		writeJSON(w, map[string]any{"config": map[string]any{"dhcp": map[string]any{
 			"active": true, "start": "192.168.1.100", "end": "192.168.1.199", "router": "192.168.1.1", "netmask": "255.255.255.0",
-			"leaseTime": "24h", "hosts": []string{"de:ad:00:00:00:0d,192.168.1.110,laptop"},
+			"leaseTime": "24h", "hosts": hosts,
 		}}})
 	})
 	mux.HandleFunc("GET /api/dhcp/leases", func(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +66,17 @@ func PiHole(password string) http.Handler {
 		mu.Lock()
 		defer mu.Unlock()
 		writeJSON(w, map[string]any{"leases": leases})
+	})
+	mux.HandleFunc("PUT /api/config/dhcp/hosts/{host}", func(w http.ResponseWriter, r *http.Request) {
+		if !authed(r) {
+			http.Error(w, `{"error":{"key":"unauthorized","message":"Unauthorized"}}`, http.StatusUnauthorized)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		hosts = append(hosts, r.PathValue("host"))
+		w.WriteHeader(http.StatusCreated)
+		writeJSON(w, map[string]any{"took": 0.01})
 	})
 	mux.HandleFunc("DELETE /api/dhcp/leases/{ip}", func(w http.ResponseWriter, r *http.Request) {
 		if !authed(r) {

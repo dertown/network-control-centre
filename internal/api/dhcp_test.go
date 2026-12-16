@@ -158,6 +158,43 @@ func TestDHCP(t *testing.T) {
 			t.Fatal("lease still there after release")
 		}
 	}
+	// reserve: preview, refuse conflicts, refuse without confirm, then reserve
+	var rp struct {
+		Reservation struct{ IP, MAC string } `json:"reservation"`
+		Warnings    []string                 `json:"warnings"`
+	}
+	rsv := map[string]any{"id": pi.ID, "scope": "dhcp", "ip": "192.168.1.101", "mac": "DE-AD-00-00-00-09", "hostname": "kitchen-plug"}
+	if code := c.do("POST", "/api/dhcp/reserve/plan", rsv, &rp); code != 200 || rp.Reservation.MAC != "de:ad:00:00:00:09" {
+		t.Fatalf("reserve plan: %d %+v", code, rp)
+	}
+	if code := c.do("POST", "/api/dhcp/reserve/plan", map[string]any{"id": pi.ID, "scope": "dhcp", "ip": "192.168.1.102", "mac": "de:ad:00:00:00:09"}, nil); code != 400 {
+		t.Fatalf("address leased to another device: %d", code)
+	}
+	if code := c.do("POST", "/api/dhcp/reserve/plan", map[string]any{"id": pi.ID, "scope": "dhcp", "ip": "192.168.1.110", "mac": "de:ad:00:00:00:30"}, nil); code != 400 {
+		t.Fatalf("address already reserved: %d", code)
+	}
+	if code := c.do("POST", "/api/dhcp/reserve/plan", map[string]any{"id": pi.ID, "scope": "dhcp", "ip": "10.9.9.9", "mac": "de:ad:00:00:00:30"}, nil); code != 400 {
+		t.Fatalf("outside subnet: %d", code)
+	}
+	if code := c.do("POST", "/api/dhcp/reserve", rsv, nil); code != 409 {
+		t.Fatalf("reserve without confirm: %d", code)
+	}
+	rsv["confirm"] = true
+	var rres struct {
+		OK bool `json:"ok"`
+	}
+	if code := c.do("POST", "/api/dhcp/reserve", rsv, &rres); code != 200 || !rres.OK {
+		t.Fatalf("reserve: %d %+v", code, rres)
+	}
+	c.do("GET", "/api/dhcp", nil, &v)
+	reserved := false
+	for _, l := range v.Sources[by["pihole"]].Leases {
+		reserved = reserved || (l.IP == "192.168.1.101" && l.Reservation)
+	}
+	if !reserved {
+		t.Fatal("reservation not shown")
+	}
+
 	var audit []struct{ Action, Target string }
 	c.do("GET", "/api/audit", nil, &audit)
 	found := false
@@ -166,6 +203,13 @@ func TestDHCP(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("release not audited: %+v", audit)
+	}
+	found = false
+	for _, a := range audit {
+		found = found || (a.Action == "dhcp.reservation.add" && a.Target == "dhcp/pihole/192.168.1.101")
+	}
+	if !found {
+		t.Fatalf("reservation not audited: %+v", audit)
 	}
 
 	// the IP scanner lists every device, with the DHCP-only ones, and flags the new ones

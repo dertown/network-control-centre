@@ -58,3 +58,41 @@ func TestPlan(t *testing.T) {
 		t.Fatal("NormMAC")
 	}
 }
+
+func TestPlanReserve(t *testing.T) {
+	inv := &Inventory{
+		Scopes: []Scope{{ID: "s", Subnet: "10.0.0.0/24", Gateway: "10.0.0.1"}},
+		Leases: []Lease{
+			{IP: "10.0.0.50", MAC: "aa:aa:aa:aa:aa:01", Scope: "s"},
+			{IP: "10.0.0.10", MAC: "aa:aa:aa:aa:aa:02", Scope: "s", Reservation: true},
+		},
+	}
+	ok := func(r Reservation) []string {
+		t.Helper()
+		_, w, err := PlanReserve(inv, r)
+		if err != nil {
+			t.Fatalf("%+v: %v", r, err)
+		}
+		return w
+	}
+	bad := func(r Reservation) {
+		t.Helper()
+		if _, _, err := PlanReserve(inv, r); err == nil {
+			t.Fatalf("%+v should be refused", r)
+		}
+	}
+	if w := ok(Reservation{IP: "10.0.0.50", MAC: "AA-AA-AA-AA-AA-01", Scope: "s"}); len(w) != 0 {
+		t.Fatalf("keeping the address warns: %v", w)
+	}
+	if w := ok(Reservation{IP: "10.0.0.60", MAC: "aa:aa:aa:aa:aa:01", Scope: "s", Hostname: "nas"}); len(w) != 1 {
+		t.Fatalf("moving should warn once: %v", w)
+	}
+	bad(Reservation{IP: "10.0.0.50", MAC: "aa:aa:aa:aa:aa:09", Scope: "s"}) // leased to someone else
+	bad(Reservation{IP: "10.0.0.10", MAC: "aa:aa:aa:aa:aa:09", Scope: "s"}) // already reserved
+	bad(Reservation{IP: "10.0.0.70", MAC: "aa:aa:aa:aa:aa:02", Scope: "s"}) // MAC already reserved
+	bad(Reservation{IP: "10.0.0.1", MAC: "aa:aa:aa:aa:aa:09", Scope: "s"})  // gateway
+	bad(Reservation{IP: "10.0.1.5", MAC: "aa:aa:aa:aa:aa:09", Scope: "s"})  // outside subnet
+	bad(Reservation{IP: "10.0.0.70", MAC: "nonsense", Scope: "s"})          // bad MAC
+	bad(Reservation{IP: "10.0.0.70", MAC: "aa:aa:aa:aa:aa:09", Scope: "x"}) // no such scope
+	bad(Reservation{IP: "10.0.0.70", MAC: "aa:aa:aa:aa:aa:09", Scope: "s", Hostname: "a b"})
+}

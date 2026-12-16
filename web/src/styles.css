@@ -1093,6 +1093,9 @@ table.compact th { text-transform: none; font-size: 12.5px; letter-spacing: 0; w
 .dhcp-free p { flex-basis: 100%; margin: 6px 0 0; }
 button.pill.dhcp-ip { box-shadow: none; cursor: copy; font-size: 12px; padding: 3px 9px; color: var(--ink-2); }
 button.pill.dhcp-ip:hover { border-color: var(--accent); color: var(--accent); }
+.dhcp-free-item { display: inline-flex; align-items: center; gap: 4px; }
+.dhcp-free-item .link { visibility: hidden; }
+.dhcp-free-item:hover .link, .dhcp-free-item:focus-within .link { visibility: visible; }
 @media (max-width: 640px) { .dhcp-usage { width: 100%; } }
 
 /* ───────────── IP scanner ───────────── */
