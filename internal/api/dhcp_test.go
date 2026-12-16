@@ -213,6 +213,10 @@ func TestDHCP(t *testing.T) {
 		t.Fatalf("router reserve: %d %+v", code, rres)
 	}
 
+	// the router's own (adopted) devices can't take a client reservation
+	if code := c.do("POST", "/api/dhcp/reserve/plan", map[string]any{"id": rt.RouterID, "router": true, "scope": "net_default", "ip": "192.168.1.20", "mac": "aa:bb:cc:00:00:02"}, nil); code != 400 {
+		t.Fatalf("reserve for a UniFi device: %d", code)
+	}
 	// the router's read now shows the fixed IP as a reservation
 	c.do("POST", "/api/targets/"+itoa(rt.RouterID)+"/poll", nil, nil)
 	c.do("GET", "/api/dhcp", nil, &v)

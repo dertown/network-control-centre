@@ -227,8 +227,9 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
             {sc.unleased.map((u) => `${u.name || u.mac} (${u.ip})`).join(", ")} {sc.unleased.length === 1 ? "uses an address" : "use addresses"} inside
             the pool without a lease. The server could hand {sc.unleased.length === 1 ? "it" : "them"} to another device: add a reservation, or move the
             device outside the pool.
+            {sc.unleased.some((u) => u.device) && <> The router's own devices ({sc.unleased.filter((u) => u.device).map((u) => u.name || u.ip).join(", ")}) can't be reserved here: set a static address in each device's settings in the UniFi console.</>}
           </span>
-          {canReserve && isAdmin && sc.unleased.map((u) => (
+          {canReserve && isAdmin && sc.unleased.filter((u) => !u.device).map((u) => (
             <button key={u.ip} className="link" onClick={() => openReserve(u.ip, u.mac, u.name ?? "")}>Reserve {u.ip}</button>
           ))}
         </div>
