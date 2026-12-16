@@ -27,7 +27,7 @@
   },
   {
     "name": "github.com/coder/websocket",
-    "version": "v1.8.15",
+    "version": "v1.8.16",
     "ecosystem": "go",
     "license": "ISC",
     "url": "https://pkg.go.dev/github.com/coder/websocket",
@@ -118,7 +118,7 @@
   },
   {
     "name": "github.com/miekg/dns",
-    "version": "v1.1.73",
+    "version": "v1.1.74",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/github.com/miekg/dns",
@@ -157,7 +157,7 @@
   },
   {
     "name": "golang.org/x/crypto",
-    "version": "v0.59.0",
+    "version": "v0.60.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/golang.org/x/crypto",
@@ -170,7 +170,7 @@
   },
   {
     "name": "golang.org/x/net",
-    "version": "v0.62.0",
+    "version": "v0.63.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/golang.org/x/net",
@@ -268,7 +268,7 @@
   },
   {
     "name": "modernc.org/sqlite",
-    "version": "v1.63.0",
+    "version": "v1.64.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/modernc.org/sqlite",
@@ -293,7 +293,7 @@
   },
   {
     "name": "software.sslmate.com/src/go-pkcs12",
-    "version": "v0.7.4",
+    "version": "v0.8.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/software.sslmate.com/src/go-pkcs12",
