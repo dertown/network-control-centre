@@ -12,6 +12,7 @@ import (
 
 	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/dhcp"
+	"github.com/dertown/network-control-centre/internal/drivers"
 	"github.com/dertown/network-control-centre/internal/inventory"
 )
 
@@ -46,19 +47,21 @@ type dhcpSeen struct {
 
 // dhcpSource is one DHCP connection, or a router that hands out addresses itself.
 type dhcpSource struct {
-	ID        int64       `json:"id"`
-	Name      string      `json:"name"`
-	Kind      string      `json:"kind"`
-	Address   string      `json:"address"`
-	Enabled   bool        `json:"enabled"`
-	LastError string      `json:"last_error,omitempty"`
-	TakenAt   *time.Time  `json:"taken_at,omitempty"`
-	Router    bool        `json:"router,omitempty"` // a router's built-in DHCP, read from its networks (read-only)
-	Release   bool        `json:"can_release"`
-	Reserve   bool        `json:"can_reserve"`
-	Warnings  []string    `json:"warnings,omitempty"`
-	Scopes    []dhcpScope `json:"scopes"`
-	Leases    []dhcpLease `json:"leases"`
+	ID        int64      `json:"id"`
+	Name      string     `json:"name"`
+	Kind      string     `json:"kind"`
+	Address   string     `json:"address"`
+	Enabled   bool       `json:"enabled"`
+	LastError string     `json:"last_error,omitempty"`
+	TakenAt   *time.Time `json:"taken_at,omitempty"`
+	Router    bool       `json:"router,omitempty"` // a router's built-in DHCP, read from its networks (leases are read-only)
+	// RouterID is the router's connection id; reservations on its networks are made with it.
+	RouterID int64       `json:"router_id,omitempty"`
+	Release  bool        `json:"can_release"`
+	Reserve  bool        `json:"can_reserve"`
+	Warnings []string    `json:"warnings,omitempty"`
+	Scopes   []dhcpScope `json:"scopes"`
+	Leases   []dhcpLease `json:"leases"`
 }
 
 // onlineView is what the latest router and switch polls saw: MAC -> client, IP -> MAC.
@@ -147,7 +150,23 @@ func (s *Server) listDHCP(w http.ResponseWriter, r *http.Request) {
 			covered[sc.Subnet] = true
 		}
 	}
-	out.Sources = append(out.Sources, routerDHCP(on, byHost, covered)...)
+	routers := map[string]int64{}
+	if dts, err := s.Targets.List(ctx, core.CategoryDevice); err == nil {
+		for _, t := range dts {
+			if t.Enabled {
+				if d, err := drivers.Get(t.Kind); err == nil {
+					if _, ok := d.(drivers.FixedIPSetter); ok {
+						routers[t.Name] = t.ID
+					}
+				}
+			}
+		}
+	}
+	for _, rs := range routerDHCP(on, byHost, covered) {
+		rs.RouterID = routers[rs.Name]
+		rs.Reserve = rs.RouterID != 0
+		out.Sources = append(out.Sources, rs)
+	}
 	writeJSON(w, 200, out)
 }
 
@@ -227,32 +246,7 @@ func routerDHCP(on *onlineView, byHost map[string]core.Host, covered map[string]
 		src := dhcpSource{ID: 0, Name: sn.Target, Kind: "router", Enabled: true, Router: true, Scopes: []dhcpScope{}, Leases: []dhcpLease{}}
 		at := sn.TakenAt
 		src.TakenAt = &at
-		inv := &dhcp.Inventory{}
-		for _, n := range sn.Networks {
-			if n.DNS == nil || !n.DNS.DHCP || n.Subnet == "" {
-				continue
-			}
-			p, err := netip.ParsePrefix(n.Subnet)
-			if err != nil || !p.Addr().Is4() {
-				continue
-			}
-			sc := dhcp.Scope{ID: n.ID, Name: n.Name, Subnet: p.Masked().String(), Gateway: n.DNS.Gateway, Active: true}
-			if covered[sc.Subnet] {
-				continue
-			}
-			if n.DNS.DHCPStart != "" && n.DNS.DHCPStop != "" {
-				sc.Pools = []dhcp.Range{{Start: n.DNS.DHCPStart, End: n.DNS.DHCPStop}}
-			} else if r, ok := dhcp.SubnetRange(sc.Subnet); ok {
-				sc.Pools = []dhcp.Range{r}
-			}
-			inv.Scopes = append(inv.Scopes, sc)
-			for _, c := range sn.Clients {
-				if c.IP == "" || !dhcp.InScope(sc, c.IP) {
-					continue
-				}
-				inv.Leases = append(inv.Leases, dhcp.Lease{IP: c.IP, MAC: dhcp.NormMAC(c.MAC), Hostname: c.Name, Scope: sc.ID, State: "Online"})
-			}
-		}
+		inv := routerInventory(sn, covered)
 		if len(inv.Scopes) == 0 {
 			continue
 		}
@@ -413,6 +407,7 @@ func (s *Server) dhcpRelease(w http.ResponseWriter, r *http.Request) {
 
 type reserveIn struct {
 	ID       int64  `json:"id"`
+	Router   bool   `json:"router"` // id is a router connection and scope one of its networks
 	Scope    string `json:"scope"`
 	IP       string `json:"ip"`
 	MAC      string `json:"mac"`
@@ -429,40 +424,28 @@ type reservePlan struct {
 	Warnings    []string         `json:"warnings"`
 }
 
-func (s *Server) planReserve(r *http.Request, in reserveIn) (*core.Target, dhcp.Reserver, map[string]string, *reservePlan, int, error) {
-	t, err := s.Targets.Get(r.Context(), in.ID)
-	if err != nil || t.Category != core.CategoryDHCP {
-		return nil, nil, nil, nil, 404, errors.New("no such DHCP connection")
-	}
-	if !t.Enabled {
-		return nil, nil, nil, nil, 409, errors.New(t.Name + " is disabled")
-	}
-	prov, err := dhcp.Get(t.Kind)
+// reserveTarget is where a reservation is made: a DHCP server, or a router's own DHCP.
+type reserveTarget struct {
+	t     *core.Target
+	srv   dhcp.Reserver // a DHCP server
+	fixed drivers.FixedIPSetter
+	inv   *dhcp.Inventory
+	creds map[string]string
+}
+
+func (s *Server) planReserve(r *http.Request, in reserveIn) (*reserveTarget, *reservePlan, int, error) {
+	rt, code, err := s.reserveTarget(r, in)
 	if err != nil {
-		return nil, nil, nil, nil, 500, err
+		return nil, nil, code, err
 	}
-	res, ok := prov.(dhcp.Reserver)
-	if !ok {
-		return nil, nil, nil, nil, 501, errors.New(t.Kind + " connections can't add reservations")
-	}
-	inv, err := core.DHCPFor(r.Context(), s.Store.DB, t.ID)
-	if err != nil {
-		return nil, nil, nil, nil, 0, err
-	}
-	if inv == nil {
-		return nil, nil, nil, nil, 409, errors.New(t.Name + " has not been read yet; refresh it first")
-	}
+	t, inv := rt.t, rt.inv
 	rv, warns, err := dhcp.PlanReserve(inv, dhcp.Reservation{IP: in.IP, MAC: in.MAC, Hostname: in.Hostname, Scope: in.Scope})
 	if err != nil {
-		return nil, nil, nil, nil, 400, err
+		return nil, nil, 400, err
 	}
 	on, err := s.onlineNow(r.Context())
 	if err != nil {
-		return nil, nil, nil, nil, 0, err
-	}
-	creds, err := s.Vault.Get(r.Context(), t.SecretPath)
-	if err != nil {
-		return nil, nil, nil, nil, 0, err
+		return nil, nil, 0, err
 	}
 	plan := &reservePlan{Server: t.Name, Reservation: rv, Warnings: warns}
 	if plan.Warnings == nil {
@@ -480,7 +463,7 @@ func (s *Server) planReserve(r *http.Request, in reserveIn) (*core.Target, dhcp.
 	if other, ok := on.byIP[rv.IP]; ok && other != rv.MAC {
 		plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s is in use right now by %s. Reserving it for another device causes a conflict until that device moves.", rv.IP, other))
 	}
-	return t, res, creds, plan, 0, nil
+	return rt, plan, 0, nil
 }
 
 // dhcpReservePlan previews a reservation without changing anything.
@@ -489,7 +472,7 @@ func (s *Server) dhcpReservePlan(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	_, _, _, plan, code, err := s.planReserve(r, in)
+	_, plan, code, err := s.planReserve(r, in)
 	if err != nil {
 		s.vmFail(w, code, err)
 		return
@@ -503,7 +486,7 @@ func (s *Server) dhcpReserve(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	t, res, creds, plan, code, err := s.planReserve(r, in)
+	rt, plan, code, err := s.planReserve(r, in)
 	if err != nil {
 		s.vmFail(w, code, err)
 		return
@@ -514,8 +497,17 @@ func (s *Server) dhcpReserve(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	results := res.Reserve(ctx, core.DHCPServer(t), creds, []dhcp.Reservation{plan.Reservation})
-	rv := plan.Reservation
+	t, rv := rt.t, plan.Reservation
+	var results []dhcp.Result
+	if rt.fixed != nil {
+		res := dhcp.Result{IP: rv.IP, OK: true}
+		if err := rt.fixed.SetFixedIP(ctx, devTarget(t), rt.creds, rv.MAC, rv.IP, rv.Scope, rv.Hostname); err != nil {
+			res.OK, res.Error = false, err.Error()
+		}
+		results = []dhcp.Result{res}
+	} else {
+		results = rt.srv.Reserve(ctx, core.DHCPServer(t), rt.creds, []dhcp.Reservation{rv})
+	}
 	ok := len(results) == 1 && results[0].OK
 	detail := map[string]string{"ip": rv.IP, "mac": rv.MAC, "hostname": rv.Hostname, "scope": rv.Scope, "result": "ok"}
 	if !ok {
@@ -526,7 +518,9 @@ func (s *Server) dhcpReserve(w http.ResponseWriter, r *http.Request) {
 		detail["result"] = "failed: " + msg
 	}
 	_ = s.Audit.Record(r.Context(), actor(r), "dhcp.reservation.add", "dhcp/"+t.Name+"/"+rv.IP, detail)
-	if ok {
+	if ok && rt.fixed != nil {
+		s.refreshTarget(t.ID, 2*time.Second, 8*time.Second)
+	} else if ok {
 		// show the reservation at once (replacing the device's dynamic lease), then read the server again
 		if inv, err := core.DHCPFor(r.Context(), s.Store.DB, t.ID); err == nil && inv != nil {
 			kept := inv.Leases[:0]
@@ -542,4 +536,99 @@ func (s *Server) dhcpReserve(w http.ResponseWriter, r *http.Request) {
 		s.refreshStorage(t.ID, 2*time.Second)
 	}
 	writeJSON(w, 200, map[string]any{"ok": ok, "results": results})
+}
+
+// reserveTarget resolves the connection a reservation goes to, with the latest read of its DHCP.
+func (s *Server) reserveTarget(r *http.Request, in reserveIn) (*reserveTarget, int, error) {
+	t, err := s.Targets.Get(r.Context(), in.ID)
+	if err != nil {
+		return nil, 404, errors.New("no such connection")
+	}
+	if !t.Enabled {
+		return nil, 409, errors.New(t.Name + " is disabled")
+	}
+	creds, err := s.Vault.Get(r.Context(), t.SecretPath)
+	if err != nil {
+		return nil, 0, err
+	}
+	rt := &reserveTarget{t: t, creds: creds}
+	if in.Router {
+		if t.Category != core.CategoryDevice {
+			return nil, 400, errors.New(t.Name + " is not a router connection")
+		}
+		d, err := drivers.Get(t.Kind)
+		if err != nil {
+			return nil, 500, err
+		}
+		fs, ok := d.(drivers.FixedIPSetter)
+		if !ok {
+			return nil, 501, errors.New(t.Kind + " connections can't reserve addresses")
+		}
+		rt.fixed = fs
+		on, err := s.onlineNow(r.Context())
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, sn := range on.snaps {
+			if sn.Target == t.Name {
+				rt.inv = routerInventory(sn, nil)
+			}
+		}
+		if rt.inv == nil {
+			return nil, 409, errors.New(t.Name + " has not been read yet; refresh it first")
+		}
+		return rt, 0, nil
+	}
+	if t.Category != core.CategoryDHCP {
+		return nil, 404, errors.New("no such DHCP connection")
+	}
+	prov, err := dhcp.Get(t.Kind)
+	if err != nil {
+		return nil, 500, err
+	}
+	res, ok := prov.(dhcp.Reserver)
+	if !ok {
+		return nil, 501, errors.New(t.Kind + " connections can't add reservations")
+	}
+	rt.srv = res
+	rt.inv, err = core.DHCPFor(r.Context(), s.Store.DB, t.ID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if rt.inv == nil {
+		return nil, 409, errors.New(t.Name + " has not been read yet; refresh it first")
+	}
+	return rt, 0, nil
+}
+
+// routerInventory is a router's own DHCP as an inventory: its DHCP networks as scopes and the
+// clients it reports as leases. Networks whose subnet is in covered are left out.
+func routerInventory(sn inventory.Snapshot, covered map[string]bool) *dhcp.Inventory {
+	inv := &dhcp.Inventory{}
+	for _, n := range sn.Networks {
+		if n.DNS == nil || !n.DNS.DHCP || n.Subnet == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(n.Subnet)
+		if err != nil || !p.Addr().Is4() {
+			continue
+		}
+		sc := dhcp.Scope{ID: n.ID, Name: n.Name, Subnet: p.Masked().String(), Gateway: n.DNS.Gateway, Active: true}
+		if covered[sc.Subnet] {
+			continue
+		}
+		if n.DNS.DHCPStart != "" && n.DNS.DHCPStop != "" {
+			sc.Pools = []dhcp.Range{{Start: n.DNS.DHCPStart, End: n.DNS.DHCPStop}}
+		} else if r, ok := dhcp.SubnetRange(sc.Subnet); ok {
+			sc.Pools = []dhcp.Range{r}
+		}
+		inv.Scopes = append(inv.Scopes, sc)
+		for _, c := range sn.Clients {
+			if c.IP == "" || !dhcp.InScope(sc, c.IP) {
+				continue
+			}
+			inv.Leases = append(inv.Leases, dhcp.Lease{IP: c.IP, MAC: dhcp.NormMAC(c.MAC), Hostname: c.Name, Scope: sc.ID, State: "Online"})
+		}
+	}
+	return inv
 }

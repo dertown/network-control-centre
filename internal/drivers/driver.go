@@ -135,6 +135,13 @@ type NetworkWriter interface {
 	Reconnect(ctx context.Context, t Target, creds vault.Secret, moves []ClientMove) ([]MoveResult, error)
 }
 
+// FixedIPSetter is a driver whose built-in DHCP server can reserve an address for a client.
+type FixedIPSetter interface {
+	// SetFixedIP gives the client with this MAC the fixed address ip in the network with id
+	// networkID, creating the client record when the router has none. name is optional.
+	SetFixedIP(ctx context.Context, t Target, creds vault.Secret, mac, ip, networkID, name string) error
+}
+
 // NetworkDomainSetter is a driver that can set the DNS domain name a network's DHCP server
 // hands out (the clients' search domain), so a VLAN's clients resolve short names in its zone.
 type NetworkDomainSetter interface {

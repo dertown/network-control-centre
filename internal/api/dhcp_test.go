@@ -21,6 +21,8 @@ type dhcpView struct {
 		Name       string `json:"name"`
 		Kind       string `json:"kind"`
 		Router     bool   `json:"router"`
+		RouterID   int64  `json:"router_id"`
+		CanReserve bool   `json:"can_reserve"`
 		CanRelease bool   `json:"can_release"`
 		LastError  string `json:"last_error"`
 		Scopes     []struct {
@@ -36,6 +38,7 @@ type dhcpView struct {
 			} `json:"unleased"`
 		} `json:"scopes"`
 		Leases []struct {
+			Scope       string `json:"scope"`
 			IP          string `json:"ip"`
 			MAC         string `json:"mac"`
 			Reservation bool   `json:"reservation"`
@@ -193,6 +196,21 @@ func TestDHCP(t *testing.T) {
 	}
 	if !reserved {
 		t.Fatal("reservation not shown")
+	}
+
+	// a router's own DHCP: reserve a client's address as a fixed IP
+	rt := v.Sources[by["dream-router"]]
+	if !rt.CanReserve || rt.RouterID == 0 || len(rt.Scopes) == 0 || len(rt.Leases) == 0 {
+		t.Fatalf("router can't reserve: %+v", rt)
+	}
+	lease := rt.Leases[0]
+	rr := map[string]any{"id": rt.RouterID, "router": true, "scope": lease.Scope, "ip": lease.IP, "mac": lease.MAC, "hostname": "fixed-host"}
+	if code := c.do("POST", "/api/dhcp/reserve/plan", rr, nil); code != 200 {
+		t.Fatalf("router reserve plan: %d", code)
+	}
+	rr["confirm"] = true
+	if code := c.do("POST", "/api/dhcp/reserve", rr, &rres); code != 200 || !rres.OK {
+		t.Fatalf("router reserve: %d %+v", code, rres)
 	}
 
 	var audit []struct{ Action, Target string }

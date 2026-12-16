@@ -105,7 +105,7 @@ export function DHCP({ tick, user }: { tick: number; user: User }) {
 
 function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChanged: () => void }) {
   const canRelease = src.can_release && !src.router && user.role !== "viewer";
-  const canReserve = !!src.can_reserve && !src.router && user.role !== "viewer";
+  const canReserve = !!src.can_reserve && user.role !== "viewer";
   return (
     <section className="card dhcp-server">
       <div className="st-head">
@@ -114,7 +114,7 @@ function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChang
           <h2 style={{ margin: 0 }}>{src.name}</h2>
           <div className="muted small">
             {kindLabel[src.kind] ?? src.kind}{src.address && <> · <span className="mono">{src.address}</span></>}
-            {src.router && " · the router's own DHCP, read-only (its API has no lease table to release from)"}
+            {src.router && " · the router's own DHCP: leases are read-only (its API has no lease table), addresses can be reserved"}
           </div>
         </div>
       </div>
@@ -160,7 +160,7 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
     if (!form) return;
     setFormErr("");
     try {
-      setRplan(await api<ReservePlan>("POST", "/api/dhcp/reserve/plan", { id: src.id, scope: sc.id, ...form }));
+      setRplan(await api<ReservePlan>("POST", "/api/dhcp/reserve/plan", { id: src.router ? src.router_id : src.id, router: !!src.router, scope: sc.id, ...form }));
     } catch (e) {
       setFormErr((e as Error).message);
     }
@@ -169,7 +169,7 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
     if (!rplan) return;
     setBusy(true);
     try {
-      const r = await api<{ ok: boolean; results: ReleaseResult[] }>("POST", "/api/dhcp/reserve", { id: src.id, ...rplan.reservation, confirm: true });
+      const r = await api<{ ok: boolean; results: ReleaseResult[] }>("POST", "/api/dhcp/reserve", { id: src.router ? src.router_id : src.id, router: !!src.router, ...rplan.reservation, confirm: true });
       setNote(r.ok
         ? { ok: true, text: `Reserved ${rplan.reservation.ip} for ${rplan.reservation.mac} on ${rplan.server}. The device keeps that address from now on.` }
         : { ok: false, text: r.results.map((x) => `${x.ip}: ${x.error}`).join("; ") });
