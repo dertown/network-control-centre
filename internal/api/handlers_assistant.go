@@ -338,6 +338,7 @@ func (s *Server) picture(ctx context.Context) (*assistant.Picture, error) {
 		if d, err := drivers.Get(t.Kind); err == nil {
 			_, ri.CanChange = d.(drivers.NetworkWriter)
 			_, ri.CanSetDomain = d.(drivers.NetworkDomainSetter)
+			_, ri.CanFirewall = d.(drivers.FirewallWriter)
 		}
 		for i := range snaps {
 			if snaps[i].Target == t.Name {
@@ -975,4 +976,53 @@ func (e *aiEnv) AssignZone(ctx context.Context, routerID int64, networkID, zone 
 	}
 	return e.zonePlan(ctx, dnszones.PlanRequest{ServerID: serverID,
 		Assign: []dnszones.AssignSpec{{Zone: zone, ServerID: serverID, RouterID: routerID, NetworkID: networkID, SetDHCPDomain: true}}})
+}
+
+// AddFirewallPolicy adds a zone policy with the Firewall page's checks and audit record. The
+// policy is checked again against a fresh read, so zones that changed since the plan was made
+// are caught.
+func (e *aiEnv) AddFirewallPolicy(ctx context.Context, routerID int64, pol drivers.NewFirewallPolicy) error {
+	t, err := e.s.Targets.Get(ctx, routerID)
+	if err != nil {
+		return err
+	}
+	if t.Category != core.CategoryDevice || !t.Enabled {
+		return fmt.Errorf("%s is not an enabled router connection", t.Name)
+	}
+	d, err := drivers.Get(t.Kind)
+	if err != nil {
+		return err
+	}
+	fwr, ok := d.(drivers.FirewallWriter)
+	if !ok {
+		return fmt.Errorf("%s connections cannot change firewall rules yet", t.Kind)
+	}
+	if err := e.fresh(ctx, t); err != nil {
+		return err
+	}
+	snap, err := e.s.snapshotFor(ctx, t)
+	if err != nil {
+		return err
+	}
+	if snap == nil || snap.Firewall == nil {
+		return errors.New("NCC has not read the firewall of " + t.Name + " yet")
+	}
+	plan, err := planNewPolicy(snap.Firewall, pol)
+	if err != nil {
+		return err
+	}
+	creds, err := e.s.Vault.Get(ctx, t.SecretPath)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	err = fwr.CreateFirewallPolicy(cctx, devTarget(t), creds, pol)
+	_ = e.s.Audit.Record(ctx, e.actor, "firewall.create", "firewall/"+t.Name+"/"+plan.Summary,
+		map[string]any{"changes": plan.Changes, "result": errText(err), "via": "assistant"})
+	if err != nil {
+		return err
+	}
+	e.s.refreshTarget(t.ID, 0, 10*time.Second)
+	return nil
 }

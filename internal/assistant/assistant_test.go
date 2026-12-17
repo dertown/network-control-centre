@@ -179,9 +179,10 @@ func TestParseAnswer(t *testing.T) {
 }
 
 type fakeEnv struct {
-	calls     []string
-	failVLAN  bool
-	networkID string
+	calls      []string
+	failVLAN   bool
+	failPolicy bool
+	networkID  string
 }
 
 func (f *fakeEnv) CreateNetwork(_ context.Context, _ int64, spec drivers.NetworkSpec) (string, error) {
@@ -207,6 +208,14 @@ func (f *fakeEnv) MoveClients(_ context.Context, _ int64, networkID string, macs
 
 func (f *fakeEnv) CreateZone(_ context.Context, _ int64, zone string) error {
 	f.calls = append(f.calls, "zone "+zone)
+	return nil
+}
+
+func (f *fakeEnv) AddFirewallPolicy(_ context.Context, _ int64, p drivers.NewFirewallPolicy) error {
+	f.calls = append(f.calls, "policy "+p.Action+" "+p.SourceZone+">"+p.DestZone)
+	if f.failPolicy {
+		return errors.New("router said no")
+	}
 	return nil
 }
 

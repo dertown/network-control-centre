@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -374,5 +375,96 @@ func TestAssistantChatRevisesPlan(t *testing.T) {
 	}
 	if !seen {
 		t.Error("audit misses assistant.chat")
+	}
+}
+
+// The assistant can plan a firewall policy, and deploying it creates the policy on the
+// console with the Firewall page's checks and an audit record.
+func TestAssistantFirewallPolicyStep(t *testing.T) {
+	unifi.BounceDown = 50 * time.Millisecond
+	unifi.ProvisionWait, unifi.VerifyWait = 0, time.Second
+	c, lab, id, done := vlanSetup(t, "ncc")
+	defer done()
+
+	fw := firewallOf(t, c)
+	zoneID := map[string]string{}
+	for _, z := range fw.Zones {
+		zoneID[z.Name] = z.ID
+	}
+	if zoneID["Internal"] == "" || zoneID["IoT"] == "" {
+		t.Fatalf("zones: %+v", fw.Zones)
+	}
+
+	answer := fmt.Sprintf(`{"reply":"Added a policy.","plan":{"summary":"Keep IoT out of the LAN.","notes":[],"steps":[`+
+		`{"kind":"firewall_policy","router_id":%d,"name":"Block IoT telnet to LAN","action":"block","from_zone":"iot","to_zone":"Internal","protocol":"tcp","port":"23","why":"Telnet from IoT is never wanted."},`+
+		`{"kind":"firewall_policy","router_id":%d,"name":"Nonsense","action":"block","from_zone":"Nowhere","to_zone":"Internal","why":"bad zone"}]}}`, id, id)
+	srv, _ := fakeModel(t, answer)
+	var plan assistant.Plan
+	if code := c.do("POST", "/api/assistant/plans", map[string]string{}, &plan); code != 201 {
+		t.Fatalf("plan: %d", code)
+	}
+	if code := c.do("PUT", "/api/assistant/providers/ollama", map[string]any{"enabled": true, "address": srv.URL}, nil); code != 200 {
+		t.Fatalf("enable ollama: %d", code)
+	}
+	var rev assistant.Plan
+	if code := c.do("POST", "/api/assistant/plans/"+plan.ID+"/chat", map[string]any{"message": "Block telnet from IoT to my LAN", "provider": "ollama", "revision": 0}, &rev); code != 200 {
+		t.Fatalf("chat: %d", code)
+	}
+	if len(rev.Steps) != 2 {
+		t.Fatalf("steps: %+v", rev.Steps)
+	}
+	good, bad := rev.Steps[0], rev.Steps[1]
+	if good.Kind != assistant.StepFirewallPolicy || good.Problem != "" || good.Policy == nil ||
+		good.Policy.SourceZone != zoneID["IoT"] || good.Policy.DestZone != zoneID["Internal"] || good.Policy.DestPort != "23" {
+		t.Fatalf("policy step: %+v %+v", good, good.Policy)
+	}
+	if bad.Problem == "" || bad.Recommended {
+		t.Fatalf("a policy naming an unknown zone must be refused: %+v", bad)
+	}
+	if len(lab.Writes()) != 0 {
+		t.Fatalf("planning changed the console: %v", lab.Writes())
+	}
+
+	// the step that can't be applied can't be deployed
+	if code := c.do("POST", "/api/assistant/plans/"+plan.ID+"/deploy", map[string]any{"steps": []string{bad.ID}, "confirm": true, "revision": rev.Revision}, nil); code == 202 {
+		t.Fatalf("a step with a problem was accepted")
+	}
+	if code := c.do("POST", "/api/assistant/plans/"+plan.ID+"/deploy", map[string]any{"steps": []string{good.ID}, "confirm": true, "revision": rev.Revision}, nil); code != 202 {
+		t.Fatalf("deploy: %d", code)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		c.do("GET", "/api/assistant/plans/"+plan.ID, nil, &rev)
+		if rev.Status != assistant.PlanDeploying || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if rev.Status != assistant.PlanDeployed || rev.Steps[0].Result == nil || rev.Steps[0].Result.State != "ok" {
+		t.Fatalf("deployed: %s %+v", rev.Status, rev.Steps[0].Result)
+	}
+	if w := strings.Join(lab.Writes(), "\n"); !strings.Contains(w, "firewall-policies") {
+		t.Fatalf("console writes: %s", w)
+	}
+	var found bool
+	for _, r := range firewallOf(t, c).Rules {
+		if r.Name == "Block IoT telnet to LAN" && r.Action == "block" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the policy is not on the router")
+	}
+	var audit []struct {
+		Action string `json:"action"`
+		Detail any    `json:"detail"`
+	}
+	c.do("GET", "/api/audit", nil, &audit)
+	var audited bool
+	for _, a := range audit {
+		audited = audited || a.Action == "firewall.create"
+	}
+	if !audited {
+		t.Error("audit misses firewall.create")
 	}
 }

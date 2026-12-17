@@ -145,6 +145,9 @@ type Env interface {
 	CreateZone(ctx context.Context, serverID int64, zone string) error
 	// AssignZone makes a router network hand out zone as its DNS domain.
 	AssignZone(ctx context.Context, routerID int64, networkID, zone string) error
+	// AddFirewallPolicy adds a zone policy to a router's firewall (checked again against a
+	// fresh read first, with the same rules as the Firewall page).
+	AddFirewallPolicy(ctx context.Context, routerID int64, p drivers.NewFirewallPolicy) error
 }
 
 // Deploy applies the picked steps of a plan in order, recording each step's result. A step
@@ -211,6 +214,15 @@ func Deploy(ctx context.Context, env Env, p *Plan, picked map[string]bool, progr
 				err = env.AssignZone(ctx, st.RouterID, netID, st.Zone)
 				if err == nil {
 					res.Message = st.NetworkName + " now hands out " + strings.TrimSuffix(st.Zone, ".")
+				}
+			case StepFirewallPolicy:
+				if st.Policy == nil {
+					err = errors.New("the step has no policy")
+					break
+				}
+				err = env.AddFirewallPolicy(ctx, st.RouterID, *st.Policy)
+				if err == nil {
+					res.Message = fmt.Sprintf("Added %s policy %q: %s → %s", st.Policy.Action, st.Policy.Name, st.FromZone, st.ToZone)
 				}
 			default:
 				err = fmt.Errorf("unknown step kind %q", st.Kind)
