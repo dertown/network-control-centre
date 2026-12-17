@@ -43,9 +43,11 @@ type Router struct {
 	// CanSetDomain is set when NCC can set the DNS domain a network hands out.
 	CanSetDomain bool `json:"can_set_domain"`
 	// CanFirewall is set when NCC can add firewall policies on it.
-	CanFirewall bool     `json:"can_firewall"`
-	Networks    []Net    `json:"networks"`
-	Clients     []Client `json:"clients"`
+	CanFirewall bool `json:"can_firewall"`
+	// CanSetZone is set when NCC can put a network in a firewall zone on it.
+	CanSetZone bool     `json:"can_set_zone"`
+	Networks   []Net    `json:"networks"`
+	Clients    []Client `json:"clients"`
 	// Firewall is what NCC read of the router's firewall: zones, rules and port forwards.
 	Firewall *FirewallView `json:"firewall,omitempty"`
 	// Devices are the switches, access points and gateways; Links the cables and wireless
@@ -285,6 +287,7 @@ type RouterInput struct {
 	CanChange    bool
 	CanSetDomain bool
 	CanFirewall  bool
+	CanSetZone   bool
 	Snapshot     *inventory.Snapshot
 }
 
@@ -313,7 +316,7 @@ func BuildPicture(in Inputs) *Picture {
 		inv[in.IoT[i].MAC] = &in.IoT[i]
 	}
 	for _, ri := range in.Routers {
-		r := Router{ID: ri.ID, Name: ri.Name, CanChange: ri.CanChange, CanSetDomain: ri.CanSetDomain, CanFirewall: ri.CanFirewall, Networks: []Net{}, Clients: []Client{}, Snapshot: ri.Snapshot}
+		r := Router{ID: ri.ID, Name: ri.Name, CanChange: ri.CanChange, CanSetDomain: ri.CanSetDomain, CanFirewall: ri.CanFirewall, CanSetZone: ri.CanSetZone, Networks: []Net{}, Clients: []Client{}, Snapshot: ri.Snapshot}
 		snap := ri.Snapshot
 		if snap == nil {
 			p.Routers = append(p.Routers, r)

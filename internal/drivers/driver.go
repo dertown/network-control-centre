@@ -150,6 +150,14 @@ type NetworkDomainSetter interface {
 	SetNetworkDomain(ctx context.Context, t Target, creds vault.Secret, networkID, domain string) error
 }
 
+// NetworkZoneSetter is a driver with a zone-based firewall that can put a network in a
+// firewall zone (which decides what the zone policies do to its traffic).
+type NetworkZoneSetter interface {
+	// SetNetworkZone puts the network with id networkID in the firewall zone with id zoneID,
+	// taking it out of the zone it was in.
+	SetNetworkZone(ctx context.Context, t Target, creds vault.Secret, networkID, zoneID string) error
+}
+
 // WLANChange is an edit to one Wi-Fi network (SSID). Nil fields are left as they are.
 type WLANChange struct {
 	Name    *string `json:"name,omitempty"`

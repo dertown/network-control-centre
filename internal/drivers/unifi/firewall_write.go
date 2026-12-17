@@ -145,3 +145,83 @@ func newPolicyBody(p drivers.NewFirewallPolicy) map[string]any {
 		"source": end(p.SourceZone, ""), "destination": end(p.DestZone, p.DestPort),
 	}
 }
+
+// SetNetworkZone implements drivers.NetworkZoneSetter: the console keeps a zone's networks on
+// the zone (v2 firewall/zone, network_ids), so the network is added to the new zone and taken
+// out of any other zone that still lists it.
+func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vault.Secret, networkID, zoneID string) error {
+	return d.writeSession(ctx, t, creds, func(c *client) error {
+		var zones []map[string]any
+		if err := c.req(ctx, http.MethodGet, c.v2Path("firewall/zone"), nil, &zones); err != nil {
+			return err
+		}
+		ids := func(z map[string]any) []string {
+			var out []string
+			list, _ := z["network_ids"].([]any)
+			for _, v := range list {
+				if s, ok := v.(string); ok {
+					out = append(out, s)
+				}
+			}
+			return out
+		}
+		var dest map[string]any
+		for _, z := range zones {
+			if id, _ := z["_id"].(string); id == zoneID {
+				dest = z
+			}
+		}
+		if dest == nil {
+			return fmt.Errorf("unifi: the firewall zone %s no longer exists", zoneID)
+		}
+		switch key, _ := dest["zone_key"].(string); key {
+		case "external", "gateway":
+			return fmt.Errorf("unifi: the %v zone is for the router itself and the internet; a network can't be put in it", dest["name"])
+		}
+		nets, err := getList[map[string]any](ctx, c, "rest/networkconf")
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, n := range nets {
+			if id, _ := n["_id"].(string); id == networkID {
+				found = true
+				if p, _ := n["purpose"].(string); p == "wan" || strings.Contains(p, "vpn") {
+					return fmt.Errorf("unifi: %v is a %s network; its zone is set by the console", n["name"], p)
+				}
+			}
+		}
+		if !found {
+			return fmt.Errorf("unifi: %s", friendlyMsg("api.err.NetworkNotFound"))
+		}
+		// leave the old zones first, so the network is never in two zones at once
+		for _, z := range zones {
+			zid, _ := z["_id"].(string)
+			if zid == zoneID {
+				continue
+			}
+			cur := ids(z)
+			keep := make([]string, 0, len(cur))
+			for _, id := range cur {
+				if id != networkID {
+					keep = append(keep, id)
+				}
+			}
+			if len(keep) == len(cur) {
+				continue
+			}
+			z["network_ids"] = keep
+			if err := c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zid)), z, nil); err != nil {
+				return err
+			}
+		}
+		cur := ids(dest)
+		for _, id := range cur {
+			if id == networkID {
+				return nil
+			}
+		}
+		dest["network_ids"] = append(cur, networkID)
+		return c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zoneID)), dest, nil)
+	})
+}

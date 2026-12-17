@@ -182,6 +182,7 @@ type fakeEnv struct {
 	calls      []string
 	failVLAN   bool
 	failPolicy bool
+	failZone   bool
 	networkID  string
 }
 
@@ -215,6 +216,14 @@ func (f *fakeEnv) AddFirewallPolicy(_ context.Context, _ int64, p drivers.NewFir
 	f.calls = append(f.calls, "policy "+p.Action+" "+p.SourceZone+">"+p.DestZone)
 	if f.failPolicy {
 		return errors.New("router said no")
+	}
+	return nil
+}
+
+func (f *fakeEnv) SetNetworkZone(_ context.Context, _ int64, networkID, zoneID string) error {
+	f.calls = append(f.calls, "zone "+networkID+" "+zoneID)
+	if f.failZone {
+		return errors.New("console said no")
 	}
 	return nil
 }

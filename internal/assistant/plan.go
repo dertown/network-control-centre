@@ -26,6 +26,8 @@ const (
 	StepAssignZone = "assign_zone"  // make a network hand out a DNS zone as its domain
 	// StepFirewallPolicy adds a zone-based firewall policy (for example block DMZ to Internal).
 	StepFirewallPolicy = "firewall_policy"
+	// StepNetworkZone puts a network in a firewall zone (for example the DMZ network in Dmz).
+	StepNetworkZone = "network_zone"
 )
 
 // Plan statuses.
@@ -90,6 +92,8 @@ type Step struct {
 	// FromZone and ToZone are the policy's zones by name, for people to read.
 	FromZone string `json:"from_zone,omitempty"`
 	ToZone   string `json:"to_zone,omitempty"`
+	// ZoneID is the firewall zone a network_zone step moves the network to.
+	ZoneID string `json:"zone_id,omitempty"`
 
 	Warnings []string `json:"warnings"`
 	// Problem says why the step cannot be applied as it is; such steps can't be picked.
@@ -137,7 +141,7 @@ type AnswerStep struct {
 	Gateway     string   `json:"gateway,omitempty"` // create_vlan: router address with prefix, e.g. 192.168.30.1/24
 	Isolated    *bool    `json:"isolated,omitempty"`
 	Internet    *bool    `json:"internet_access,omitempty"`
-	Network     string   `json:"network,omitempty"` // move_clients, assign_zone: network name or id
+	Network     string   `json:"network,omitempty"` // move_clients, assign_zone, network_zone: network name or id
 	MACs        []string `json:"macs,omitempty"`
 	Zone        string   `json:"zone,omitempty"`
 	// firewall_policy: Name is the policy name; zones are named as in the router's firewall.
@@ -490,7 +494,7 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 			st.Recommended = *as.Recommended
 		}
 		switch as.Kind {
-		case StepCreateVLAN, StepMove, StepAssignZone:
+		case StepCreateVLAN, StepMove, StepAssignZone, StepNetworkZone:
 			r := p.router(as.RouterID)
 			if r == nil && as.RouterID == 0 && len(p.Routers) == 1 {
 				r = &p.Routers[0]
@@ -644,6 +648,67 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 				}
 				st.Title = fmt.Sprintf("Move %d device%s to %s", n, plural(n), name)
 				st.Warnings = append(st.Warnings, "Moved devices get a new address in "+name+": Wi-Fi devices rejoin and wired ports are switched off for a few seconds.")
+			case StepNetworkZone:
+				id, name, pn := resolve(as.Network)
+				st.NetworkID, st.NetworkName = id, name
+				st.ToZone = strings.TrimSpace(as.ToZone)
+				st.Title = "Put " + name + " in the " + st.ToZone + " firewall zone"
+				var fw *inventory.Firewall
+				if r.Snapshot != nil {
+					fw = r.Snapshot.Firewall
+				}
+				var net *Net
+				if id != "" && pn == nil {
+					net = r.network(id)
+				}
+				switch {
+				case id == "":
+					st.Problem = "there is no network called " + name + " and no step creates it"
+				case !r.CanSetZone:
+					st.Problem = "NCC cannot change firewall zones on " + r.Name + " yet"
+				case fw == nil:
+					st.Problem = "NCC has not read the firewall of " + r.Name + " yet"
+				case fw.Mode != inventory.FirewallZones:
+					st.Problem = "this router has no zone-based firewall, so networks have no zones to move between"
+				case net != nil && (net.Purpose == "wan" || strings.Contains(net.Purpose, "vpn")):
+					st.Problem = name + " is a " + net.Purpose + " network; the router sets its zone"
+				}
+				if st.Problem == "" {
+					for _, z := range fw.Zones {
+						if strings.EqualFold(z.Name, st.ToZone) {
+							st.ZoneID, st.ToZone = z.ID, z.Name
+							st.Title = "Put " + name + " in the " + z.Name + " firewall zone"
+						}
+					}
+					for _, z := range fw.Zones {
+						for _, zn := range z.Networks {
+							if strings.EqualFold(zn, name) {
+								st.FromZone = z.Name
+							}
+						}
+					}
+					switch {
+					case st.ZoneID == "":
+						st.Problem = "there is no firewall zone called " + st.ToZone
+					case strings.EqualFold(st.FromZone, st.ToZone):
+						notes = append(notes, name+" is already in the "+st.ToZone+" zone; that step was left out.")
+						continue
+					}
+				}
+				if st.Problem == "" {
+					for _, z := range fw.Zones {
+						if z.ID == st.ZoneID && (z.Key == "external" || z.Key == "gateway") {
+							st.Problem = "the " + z.Name + " zone is for the router itself and the internet; a network can't be put in it"
+						}
+					}
+				}
+				if st.Problem == "" {
+					from := st.FromZone
+					if from == "" {
+						from = "its current zone"
+					}
+					st.Warnings = append(st.Warnings, fmt.Sprintf("Which firewall policies apply to %s changes the moment it is moved: it follows the rules for %s instead of %s. Check that nothing you rely on, such as a switch or access point managed over it, depends on the old rules.", name, st.ToZone, from))
+				}
 			case StepAssignZone:
 				id, name, _ := resolve(as.Network)
 				st.NetworkID, st.NetworkName = id, name
@@ -733,7 +798,7 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 	}
 	for i := range steps {
 		s := &steps[i]
-		if (s.Kind == StepMove || s.Kind == StepAssignZone) && s.Problem == "" && broken[s.NetworkID] {
+		if (s.Kind == StepMove || s.Kind == StepAssignZone || s.Kind == StepNetworkZone) && s.Problem == "" && broken[s.NetworkID] {
 			s.Problem, s.Recommended = "it needs the "+s.NetworkName+" network, which can't be created as planned", false
 		}
 	}
@@ -858,7 +923,9 @@ const planRules = `Rules:
   {"kind":"create_zone","dns_server_id":N,"zone":"iot.example.lan.","why":"..."}
   {"kind":"assign_zone","router_id":N,"network":"<network>","zone":"iot.example.lan.","why":"..."}
   {"kind":"firewall_policy","router_id":N,"name":"Block DMZ to LAN","action":"block","from_zone":"Dmz","to_zone":"Internal","protocol":"all","port":"","why":"..."}
-  firewall_policy adds a zone-based firewall policy between two firewall zones named exactly as in NETWORK firewall.zones; "protocol" and "port" are optional (port only with tcp, udp or tcp_udp). It does not move a network between zones: if networks must change zone, say so in the notes, because the person does that in the router's own console.
+  {"kind":"network_zone","router_id":N,"network":"<existing network name or id, or the name of a network an earlier step creates>","to_zone":"Dmz","why":"..."}
+  network_zone puts a network in a firewall zone (zone named exactly as in NETWORK firewall.zones); the zone's policies then apply to it. Put it after the step that creates the network.
+  firewall_policy adds a zone-based firewall policy between two firewall zones named exactly as in NETWORK firewall.zones; "protocol" and "port" are optional (port only with tcp, udp or tcp_udp).
   Any step may add "recommended":false when the person should think before picking it.
 - VLAN IDs and subnets must not clash with existing networks. Use private /24 subnets.
 - IoT devices (iot_type set) belong on an IoT network unless keep_where_it_is is set or not_iot is set. Group sensibly: cameras and door controllers may warrant their own VLAN in a company.

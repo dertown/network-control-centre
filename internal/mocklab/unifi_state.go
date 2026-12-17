@@ -20,10 +20,12 @@ type uState struct {
 	wlans    []map[string]any
 	// policies are the v2 zone firewall policies (a bare JSON array, no envelope).
 	policies []map[string]any
-	devices  []map[string]any
-	clients  []map[string]any
-	users    map[string]map[string]any // by MAC
-	down     map[string]bool           // switch ports switched off, "mac#port"
+	// zones are the v2 firewall zones and the networks in each.
+	zones   []map[string]any
+	devices []map[string]any
+	clients []map[string]any
+	users   map[string]map[string]any // by MAC
+	down    map[string]bool           // switch ports switched off, "mac#port"
 	// noOverride lists Wi-Fi clients (by MAC) whose access point ignores a Virtual Network
 	// Override: when they rejoin they land back on their Wi-Fi network's VLAN.
 	noOverride map[string]bool
@@ -43,7 +45,7 @@ func dataOf(b []byte) []map[string]any {
 }
 
 func newUState(devices []byte) *uState {
-	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
+	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
 	for _, d := range s.devices {
 		if str(d["_id"]) == "" {
 			d["_id"] = "dev_" + strings.ReplaceAll(strings.ToLower(str(d["mac"])), ":", "")
@@ -560,6 +562,47 @@ func (s *uState) changePolicy(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte("{}"))
 		return
+	}
+	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+}
+
+func zonesOf() []map[string]any {
+	var out []map[string]any
+	if err := json.Unmarshal(FirewallZones, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func (s *uState) listZones(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.zones)
+}
+
+// changeZone handles PUT on v2 firewall/zone/{id}: the zone is replaced with the body, so the
+// networks it lists are in it. Like the console it does not take them out of other zones
+// itself here; a client that wants a network to move must also change the zone it left.
+func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
+	var in map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, `{"message":"invalid payload"}`, http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	ids, _ := in["network_ids"].([]any)
+	s.writes = append(s.writes, fmt.Sprintf("PUT firewall/zone/%s network_ids=%v", id, ids))
+	for i, z := range s.zones {
+		if str(z["_id"]) == id {
+			in["_id"] = id
+			s.zones[i] = in
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(in)
+			return
+		}
 	}
 	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
 }
