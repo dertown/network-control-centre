@@ -157,7 +157,7 @@
   },
   {
     "name": "golang.org/x/crypto",
-    "version": "v0.60.0",
+    "version": "v0.61.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/golang.org/x/crypto",
@@ -170,7 +170,7 @@
   },
   {
     "name": "golang.org/x/net",
-    "version": "v0.63.0",
+    "version": "v0.64.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/golang.org/x/net",
@@ -183,7 +183,7 @@
   },
   {
     "name": "golang.org/x/sys",
-    "version": "v0.50.0",
+    "version": "v0.51.0",
     "ecosystem": "go",
     "license": "BSD-3-Clause",
     "url": "https://pkg.go.dev/golang.org/x/sys",
@@ -306,7 +306,7 @@
   },
   {
     "name": "cytoscape",
-    "version": "3.35.0",
+    "version": "3.35.1",
     "ecosystem": "npm",
     "license": "MIT",
     "url": "https://www.npmjs.com/package/cytoscape",
