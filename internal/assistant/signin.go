@@ -228,7 +228,15 @@ func (m *SignIns) Input(id, text string) (SignInView, error) {
 	if !running {
 		return si.snapshot(), nil
 	}
-	if _, err := si.tty.Write([]byte(text + "\r")); err != nil {
+	// Type the text and press Enter separately: a full-screen tool (Claude Code) treats one
+	// chunk with a newline in it as a paste and would not submit it.
+	if text != "" {
+		if _, err := si.tty.Write([]byte(text)); err != nil {
+			return SignInView{}, err
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if _, err := si.tty.Write([]byte("\r")); err != nil {
 		return SignInView{}, err
 	}
 	time.Sleep(300 * time.Millisecond)

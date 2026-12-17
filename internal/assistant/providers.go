@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -84,7 +85,7 @@ var Kinds = []*Kind{
 		Binary: "claude", Install: "npm install -g @anthropic-ai/claude-code", npmPackage: "@anthropic-ai/claude-code",
 		SignIn:     []string{"setup-token"},
 		SignInHelp: "NCC runs `claude setup-token`. Open the link it shows, sign in with your Claude account, and paste the code you get back here.",
-		Paste:      "Or run `claude setup-token` on any computer and paste the token it prints (it starts with sk-ant-oat).",
+		Paste:      "Or run `claude setup-token` on any computer and paste the token it prints (it starts with sk-ant-oat). Or paste an Anthropic API key (sk-ant-api...) from console.anthropic.com to be billed per use instead of using a subscription.",
 		Note: "Anthropic allows a subscription to be used through its own, unmodified Claude Code tool for your own use; " +
 			"it does not allow a subscription to serve other people. Only connect your own account, for your own network.",
 		tokenRe:  regexp.MustCompile(`sk-ant-oat[0-9A-Za-z_\-]{20,}`),
@@ -201,10 +202,23 @@ func geminiJSON(out []byte) (string, error) {
 	return plainText([]byte(r.Response))
 }
 
-var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]`)
+var cursorFwdRe = regexp.MustCompile(`\x1b\[[0-9]*C`)
+
+var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?<=>]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]`)
 
 // stripANSI removes terminal colour and cursor codes.
 func stripANSI(s string) string {
+	// Full-screen tools move the cursor right instead of printing spaces; keep the gaps.
+	s = cursorFwdRe.ReplaceAllStringFunc(s, func(m string) string {
+		n, _ := strconv.Atoi(m[2 : len(m)-1])
+		if n < 1 {
+			n = 1
+		}
+		if n > 200 {
+			n = 200
+		}
+		return strings.Repeat(" ", n)
+	})
 	s = ansiRe.ReplaceAllString(s, "")
 	return strings.Map(func(r rune) rune {
 		if r == '\r' {
