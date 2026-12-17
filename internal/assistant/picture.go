@@ -27,10 +27,85 @@ type Router struct {
 	// CanChange is set when NCC can create networks and move clients on it.
 	CanChange bool `json:"can_change"`
 	// CanSetDomain is set when NCC can set the DNS domain a network hands out.
-	CanSetDomain bool                `json:"can_set_domain"`
-	Networks     []Net               `json:"networks"`
-	Clients      []Client            `json:"clients"`
-	Snapshot     *inventory.Snapshot `json:"-"`
+	CanSetDomain bool     `json:"can_set_domain"`
+	Networks     []Net    `json:"networks"`
+	Clients      []Client `json:"clients"`
+	// Firewall is what NCC read of the router's firewall: zones, rules and port forwards.
+	Firewall *FirewallView       `json:"firewall,omitempty"`
+	Snapshot *inventory.Snapshot `json:"-"`
+}
+
+// maxFirewallRules caps the rules sent to the model so a big rule base can't swamp the prompt.
+const maxFirewallRules = 150
+
+// FirewallView is the router's firewall as the assistant sees it (read-only).
+type FirewallView struct {
+	Mode         string      `json:"mode,omitempty"`
+	Zones        []FWZone    `json:"zones,omitempty"`
+	Rules        []FWRule    `json:"rules"`
+	RulesOmitted int         `json:"rules_omitted,omitempty"`
+	Forwards     []FWForward `json:"port_forwards,omitempty"`
+	Notes        []string    `json:"notes,omitempty"`
+}
+
+// FWZone is a firewall zone and the networks in it.
+type FWZone struct {
+	Name     string   `json:"name"`
+	Networks []string `json:"networks,omitempty"`
+}
+
+// FWRule is one firewall rule or policy, in short form.
+type FWRule struct {
+	Name     string `json:"name"`
+	Enabled  bool   `json:"enabled"`
+	Action   string `json:"action"`
+	Builtin  bool   `json:"builtin,omitempty"`
+	Ruleset  string `json:"ruleset,omitempty"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Protocol string `json:"protocol,omitempty"`
+}
+
+// FWForward is one port forward.
+type FWForward struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	Rule    string `json:"rule"`
+}
+
+func fwEnd(e inventory.FirewallEndpoint) string {
+	s := strings.TrimSpace(e.Zone + " " + e.Match)
+	if e.Negate {
+		s = "not " + s
+	}
+	if e.Port != "" {
+		s += " port " + e.Port
+	}
+	return strings.TrimSpace(s)
+}
+
+func buildFirewallView(f *inventory.Firewall) *FirewallView {
+	if f == nil {
+		return nil
+	}
+	v := &FirewallView{Mode: f.Mode, Rules: []FWRule{}, Notes: f.Notes}
+	for _, z := range f.Zones {
+		v.Zones = append(v.Zones, FWZone{Name: z.Name, Networks: z.Networks})
+	}
+	rules := f.Rules
+	if len(rules) > maxFirewallRules {
+		v.RulesOmitted = len(rules) - maxFirewallRules
+		rules = rules[:maxFirewallRules]
+	}
+	for _, r := range rules {
+		v.Rules = append(v.Rules, FWRule{Name: r.Name, Enabled: r.Enabled, Action: r.Action, Builtin: r.Builtin,
+			Ruleset: r.Ruleset, From: fwEnd(r.Source), To: fwEnd(r.Destination), Protocol: r.Protocol})
+	}
+	for _, pf := range f.Forwards {
+		v.Forwards = append(v.Forwards, FWForward{Name: pf.Name, Enabled: pf.Enabled,
+			Rule: fmt.Sprintf("%s %s -> %s:%s", strings.ToLower(pf.Protocol), pf.ExternalPort, pf.ForwardIP, pf.ForwardPort)})
+	}
+	return v
 }
 
 // Net is one VLAN network.
@@ -125,6 +200,7 @@ func BuildPicture(in Inputs) *Picture {
 			r.Networks = append(r.Networks, Net{ID: n.ID, Name: n.Name, Purpose: n.Purpose, VLAN: n.VLAN, Subnet: n.Subnet,
 				Zone: n.Zone, Isolated: n.Isolated, Internet: n.InternetAccess, IoT: isIoT, Clients: count[n.ID]})
 		}
+		r.Firewall = buildFirewallView(snap.Firewall)
 		fwd := map[string][]string{}
 		if snap.Firewall != nil {
 			for _, f := range snap.Firewall.Forwards {

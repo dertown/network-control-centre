@@ -427,3 +427,17 @@ func TestStripANSI(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestPictureIncludesFirewallRules(t *testing.T) {
+	snap := &inventory.Snapshot{Firewall: &inventory.Firewall{
+		Mode:  inventory.FirewallZones,
+		Zones: []inventory.FirewallZone{{ID: "z1", Name: "IoT", Networks: []string{"n1"}}},
+		Rules: []inventory.FirewallRule{{Name: "Block IoT to LAN", Enabled: true, Action: "block",
+			Source: inventory.FirewallEndpoint{Zone: "IoT", Match: "Any"}, Destination: inventory.FirewallEndpoint{Zone: "Internal", Match: "Any"}}},
+	}}
+	p := BuildPicture(Inputs{Routers: []RouterInput{{ID: 1, Name: "r", Snapshot: snap}}})
+	fw := p.Routers[0].Firewall
+	if fw == nil || len(fw.Rules) != 1 || fw.Rules[0].From != "IoT Any" || fw.Rules[0].To != "Internal Any" || len(fw.Zones) != 1 {
+		t.Fatalf("firewall not in picture: %+v", fw)
+	}
+}
