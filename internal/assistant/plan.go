@@ -24,6 +24,8 @@ const (
 	StepMove       = "move_clients" // move clients to a network
 	StepCreateZone = "create_zone"  // create a DNS zone
 	StepAssignZone = "assign_zone"  // make a network hand out a DNS zone as its domain
+	// StepFirewallPolicy adds a zone-based firewall policy (for example block DMZ to Internal).
+	StepFirewallPolicy = "firewall_policy"
 )
 
 // Plan statuses.
@@ -83,6 +85,11 @@ type Step struct {
 	NetworkName string       `json:"network_name,omitempty"`
 	Clients     []StepClient `json:"clients,omitempty"`
 	Zone        string       `json:"zone,omitempty"`
+	// Policy is the firewall policy a firewall_policy step adds (zone ids as the router has them).
+	Policy *drivers.NewFirewallPolicy `json:"policy,omitempty"`
+	// FromZone and ToZone are the policy's zones by name, for people to read.
+	FromZone string `json:"from_zone,omitempty"`
+	ToZone   string `json:"to_zone,omitempty"`
 
 	Warnings []string `json:"warnings"`
 	// Problem says why the step cannot be applied as it is; such steps can't be picked.
@@ -133,8 +140,14 @@ type AnswerStep struct {
 	Network     string   `json:"network,omitempty"` // move_clients, assign_zone: network name or id
 	MACs        []string `json:"macs,omitempty"`
 	Zone        string   `json:"zone,omitempty"`
-	Why         string   `json:"why"`
-	Recommended *bool    `json:"recommended,omitempty"`
+	// firewall_policy: Name is the policy name; zones are named as in the router's firewall.
+	Action      string `json:"action,omitempty"` // allow | block | reject
+	FromZone    string `json:"from_zone,omitempty"`
+	ToZone      string `json:"to_zone,omitempty"`
+	Protocol    string `json:"protocol,omitempty"` // all (default) | tcp | udp | tcp_udp | icmp
+	Port        string `json:"port,omitempty"`     // destination ports, e.g. 443 or 80,443
+	Why         string `json:"why"`
+	Recommended *bool  `json:"recommended,omitempty"`
 }
 
 // Baseline is the plan NCC's own rules make: the starting point the model improves on, and
@@ -649,6 +662,17 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 					st.Problem = "NCC cannot set the DNS domain of a network on " + r.Name + " yet"
 				}
 			}
+		case StepFirewallPolicy:
+			r := p.router(as.RouterID)
+			if r == nil && as.RouterID == 0 && len(p.Routers) == 1 {
+				r = &p.Routers[0]
+			}
+			if r == nil {
+				notes = append(notes, fmt.Sprintf("Step %d named a router NCC doesn't know (%d); it was left out.", i+1, as.RouterID))
+				continue
+			}
+			st.RouterID, st.RouterName = r.ID, r.Name
+			checkPolicy(r, as, &st)
 		case StepCreateZone:
 			srv := p.dnsServer(as.DNSServerID)
 			if srv == nil && as.DNSServerID == 0 && len(p.DNS) == 1 {
@@ -716,6 +740,93 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 	return steps, notes
 }
 
+var fwPortList = regexp.MustCompile(`^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$`)
+
+// checkPolicy fills in a firewall_policy step and marks it with a Problem when NCC can't add
+// it: the router must use zone-based firewalling, both zones must exist, and the values must
+// be ones the router accepts. The same rules as the Firewall page.
+func checkPolicy(r *Router, as AnswerStep, st *Step) {
+	pol := drivers.NewFirewallPolicy{Name: strings.TrimSpace(as.Name), Action: strings.ToLower(strings.TrimSpace(as.Action)),
+		Protocol: strings.ToLower(strings.TrimSpace(as.Protocol)), DestPort: strings.ReplaceAll(as.Port, " ", ""), Enabled: true}
+	if pol.Protocol == "" {
+		pol.Protocol = "all"
+	}
+	st.FromZone, st.ToZone = strings.TrimSpace(as.FromZone), strings.TrimSpace(as.ToZone)
+	st.Policy = &pol
+	port := pol.DestPort
+	if port == "" {
+		port = "any port"
+	} else {
+		port = "port " + port
+	}
+	st.Title = fmt.Sprintf("Add firewall policy: %s %s → %s (%s)", pol.Action, st.FromZone, st.ToZone, port)
+	if pol.Name != "" {
+		st.Title = fmt.Sprintf("Add firewall policy “%s”: %s %s → %s (%s)", pol.Name, pol.Action, st.FromZone, st.ToZone, port)
+	}
+	fw := (*inventory.Firewall)(nil)
+	if r.Snapshot != nil {
+		fw = r.Snapshot.Firewall
+	}
+	zoneID := func(name string) string {
+		for _, z := range fw.Zones {
+			if strings.EqualFold(z.Name, name) {
+				return z.ID
+			}
+		}
+		return ""
+	}
+	switch {
+	case !r.CanFirewall:
+		st.Problem = "NCC cannot change the firewall on " + r.Name + " yet"
+	case r.Snapshot == nil:
+		st.Problem = "NCC has not read " + r.Name + " yet"
+	case fw == nil:
+		st.Problem = "NCC has not read the firewall of " + r.Name + " yet"
+	case fw.Mode != inventory.FirewallZones:
+		st.Problem = "NCC can add policies only on a router with the zone-based firewall"
+	case pol.Name == "" || len(pol.Name) > 128:
+		st.Problem = "the policy needs a name of 1 to 128 characters"
+	case pol.Action != "allow" && pol.Action != "block" && pol.Action != "reject":
+		st.Problem = "the action must be allow, block or reject"
+	case zoneID(st.FromZone) == "":
+		st.Problem = "there is no firewall zone called " + st.FromZone
+	case zoneID(st.ToZone) == "":
+		st.Problem = "there is no firewall zone called " + st.ToZone
+	case pol.Protocol != "all" && pol.Protocol != "tcp" && pol.Protocol != "udp" && pol.Protocol != "tcp_udp" && pol.Protocol != "icmp":
+		st.Problem = "the protocol must be all, tcp, udp, tcp_udp or icmp"
+	case pol.DestPort != "" && !fwPortList.MatchString(pol.DestPort):
+		st.Problem = "ports look like 443 or 80,443,8000-8100"
+	case pol.DestPort != "" && (pol.Protocol == "all" || pol.Protocol == "icmp"):
+		st.Problem = "a port needs the protocol tcp, udp or tcp_udp"
+	}
+	if st.Problem != "" {
+		return
+	}
+	pol.SourceZone, pol.DestZone = zoneID(st.FromZone), zoneID(st.ToZone)
+	st.FromZone, st.ToZone = zoneName(fw, pol.SourceZone), zoneName(fw, pol.DestZone)
+	for _, ru := range fw.Rules {
+		if !ru.Builtin && ru.Enabled && strings.EqualFold(ru.Source.Zone, st.FromZone) && strings.EqualFold(ru.Destination.Zone, st.ToZone) && ru.Action == pol.Action && pol.DestPort == "" {
+			st.Warnings = append(st.Warnings, "A rule that does this already exists (“"+ru.Name+"”).")
+			break
+		}
+	}
+	switch {
+	case pol.Action != "allow":
+		st.Warnings = append(st.Warnings, fmt.Sprintf("This blocks %s traffic from %s to %s the moment it is added; check nothing you rely on uses that path.", pol.Protocol, st.FromZone, st.ToZone))
+	case pol.Protocol == "all" && pol.DestPort == "":
+		st.Warnings = append(st.Warnings, fmt.Sprintf("This allows all traffic from %s to %s.", st.FromZone, st.ToZone))
+	}
+}
+
+func zoneName(fw *inventory.Firewall, id string) string {
+	for _, z := range fw.Zones {
+		if z.ID == id {
+			return z.Name
+		}
+	}
+	return id
+}
+
 func zoneKnown(p *Picture, z string) bool {
 	for _, s := range p.DNS {
 		for _, ez := range s.Zones {
@@ -746,6 +857,8 @@ const planRules = `Rules:
   {"kind":"move_clients","router_id":N,"network":"<existing network name or id, or the name of a network an earlier step creates>","macs":["aa:bb:cc:dd:ee:ff"],"why":"..."}
   {"kind":"create_zone","dns_server_id":N,"zone":"iot.example.lan.","why":"..."}
   {"kind":"assign_zone","router_id":N,"network":"<network>","zone":"iot.example.lan.","why":"..."}
+  {"kind":"firewall_policy","router_id":N,"name":"Block DMZ to LAN","action":"block","from_zone":"Dmz","to_zone":"Internal","protocol":"all","port":"","why":"..."}
+  firewall_policy adds a zone-based firewall policy between two firewall zones named exactly as in NETWORK firewall.zones; "protocol" and "port" are optional (port only with tcp, udp or tcp_udp). It does not move a network between zones: if networks must change zone, say so in the notes, because the person does that in the router's own console.
   Any step may add "recommended":false when the person should think before picking it.
 - VLAN IDs and subnets must not clash with existing networks. Use private /24 subnets.
 - IoT devices (iot_type set) belong on an IoT network unless keep_where_it_is is set or not_iot is set. Group sensibly: cameras and door controllers may warrant their own VLAN in a company.

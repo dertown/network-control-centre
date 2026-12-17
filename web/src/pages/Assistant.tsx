@@ -16,7 +16,7 @@ const TITLE = "AI Assistant";
 
 interface Home { providers: AIProvider[]; plans: AIPlan[] }
 
-const stepIcon: Record<AIStep["kind"], IconName> = { create_vlan: "vlan", move_clients: "client", create_zone: "dns", assign_zone: "link" };
+const stepIcon: Record<AIStep["kind"], IconName> = { create_vlan: "vlan", move_clients: "client", create_zone: "dns", assign_zone: "link", firewall_policy: "firewall" };
 const statusText: Record<AIPlan["status"], [string, "" | "good" | "warn" | "bad"]> = {
   proposed: ["Waiting for approval", "warn"], deploying: ["Deploying…", ""], deployed: ["Deployed", "good"],
   partial: ["Partly deployed", "warn"], failed: ["Deploy failed", "bad"], discarded: ["Discarded", ""],

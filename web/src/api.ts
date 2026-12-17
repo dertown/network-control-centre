@@ -424,10 +424,11 @@ export interface AIInstall { id: string; kind: string; state: "running" | "done"
 export interface AISignIn { id: string; kind: string; state: "running" | "connected" | "failed"; output: string; error?: string }
 export interface AIStepClient { mac: string; name: string; ip?: string; from?: string; type?: string; via?: string; blocked?: string; along_with?: boolean }
 export interface AIStep {
-  id: string; kind: "create_vlan" | "move_clients" | "create_zone" | "assign_zone"; title: string; why: string;
+  id: string; kind: "create_vlan" | "move_clients" | "create_zone" | "assign_zone" | "firewall_policy"; title: string; why: string;
   router_id?: number; router_name?: string; dns_server_id?: number; dns_server?: string;
   network?: { name: string; vlan: number; gateway?: string; dhcp_start?: string; dhcp_stop?: string; isolated: boolean; internet_access: boolean };
   network_id?: string; network_name?: string; clients?: AIStepClient[]; zone?: string;
+  from_zone?: string; to_zone?: string; policy?: { name: string; action: string; protocol: string; dest_port?: string };
   warnings: string[]; problem?: string; recommended: boolean;
   result?: { state: "ok" | "failed" | "skipped"; message: string; at: string };
 }
