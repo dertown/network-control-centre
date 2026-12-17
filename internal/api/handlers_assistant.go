@@ -385,7 +385,76 @@ func (s *Server) picture(ctx context.Context) (*assistant.Picture, error) {
 		}
 		in.DNS = append(in.DNS, ds)
 	}
+	if err := s.pictureExtras(ctx, &in); err != nil {
+		return nil, err
+	}
 	return assistant.BuildPicture(in), nil
+}
+
+// pictureExtras adds what NCC knows besides routers and DNS: DHCP, scanned hosts, virtual
+// machines, storage, certificates and recent network events.
+func (s *Server) pictureExtras(ctx context.Context, in *assistant.Inputs) error {
+	names := func(cat string) (map[int64]*core.Target, error) {
+		ts, err := s.Targets.List(ctx, cat)
+		m := map[int64]*core.Target{}
+		for i := range ts {
+			m[ts[i].ID] = &ts[i]
+		}
+		return m, err
+	}
+	dts, err := names(core.CategoryDHCP)
+	if err != nil {
+		return err
+	}
+	dhcpEntries, err := core.LatestDHCP(ctx, s.Store.DB)
+	if err != nil {
+		return err
+	}
+	for i := range dhcpEntries {
+		if t := dts[dhcpEntries[i].TargetID]; t != nil && t.Enabled {
+			in.DHCP = append(in.DHCP, assistant.DHCPSource{Name: t.Name, Kind: t.Kind, Inventory: &dhcpEntries[i].Inventory})
+		}
+	}
+	scan, err := s.hostsView(ctx)
+	if err != nil {
+		return err
+	}
+	for _, h := range scan.Hosts {
+		in.Hosts = append(in.Hosts, assistant.HostView{MAC: h.MAC, IP: h.IP, Name: h.Name, Vendor: h.Vendor, Network: h.Network, VLAN: h.VLAN,
+			Wired: h.Wired, Source: h.Source, FirstSeen: h.FirstSeen, LastSeen: h.LastSeen, IPs: h.IPs, Approved: h.Approved, Note: h.Note,
+			Online: h.Online, Flags: h.Flags})
+	}
+	in.Findings = scan.Findings
+	invs, err := core.LatestVMInventories(ctx, s.Store.DB)
+	if err != nil {
+		return err
+	}
+	for _, inv := range invs {
+		in.VMHosts = append(in.VMHosts, inv.Hosts...)
+		in.VMs = append(in.VMs, inv.VMs...)
+	}
+	sts, err := names(core.CategoryStorage)
+	if err != nil {
+		return err
+	}
+	stEntries, err := core.LatestStorage(ctx, s.Store.DB)
+	if err != nil {
+		return err
+	}
+	for i := range stEntries {
+		if t := sts[stEntries[i].TargetID]; t != nil && t.Enabled {
+			in.Storage = append(in.Storage, assistant.StorageSource{Name: t.Name, Kind: t.Kind, Inventory: &stEntries[i].Inventory})
+		}
+	}
+	if s.Certs != nil {
+		if in.Certs, err = s.Certs.List(ctx); err != nil {
+			return err
+		}
+	}
+	if in.Events, err = core.RecentNetworkEvents(ctx, s.Store.DB, 50); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Server) aiPicture(w http.ResponseWriter, r *http.Request) {
