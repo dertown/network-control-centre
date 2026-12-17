@@ -3,7 +3,7 @@
 // to move to which VLAN, which DNS zones to create and which VLAN each serves. Every step is
 // checked by NCC and shown with why; nothing changes until an admin picks steps and confirms.
 // The providers section connects the accounts: NCC runs the vendor's own sign-in on the
-// server and shows it here, and keeps the result in the vault. No API keys. An admin can also
+// server and shows it here, and keeps the result in the vault. An admin can also
 // have NCC install a tool itself (from the official npm registry, into NCC's own data folder).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AIChatMessage, AIInstall, AIInstallPlan, AIPlan, AIProvider, AISignIn, AIStep, api, User } from "../api";
@@ -390,7 +390,7 @@ function Providers({ providers, isAdmin, onChange }: { providers: AIProvider[]; 
   return (
     <div className="card">
       <div className="card-head"><h2>AI providers</h2></div>
-      <p className="muted small ai-prov-lede">Sign in with the subscription you already have. NCC runs each vendor's own tool on the NCC server and keeps the sign-in in the vault; no API keys.</p>
+      <p className="muted small ai-prov-lede">Sign in with the subscription you already have. NCC runs each vendor's own tool on the NCC server and keeps the sign-in in the vault; an Anthropic API key can also be pasted for Claude.</p>
       <div className="ai-providers">
         {providers.map((p) => <ProviderCard key={p.id} p={p} isAdmin={isAdmin} onChange={onChange} onSignIn={() => setSignIn(p)} onPaste={() => setPaste(p)} onInstall={() => setInstall(p)} />)}
       </div>
@@ -448,7 +448,7 @@ function ProviderCard({ p, isAdmin, onChange, onSignIn, onPaste, onInstall }: { 
         <div className="row ai-prov-actions">
           {!p.installed && p.can_install && <button className="small-btn primary" onClick={onInstall}><Icon name="download" size={14} /> Install</button>}
           {!p.http && p.installed && !p.connected && <button className="small-btn primary" onClick={onSignIn}>Sign in</button>}
-          {!p.http && p.installed && !p.connected && p.paste && <button className="small-btn" onClick={onPaste}>Paste sign-in</button>}
+          {!p.http && p.installed && !p.connected && p.paste && <button className="small-btn" onClick={onPaste}>Paste sign-in or API key</button>}
           {p.connected && p.installed && <button className="small-btn" disabled={busy} onClick={test}>{busy ? <span className="spin" /> : null} Test</button>}
           {!p.http && p.connected && <button className="small-btn link" onClick={signOut}>Sign out</button>}
           <button className="small-btn link" onClick={() => setMore((m) => !m)}>{more ? "Less" : "Settings"}</button>

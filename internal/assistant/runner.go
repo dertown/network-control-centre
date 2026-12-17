@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -157,6 +158,8 @@ func (s *Service) Connected(ctx context.Context, k *Kind) (bool, error) {
 	return len(sec) > 0, nil
 }
 
+var apiKeyRe = regexp.MustCompile(`^sk-ant-api[0-9A-Za-z_\-]{20,}$`)
+
 // SavePasted stores a sign-in pasted by the person (see Kind.Paste).
 func (s *Service) SavePasted(ctx context.Context, k *Kind, value string) error {
 	value = strings.TrimSpace(value)
@@ -169,6 +172,14 @@ func (s *Service) SavePasted(ctx context.Context, k *Kind, value string) error {
 	sec := vault.Secret{}
 	switch {
 	case strings.HasPrefix(k.pasteAs, "env:"):
+		// An Anthropic API key (pay-as-you-go billing) is also accepted for Claude Code.
+		if k.ID == KindClaude && strings.HasPrefix(value, "sk-ant-api") {
+			if !apiKeyRe.MatchString(value) {
+				return errors.New("that does not look like an Anthropic API key (sk-ant-api...)")
+			}
+			sec["env:ANTHROPIC_API_KEY"] = value
+			break
+		}
 		if k.tokenRe != nil {
 			m := k.tokenRe.FindString(value)
 			if m == "" {
@@ -178,9 +189,6 @@ func (s *Service) SavePasted(ctx context.Context, k *Kind, value string) error {
 		}
 		if strings.ContainsAny(value, " \n\t") {
 			return errors.New("paste only the token, without spaces")
-		}
-		if strings.HasPrefix(value, "sk-ant-api") {
-			return errors.New("that is an Anthropic API key; NCC uses your subscription sign-in instead (run claude setup-token)")
 		}
 		sec[k.pasteAs] = value
 	case strings.HasPrefix(k.pasteAs, "file:"):

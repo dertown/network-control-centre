@@ -291,8 +291,14 @@ echo '{"summary":"from the model","steps":[]}'
 	if _, err := s.Ask(ctx, KindClaude, "hi"); err == nil || !strings.Contains(err.Error(), "not signed in") {
 		t.Fatalf("unsigned: %v", err)
 	}
-	if err := s.SavePasted(ctx, k, "sk-ant-api03-xxxxxxxxxxxxxxxxxxxxxxxxxxxx"); err == nil {
-		t.Fatal("API key accepted")
+	if err := s.SavePasted(ctx, k, "sk-ant-api03-xxxxxxxxxxxxxxxxxxxxxxxxxxxx"); err != nil {
+		t.Fatalf("API key rejected: %v", err)
+	}
+	if sec, _ := s.Vault.Get(ctx, SecretPath(KindClaude)); sec["env:ANTHROPIC_API_KEY"] == "" {
+		t.Fatal("API key not stored")
+	}
+	if got := stripANSI("a\x1b[1Cb\x1b[>0qc"); got != "a bc" {
+		t.Fatalf("stripANSI = %q", got)
 	}
 	if err := s.SavePasted(ctx, k, "Your token: sk-ant-oat01-abcdefghijklmnopqrstuvwxyz\n"); err != nil {
 		t.Fatal(err)

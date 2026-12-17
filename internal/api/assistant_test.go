@@ -50,8 +50,8 @@ func TestAssistant(t *testing.T) {
 		t.Fatalf("installing ollama: %d", code)
 	}
 
-	// an API key is not a way in
-	if code := c.do("POST", "/api/assistant/providers/claude-code/paste", map[string]string{"value": "sk-ant-api03-abcdefghijklmnopqrstuvwxyz"}, nil); code != 400 {
+	// an API key for a provider with nothing to paste is refused
+	if code := c.do("POST", "/api/assistant/providers/ollama/paste", map[string]string{"value": "sk-ant-api03-abcdefghijklmnopqrstuvwxyz"}, nil); code != 400 {
 		t.Fatalf("API key accepted: %d", code)
 	}
 	if code := c.do("POST", "/api/assistant/plans", map[string]string{"provider": "claude-code"}, nil); code != 409 {
