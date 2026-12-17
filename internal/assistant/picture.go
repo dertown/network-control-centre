@@ -31,8 +31,103 @@ type Router struct {
 	Networks     []Net    `json:"networks"`
 	Clients      []Client `json:"clients"`
 	// Firewall is what NCC read of the router's firewall: zones, rules and port forwards.
-	Firewall *FirewallView       `json:"firewall,omitempty"`
-	Snapshot *inventory.Snapshot `json:"-"`
+	Firewall *FirewallView `json:"firewall,omitempty"`
+	// Devices are the switches, access points and gateways; Links the cables and wireless
+	// uplinks between them; Loops the switching loops NCC found; WiFi the wireless setup.
+	Devices []Device         `json:"devices,omitempty"`
+	Links   []inventory.Link `json:"links,omitempty"`
+	// LinksOmitted and DevicesOmitted count what the size caps left out.
+	LinksOmitted   int                 `json:"links_omitted,omitempty"`
+	DevicesOmitted int                 `json:"devices_omitted,omitempty"`
+	Loops          []inventory.Loop    `json:"loops,omitempty"`
+	WiFi           *WiFiView           `json:"wifi,omitempty"`
+	Snapshot       *inventory.Snapshot `json:"-"`
+}
+
+// Caps on what is sent to the model so a big network can't swamp the prompt. When a list is
+// cut, the "..._omitted" count says so, so the model knows the list is partial.
+const (
+	maxDevices   = 100
+	maxLinks     = 300
+	maxLoops     = 50
+	maxNeighbors = 40
+)
+
+// Device is one piece of network gear. The serial number and last-seen time are left out:
+// the model has no use for them.
+type Device struct {
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	Kind      string           `json:"kind"`
+	Make      string           `json:"make,omitempty"`
+	Model     string           `json:"model,omitempty"`
+	MAC       string           `json:"mac,omitempty"`
+	IP        string           `json:"ip,omitempty"`
+	Firmware  string           `json:"firmware,omitempty"`
+	Online    bool             `json:"online"`
+	Managed   bool             `json:"managed"`
+	Discovery string           `json:"discovery,omitempty"`
+	NetworkID string           `json:"network_id,omitempty"`
+	Clients   int              `json:"clients"`
+	Ports     []inventory.Port `json:"ports,omitempty"`
+}
+
+// WiFiView is the router's wireless setup as the assistant sees it. Passphrases are never in
+// the snapshot, so they can't reach the model.
+type WiFiView struct {
+	SSIDs            []inventory.SSID     `json:"ssids"`
+	Radios           []inventory.Radio    `json:"radios"`
+	Neighbors        []inventory.Neighbor `json:"neighbors,omitempty"`
+	NeighborsOmitted int                  `json:"neighbors_omitted,omitempty"`
+}
+
+func buildWiFiView(w *inventory.WiFi) *WiFiView {
+	if w == nil {
+		return nil
+	}
+	v := &WiFiView{SSIDs: nonNil(w.SSIDs), Radios: nonNil(w.Radios), Neighbors: w.Neighbors}
+	if len(v.Neighbors) > maxNeighbors {
+		v.NeighborsOmitted = len(v.Neighbors) - maxNeighbors
+		v.Neighbors = v.Neighbors[:maxNeighbors]
+	}
+	return v
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func buildDevices(ds []inventory.Device) ([]Device, int) {
+	omitted := 0
+	if len(ds) > maxDevices {
+		omitted, ds = len(ds)-maxDevices, ds[:maxDevices]
+	}
+	var out []Device
+	for _, d := range ds {
+		out = append(out, Device{ID: d.ID, Name: d.Name, Kind: d.Kind, Make: d.Make, Model: d.Model, MAC: d.MAC, IP: d.IP,
+			Firmware: d.Firmware, Online: d.Online, Managed: d.Managed, Discovery: d.Discovery, NetworkID: d.Network,
+			Clients: d.Clients, Ports: d.Ports})
+	}
+	return out, omitted
+}
+
+// buildLinks keeps the cables and uplinks between network gear. Links to end hosts repeat what
+// each client already says (its switch, port and SSID), so they are left out.
+func buildLinks(ls []inventory.Link) ([]inventory.Link, int) {
+	var out []inventory.Link
+	for _, l := range ls {
+		if l.Source != "client" {
+			out = append(out, l)
+		}
+	}
+	omitted := 0
+	if len(out) > maxLinks {
+		omitted, out = len(out)-maxLinks, out[:maxLinks]
+	}
+	return out, omitted
 }
 
 // maxFirewallRules caps the rules sent to the model so a big rule base can't swamp the prompt.
@@ -51,6 +146,7 @@ type FirewallView struct {
 // FWZone is a firewall zone and the networks in it.
 type FWZone struct {
 	Name     string   `json:"name"`
+	Key      string   `json:"key,omitempty"`
 	Networks []string `json:"networks,omitempty"`
 }
 
@@ -90,7 +186,7 @@ func buildFirewallView(f *inventory.Firewall) *FirewallView {
 	}
 	v := &FirewallView{Mode: f.Mode, Rules: []FWRule{}, Notes: f.Notes}
 	for _, z := range f.Zones {
-		v.Zones = append(v.Zones, FWZone{Name: z.Name, Networks: z.Networks})
+		v.Zones = append(v.Zones, FWZone{Name: z.Name, Key: z.Key, Networks: z.Networks})
 	}
 	rules := f.Rules
 	if len(rules) > maxFirewallRules {
@@ -121,6 +217,11 @@ type Net struct {
 	// IoT is set for networks NCC counts as IoT networks (IoT page setting or the name).
 	IoT     bool `json:"iot,omitempty"`
 	Clients int  `json:"clients"`
+	// ZoneSource says whether the router reported the zone or NCC guessed it.
+	ZoneSource string   `json:"zone_source,omitempty"`
+	SSIDs      []string `json:"ssids,omitempty"`
+	// DNS is the DHCP and DNS setup the router gives the network's clients.
+	DNS *inventory.NetworkDNS `json:"dns,omitempty"`
 }
 
 // Client is one device on the network.
@@ -131,6 +232,14 @@ type Client struct {
 	Vendor    string `json:"vendor,omitempty"`
 	NetworkID string `json:"network_id,omitempty"`
 	Wired     bool   `json:"wired"`
+	// FixedIP is the address the router reserves for the device.
+	FixedIP string `json:"fixed_ip,omitempty"`
+	SSID    string `json:"ssid,omitempty"`
+	// SwitchID and SwitchPort say which switch (or gateway) port a wired device is on; APID
+	// which access point a wireless one is on.
+	SwitchID   string `json:"switch_id,omitempty"`
+	SwitchPort int    `json:"switch_port,omitempty"`
+	APID       string `json:"ap_id,omitempty"`
 	// IoTType is the IoT device type (camera, printer...) or "" for ordinary computers and phones.
 	IoTType string `json:"iot_type,omitempty"`
 	// KeepWhereItIs is set when people said this IoT device may stay off the IoT networks.
@@ -198,9 +307,17 @@ func BuildPicture(in Inputs) *Picture {
 				isIoT = iot.DefaultIoTNetwork(n)
 			}
 			r.Networks = append(r.Networks, Net{ID: n.ID, Name: n.Name, Purpose: n.Purpose, VLAN: n.VLAN, Subnet: n.Subnet,
-				Zone: n.Zone, Isolated: n.Isolated, Internet: n.InternetAccess, IoT: isIoT, Clients: count[n.ID]})
+				Zone: n.Zone, ZoneSource: n.ZoneSource, Isolated: n.Isolated, Internet: n.InternetAccess, IoT: isIoT,
+				Clients: count[n.ID], SSIDs: n.SSIDs, DNS: n.DNS})
 		}
 		r.Firewall = buildFirewallView(snap.Firewall)
+		r.Devices, r.DevicesOmitted = buildDevices(snap.Devices)
+		r.Links, r.LinksOmitted = buildLinks(snap.Links)
+		r.Loops = snap.Loops
+		if len(r.Loops) > maxLoops {
+			r.Loops = r.Loops[:maxLoops]
+		}
+		r.WiFi = buildWiFiView(snap.WiFi)
 		fwd := map[string][]string{}
 		if snap.Firewall != nil {
 			for _, f := range snap.Firewall.Forwards {
@@ -211,7 +328,8 @@ func BuildPicture(in Inputs) *Picture {
 		}
 		for _, c := range snap.Clients {
 			mac := iot.NormMAC(c.MAC)
-			cl := Client{MAC: mac, Name: cmp.Or(c.Name, mac), IP: c.IP, Vendor: c.Vendor, NetworkID: c.NetworkID, Wired: c.Wired}
+			cl := Client{MAC: mac, Name: cmp.Or(c.Name, mac), IP: c.IP, Vendor: c.Vendor, NetworkID: c.NetworkID, Wired: c.Wired,
+				FixedIP: c.FixedIP, SSID: c.SSID, SwitchID: c.SwitchMAC, SwitchPort: c.SwitchPort, APID: c.APMAC}
 			if d := inv[mac]; d != nil {
 				if d.Ignored {
 					cl.NotIoT = true

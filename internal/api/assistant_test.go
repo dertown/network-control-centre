@@ -66,6 +66,10 @@ func TestAssistant(t *testing.T) {
 	if code := c.do("GET", "/api/assistant/picture", nil, &pic); code != 200 || len(pic.Picture.Routers) != 1 || !pic.Picture.Routers[0].CanChange {
 		t.Fatalf("picture: %d %+v", code, pic)
 	}
+	// the router read reaches the assistant whole, not just the networks and clients
+	if r := pic.Picture.Routers[0]; len(r.Devices) == 0 || len(r.Clients) == 0 || r.Firewall == nil {
+		t.Fatalf("picture is missing sections: devices %d, clients %d, firewall %v", len(r.Devices), len(r.Clients), r.Firewall != nil)
+	}
 	if !strings.Contains(pic.Size, "4 networks") {
 		t.Fatalf("size: %s", pic.Size)
 	}
