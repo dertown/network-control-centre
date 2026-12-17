@@ -70,6 +70,18 @@ func TestAssistant(t *testing.T) {
 	if r := pic.Picture.Routers[0]; len(r.Devices) == 0 || len(r.Clients) == 0 || r.Firewall == nil {
 		t.Fatalf("picture is missing sections: devices %d, clients %d, firewall %v", len(r.Devices), len(r.Clients), r.Firewall != nil)
 	}
+	// the other NCC sections are in the picture too (empty here, but present as lists)
+	var rawPic map[string]json.RawMessage
+	if code := c.do("GET", "/api/assistant/picture", nil, &struct {
+		Picture *map[string]json.RawMessage `json:"picture"`
+	}{&rawPic}); code != 200 {
+		t.Fatalf("raw picture: %d", code)
+	}
+	for _, k := range []string{"dhcp_servers", "scanned_hosts", "host_findings", "virtualization", "storage", "certificates", "recent_network_events"} {
+		if _, ok := rawPic[k]; !ok {
+			t.Errorf("picture has no %q section", k)
+		}
+	}
 	if !strings.Contains(pic.Size, "4 networks") {
 		t.Fatalf("size: %s", pic.Size)
 	}

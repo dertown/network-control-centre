@@ -46,16 +46,24 @@ type hostsView struct {
 }
 
 func (s *Server) listHosts(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	hosts, err := core.Hosts(ctx, s.Store.DB)
+	view, err := s.hostsView(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	writeJSON(w, 200, view)
+}
+
+// hostsView is the IP scanner's list: every device seen, whether it is online and approved,
+// and what looks suspicious. The assistant reads it too.
+func (s *Server) hostsView(ctx context.Context) (*hostsView, error) {
+	hosts, err := core.Hosts(ctx, s.Store.DB)
+	if err != nil {
+		return nil, err
+	}
 	on, err := s.onlineNow(ctx)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, err
 	}
 	online := map[string]string{}
 	for mac, c := range on.byMAC {
@@ -125,7 +133,7 @@ func (s *Server) listHosts(w http.ResponseWriter, r *http.Request) {
 		view.Hosts = append(view.Hosts, row)
 	}
 	view.Stats.Total = len(hosts)
-	writeJSON(w, 200, view)
+	return &view, nil
 }
 
 // approveHosts marks devices as known (approved: true) or unknown again.

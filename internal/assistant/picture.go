@@ -6,9 +6,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/dns"
+	hv "github.com/dertown/network-control-centre/internal/hypervisor"
 	"github.com/dertown/network-control-centre/internal/inventory"
 	"github.com/dertown/network-control-centre/internal/iot"
+	"github.com/dertown/network-control-centre/internal/pki"
+	"github.com/dertown/network-control-centre/internal/siem"
 )
 
 // Picture is the whole network as the assistant sees it, and what is sent to the model.
@@ -18,6 +22,16 @@ type Picture struct {
 	DNS     []DNSServer `json:"dns_servers"`
 	// Domain is the internal DNS domain NCC thinks the network uses, e.g. "home.lan.".
 	Domain string `json:"internal_domain"`
+	// The rest of what NCC knows besides the routers: DHCP servers and leases, devices the IP
+	// scanner has seen, suspicious-device findings, hypervisors and virtual machines, storage
+	// devices, stored certificates (facts only, never keys) and recent network events.
+	DHCP         []DHCPView     `json:"dhcp_servers"`
+	Hosts        []HostView     `json:"scanned_hosts"`
+	HostFindings []core.Finding `json:"host_findings"`
+	Virt         *VirtView      `json:"virtualization"`
+	Storage      []StorageView  `json:"storage"`
+	Certificates []CertView     `json:"certificates"`
+	Events       []EventView    `json:"recent_network_events"`
 }
 
 // Router is one router or controller and everything on it.
@@ -278,6 +292,14 @@ type Inputs struct {
 	IoT         []iot.Device
 	IoTNetworks map[string]bool
 	DNS         []DNSServer
+	DHCP        []DHCPSource
+	Hosts       []HostView
+	Findings    []core.Finding
+	VMHosts     []hv.Host
+	VMs         []hv.VM
+	Storage     []StorageSource
+	Certs       []pki.Cert
+	Events      []siem.Event
 }
 
 // BuildPicture puts NCC's reads together into one Picture.
@@ -353,6 +375,13 @@ func BuildPicture(in Inputs) *Picture {
 		p.Routers = append(p.Routers, r)
 	}
 	p.DNS = append(p.DNS, in.DNS...)
+	p.DHCP = buildDHCP(in.DHCP)
+	p.Hosts = buildHosts(in.Hosts)
+	p.HostFindings = buildFindings(in.Findings)
+	p.Virt = buildVirt(in.VMHosts, in.VMs)
+	p.Storage = buildStorage(in.Storage)
+	p.Certificates = buildCerts(in.Certs)
+	p.Events = buildEvents(in.Events)
 	p.Domain = guessDomain(p.DNS)
 	return p
 }
