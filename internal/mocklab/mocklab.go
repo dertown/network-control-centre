@@ -361,7 +361,14 @@ func unifiWithClients(loops bool, extra []map[string]any) (http.Handler, *uState
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/portconf", serve(RestPortConf))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/wlanconf", dyn(func(s *uState) []map[string]any { return s.wlans }))
 	mux.HandleFunc("PUT /proxy/network/api/s/default/rest/wlanconf/{id}", canWrite(st.updateWLAN))
-	mux.HandleFunc("GET /proxy/network/v2/api/site/default/firewall/zone", serve(FirewallZones))
+	mux.HandleFunc("GET /proxy/network/v2/api/site/default/firewall/zone", func(w http.ResponseWriter, r *http.Request) {
+		if !ok(r) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		st.listZones(w, r)
+	})
+	mux.HandleFunc("PUT /proxy/network/v2/api/site/default/firewall/zone/{id}", canWrite(st.changeZone))
 	mux.HandleFunc("GET /proxy/network/v2/api/site/default/firewall-policies", func(w http.ResponseWriter, r *http.Request) {
 		if !ok(r) {
 			w.WriteHeader(http.StatusUnauthorized)

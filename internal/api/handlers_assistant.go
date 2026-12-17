@@ -14,6 +14,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/dns"
 	"github.com/dertown/network-control-centre/internal/dnszones"
 	"github.com/dertown/network-control-centre/internal/drivers"
+	"github.com/dertown/network-control-centre/internal/inventory"
 	"github.com/dertown/network-control-centre/internal/vault"
 )
 
@@ -338,7 +339,10 @@ func (s *Server) picture(ctx context.Context) (*assistant.Picture, error) {
 		if d, err := drivers.Get(t.Kind); err == nil {
 			_, ri.CanChange = d.(drivers.NetworkWriter)
 			_, ri.CanSetDomain = d.(drivers.NetworkDomainSetter)
-			_, ri.CanFirewall = d.(drivers.FirewallWriter)
+			_, canRules := d.(drivers.FirewallWriter)
+			_, canZone := d.(drivers.NetworkZoneSetter)
+			ri.CanFirewall = canRules
+			ri.CanSetZone = canZone
 		}
 		for i := range snaps {
 			if snaps[i].Target == t.Name {
@@ -1020,6 +1024,72 @@ func (e *aiEnv) AddFirewallPolicy(ctx context.Context, routerID int64, pol drive
 	err = fwr.CreateFirewallPolicy(cctx, devTarget(t), creds, pol)
 	_ = e.s.Audit.Record(ctx, e.actor, "firewall.create", "firewall/"+t.Name+"/"+plan.Summary,
 		map[string]any{"changes": plan.Changes, "result": errText(err), "via": "assistant"})
+	if err != nil {
+		return err
+	}
+	e.s.refreshTarget(t.ID, 0, 10*time.Second)
+	return nil
+}
+
+// SetNetworkZone puts a network in a firewall zone, after checking a fresh read of the router
+// (the network and the zone must still exist and the router must use zone-based firewalling).
+func (e *aiEnv) SetNetworkZone(ctx context.Context, routerID int64, networkID, zoneID string) error {
+	t, err := e.s.Targets.Get(ctx, routerID)
+	if err != nil {
+		return err
+	}
+	if t.Category != core.CategoryDevice || !t.Enabled {
+		return fmt.Errorf("%s is not an enabled router connection", t.Name)
+	}
+	d, err := drivers.Get(t.Kind)
+	if err != nil {
+		return err
+	}
+	zs, ok := d.(drivers.NetworkZoneSetter)
+	if !ok {
+		return fmt.Errorf("%s connections cannot change firewall zones yet", t.Kind)
+	}
+	if err := e.fresh(ctx, t); err != nil {
+		return err
+	}
+	snap, err := e.s.snapshotFor(ctx, t)
+	if err != nil {
+		return err
+	}
+	if snap == nil || snap.Firewall == nil || snap.Firewall.Mode != inventory.FirewallZones {
+		return errors.New(t.Name + " has no zone-based firewall that NCC has read")
+	}
+	var netName, zoneName, from string
+	for _, n := range snap.Networks {
+		if n.ID == networkID {
+			netName = n.Name
+		}
+	}
+	if netName == "" {
+		return errors.New("that network no longer exists on " + t.Name)
+	}
+	for _, z := range snap.Firewall.Zones {
+		if z.ID == zoneID {
+			zoneName = z.Name
+		}
+		for _, n := range z.Networks {
+			if n == netName {
+				from = z.Name
+			}
+		}
+	}
+	if zoneName == "" {
+		return errors.New("that firewall zone no longer exists on " + t.Name)
+	}
+	creds, err := e.s.Vault.Get(ctx, t.SecretPath)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	err = zs.SetNetworkZone(cctx, devTarget(t), creds, networkID, zoneID)
+	_ = e.s.Audit.Record(ctx, e.actor, "firewall.network_zone", "network/"+t.Name+"/"+netName,
+		map[string]any{"from": from, "to": zoneName, "result": errText(err), "via": "assistant"})
 	if err != nil {
 		return err
 	}

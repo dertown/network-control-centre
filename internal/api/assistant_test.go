@@ -468,3 +468,94 @@ func TestAssistantFirewallPolicyStep(t *testing.T) {
 		t.Error("audit misses firewall.create")
 	}
 }
+
+// The assistant can put a network in another firewall zone. This runs the real UniFi driver
+// against the mock console: the network joins the new zone and leaves the old one.
+func TestAssistantNetworkZoneStep(t *testing.T) {
+	unifi.BounceDown = 50 * time.Millisecond
+	unifi.ProvisionWait, unifi.VerifyWait = 0, time.Second
+	c, lab, id, done := vlanSetup(t, "ncc")
+	defer done()
+
+	zoneOf := func(network string) string {
+		for _, z := range firewallOf(t, c).Zones {
+			for _, n := range z.Networks {
+				if n == network {
+					return z.Name
+				}
+			}
+		}
+		return ""
+	}
+	if zoneOf("IoT") != "IoT" {
+		t.Fatalf("setup: IoT is in %q", zoneOf("IoT"))
+	}
+
+	answer := fmt.Sprintf(`{"reply":"Moved it.","plan":{"summary":"Treat IoT like the DMZ.","notes":[],"steps":[`+
+		`{"kind":"network_zone","router_id":%d,"network":"IoT","to_zone":"dmz","why":"Same rules as the DMZ."},`+
+		`{"kind":"network_zone","router_id":%d,"network":"IoT","to_zone":"external","why":"nonsense"},`+
+		`{"kind":"network_zone","router_id":%d,"network":"IoT","to_zone":"Nowhere","why":"nonsense"}]}}`, id, id, id)
+	srv, _ := fakeModel(t, answer)
+	var plan assistant.Plan
+	if code := c.do("POST", "/api/assistant/plans", map[string]string{}, &plan); code != 201 {
+		t.Fatalf("plan: %d", code)
+	}
+	if code := c.do("PUT", "/api/assistant/providers/ollama", map[string]any{"enabled": true, "address": srv.URL}, nil); code != 200 {
+		t.Fatalf("enable ollama: %d", code)
+	}
+	var rev assistant.Plan
+	if code := c.do("POST", "/api/assistant/plans/"+plan.ID+"/chat", map[string]any{"message": "Put IoT in the Dmz zone", "provider": "ollama", "revision": 0}, &rev); code != 200 {
+		t.Fatalf("chat: %d", code)
+	}
+	if len(rev.Steps) != 3 {
+		t.Fatalf("steps: %+v", rev.Steps)
+	}
+	good := rev.Steps[0]
+	if good.Kind != assistant.StepNetworkZone || good.Problem != "" || good.ZoneID != "z_dmz" || good.FromZone != "IoT" || good.ToZone != "Dmz" {
+		t.Fatalf("zone step: %+v", good)
+	}
+	if rev.Steps[1].Problem == "" || rev.Steps[2].Problem == "" {
+		t.Fatalf("a zone for the router itself, or one that doesn't exist, must be refused: %+v %+v", rev.Steps[1], rev.Steps[2])
+	}
+	if len(lab.Writes()) != 0 || zoneOf("IoT") != "IoT" {
+		t.Fatalf("planning changed the console: %v", lab.Writes())
+	}
+
+	if code := c.do("POST", "/api/assistant/plans/"+plan.ID+"/deploy", map[string]any{"steps": []string{good.ID}, "confirm": true, "revision": rev.Revision}, nil); code != 202 {
+		t.Fatalf("deploy: %d", code)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		c.do("GET", "/api/assistant/plans/"+plan.ID, nil, &rev)
+		if rev.Status != assistant.PlanDeploying || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if rev.Status != assistant.PlanDeployed || rev.Steps[0].Result == nil || rev.Steps[0].Result.State != "ok" {
+		t.Fatalf("deployed: %s %+v", rev.Status, rev.Steps[0].Result)
+	}
+	if zoneOf("IoT") != "Dmz" || zoneOf("DMZ") != "Dmz" {
+		t.Fatalf("after the move IoT is in %q and DMZ in %q", zoneOf("IoT"), zoneOf("DMZ"))
+	}
+	for _, z := range firewallOf(t, c).Zones {
+		if z.Name == "IoT" && len(z.Networks) != 0 {
+			t.Fatalf("IoT zone still lists %v", z.Networks)
+		}
+	}
+	w := strings.Join(lab.Writes(), "\n")
+	if strings.Index(w, "firewall/zone/z_iot") < 0 || strings.Index(w, "firewall/zone/z_dmz") < 0 || strings.Index(w, "firewall/zone/z_iot") > strings.Index(w, "firewall/zone/z_dmz") {
+		t.Fatalf("the network should leave its old zone before joining the new one:\n%s", w)
+	}
+	var audit []struct {
+		Action string `json:"action"`
+	}
+	c.do("GET", "/api/audit", nil, &audit)
+	var audited bool
+	for _, a := range audit {
+		audited = audited || a.Action == "firewall.network_zone"
+	}
+	if !audited {
+		t.Error("audit misses firewall.network_zone")
+	}
+}

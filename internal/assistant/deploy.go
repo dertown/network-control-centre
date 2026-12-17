@@ -148,6 +148,8 @@ type Env interface {
 	// AddFirewallPolicy adds a zone policy to a router's firewall (checked again against a
 	// fresh read first, with the same rules as the Firewall page).
 	AddFirewallPolicy(ctx context.Context, routerID int64, p drivers.NewFirewallPolicy) error
+	// SetNetworkZone puts a router network in a firewall zone (checked again against a fresh read).
+	SetNetworkZone(ctx context.Context, routerID int64, networkID, zoneID string) error
 }
 
 // Deploy applies the picked steps of a plan in order, recording each step's result. A step
@@ -214,6 +216,11 @@ func Deploy(ctx context.Context, env Env, p *Plan, picked map[string]bool, progr
 				err = env.AssignZone(ctx, st.RouterID, netID, st.Zone)
 				if err == nil {
 					res.Message = st.NetworkName + " now hands out " + strings.TrimSuffix(st.Zone, ".")
+				}
+			case StepNetworkZone:
+				err = env.SetNetworkZone(ctx, st.RouterID, netID, st.ZoneID)
+				if err == nil {
+					res.Message = st.NetworkName + " is now in the " + st.ToZone + " firewall zone"
 				}
 			case StepFirewallPolicy:
 				if st.Policy == nil {
