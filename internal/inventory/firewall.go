@@ -14,6 +14,10 @@ type Firewall struct {
 	Zones    []FirewallZone `json:"zones,omitempty"`
 	Rules    []FirewallRule `json:"rules"`
 	Forwards []PortForward  `json:"forwards"`
+	// Groups are the address and port objects that rules and forwards refer to.
+	Groups []FirewallGroup `json:"groups"`
+	// Routes are the static routes the admin set up.
+	Routes []StaticRoute `json:"routes"`
 	// Notes say which lists the router refused or does not have.
 	Notes  []string `json:"notes,omitempty"`
 	Target string   `json:"target"`
@@ -62,6 +66,40 @@ type FirewallEndpoint struct {
 	Port  string `json:"port,omitempty"`
 	// Negate is set when the rule matches everything except Match.
 	Negate bool `json:"negate,omitempty"`
+	// The fields below say how the endpoint is set, for editing (zone policies only).
+	// AddrKind is any, ips, group or other (a network, client, region, app... NCC leaves alone).
+	AddrKind  string   `json:"addr_kind,omitempty"`
+	IPs       []string `json:"ips,omitempty"`
+	GroupID   string   `json:"group_id,omitempty"`
+	PortKind  string   `json:"port_kind,omitempty"` // any, ports or group
+	Ports     string   `json:"ports,omitempty"`
+	PortGroup string   `json:"port_group_id,omitempty"`
+}
+
+// FirewallGroup is an address or port object.
+type FirewallGroup struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Type is "address" or "port".
+	Type    string   `json:"type"`
+	Members []string `json:"members"`
+	// UsedBy names the rules and port forwards that use the group.
+	UsedBy []string `json:"used_by,omitempty"`
+	Target string   `json:"target"`
+}
+
+// StaticRoute is a static route in the router's routing table.
+type StaticRoute struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	// Network is the destination, such as 10.20.0.0/16.
+	Network string `json:"network"`
+	// Type is nexthop (via a gateway address), interface (out of a WAN or network) or blackhole.
+	Type     string `json:"type"`
+	NextHop  string `json:"next_hop,omitempty"`
+	Distance int    `json:"distance"`
+	Target   string `json:"target"`
 }
 
 // PortForward is a port forwarding (destination NAT) rule.
@@ -70,7 +108,9 @@ type PortForward struct {
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
 	// Interface is the WAN it listens on: "WAN", "WAN2", "Both" or "All".
-	Interface    string `json:"interface,omitempty"`
+	Interface string `json:"interface,omitempty"`
+	// InterfaceKey is the router's own value for Interface: wan, wan2, both or all.
+	InterfaceKey string `json:"interface_key,omitempty"`
 	Protocol     string `json:"protocol"`
 	ExternalPort string `json:"external_port"`
 	// Source limits who may connect: "Any", an address, or a group name.

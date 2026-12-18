@@ -1,0 +1,4 @@
+{"meta":{"rc":"ok"},"data":[
+ {"_id":"rt_lab","name":"Lab network via NAS","enabled":true,"type":"static-route","static-route_network":"10.99.0.0/24","static-route_type":"nexthop-route","static-route_nexthop":"192.168.1.50","static-route_distance":1},
+ {"_id":"rt_block","name":"Block test range","enabled":false,"type":"static-route","static-route_network":"198.18.0.0/15","static-route_type":"blackhole","static-route_distance":1}
+]}

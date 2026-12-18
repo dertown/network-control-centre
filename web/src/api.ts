@@ -166,7 +166,18 @@ export interface Loop {
   id: string; severity: "critical" | "warning"; kind: "self" | "parallel" | "cycle" | "stp" | "event";
   summary: string; detail?: string; ports: LoopPort[]; links?: LoopLink[]; count?: number; seen_at?: string; target: string;
 }
-export interface FirewallEndpoint { zone?: string; zone_id?: string; match: string; port?: string; negate?: boolean }
+export interface FirewallEndpoint {
+  zone?: string; zone_id?: string; match: string; port?: string; negate?: boolean;
+  addr_kind?: "any" | "ips" | "group" | "other"; ips?: string[]; group_id?: string;
+  port_kind?: "any" | "ports" | "group"; ports?: string; port_group_id?: string;
+}
+export interface FirewallGroup { id: string; name: string; type: "address" | "port"; members: string[]; used_by?: string[]; target: string }
+export interface StaticRoute { id: string; name: string; enabled: boolean; network: string; type: "nexthop" | "interface" | "blackhole"; next_hop?: string; distance: number; target: string }
+export interface EndpointChange {
+  zone_id?: string; addr_mode?: string; ips?: string[]; ip_group_id?: string; port_mode?: string; ports?: string; port_group_id?: string;
+}
+export interface FirewallGroupSpec { name: string; type: "address" | "port"; members: string[] }
+export interface StaticRouteSpec { name: string; enabled: boolean; network: string; type: "nexthop" | "blackhole"; next_hop?: string; distance: number }
 export interface FirewallRule {
   id: string; name: string; description?: string; enabled: boolean; action: "allow" | "block" | "reject" | string; index: number;
   builtin?: boolean; ruleset?: string; source: FirewallEndpoint; destination: FirewallEndpoint; protocol: string;
@@ -175,19 +186,27 @@ export interface FirewallRule {
 export interface PortForward {
   id: string; name: string; enabled: boolean; interface?: string; protocol: string; external_port: string; source: string;
   destination?: string; forward_ip: string; forward_port: string; forward_client?: string; logging?: boolean; target: string;
+  interface_key?: string;
 }
 export interface FirewallZone { id: string; name: string; key?: string; networks: string[] }
 export interface Firewall {
-  mode?: "zones" | "legacy"; zones?: FirewallZone[]; rules: FirewallRule[]; forwards: PortForward[]; notes?: string[]; target: string;
-  target_id: number; writable: boolean; can_create: boolean;
+  mode?: "zones" | "legacy"; zones?: FirewallZone[]; rules: FirewallRule[]; forwards: PortForward[]; groups: FirewallGroup[]; routes: StaticRoute[]; notes?: string[]; target: string;
+  target_id: number; writable: boolean; can_create: boolean; can_forward?: boolean; can_objects?: boolean; can_route?: boolean;
 }
 export interface NewFirewallPolicy {
   name: string; description?: string; action: string; source_zone: string; dest_zone: string; protocol: string; dest_port?: string;
   logging?: boolean; enabled: boolean;
 }
+export interface PortForwardSpec {
+  name: string; enabled: boolean; interface: string; protocol: string; external_port: string; forward_ip: string; forward_port: string;
+  source?: string; logging?: boolean;
+}
 export interface FirewallRequest {
   target_id: number; rule_id?: string; delete?: boolean; name?: string; description?: string; enabled?: boolean; action?: string;
   logging?: boolean; new?: NewFirewallPolicy;
+  forward?: PortForwardSpec; forward_id?: string;
+  protocol?: string; source?: EndpointChange; destination?: EndpointChange;
+  group?: FirewallGroupSpec; group_id?: string; route?: StaticRouteSpec; route_id?: string;
 }
 export interface FirewallPlan { summary: string; kind: "edit" | "delete" | "create"; changes: { setting: string; from: string; to: string }[]; warnings: string[] }
 export interface Zone { name: string; kind?: string; serial?: number }

@@ -929,3 +929,28 @@ func verifyFixedIP(ctx context.Context, c *client, mac, ip string) error {
 	}
 	return nil
 }
+
+var _ drivers.NetworkDeleter = Driver{}
+
+// DeleteNetwork implements drivers.NetworkDeleter. The WAN, VPN and the untagged default
+// network are never deleted from here, and the console itself refuses a network a Wi-Fi
+// network still uses.
+func (d Driver) DeleteNetwork(ctx context.Context, t drivers.Target, creds vault.Secret, networkID string) error {
+	return d.writeSession(ctx, t, creds, func(c *client) error {
+		nets, err := getList[rawNetwork](ctx, c, "rest/networkconf")
+		if err != nil {
+			return err
+		}
+		for _, n := range nets {
+			if n.ID != networkID {
+				continue
+			}
+			if n.Purpose == "wan" || strings.Contains(n.Purpose, "vpn") || !n.VLANEnabled {
+				return fmt.Errorf("unifi: %s is a %s network that NCC does not delete; do it in UniFi Network", n.Name, firstNonEmpty(n.Purpose, "default"))
+			}
+			_, err = write[map[string]any](ctx, c, http.MethodDelete, "rest/networkconf/"+url.PathEscape(networkID), nil)
+			return err
+		}
+		return fmt.Errorf("unifi: the network %s no longer exists", networkID)
+	})
+}

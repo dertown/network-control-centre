@@ -158,7 +158,23 @@ type FirewallView struct {
 	Rules        []FWRule    `json:"rules"`
 	RulesOmitted int         `json:"rules_omitted,omitempty"`
 	Forwards     []FWForward `json:"port_forwards,omitempty"`
+	Objects      []FWObject  `json:"objects,omitempty"`
+	Routes       []FWRoute   `json:"static_routes,omitempty"`
 	Notes        []string    `json:"notes,omitempty"`
+}
+
+// FWObject is an address or port group that rules refer to.
+type FWObject struct {
+	Name    string   `json:"name"`
+	Type    string   `json:"type"`
+	Members []string `json:"members"`
+}
+
+// FWRoute is a static route.
+type FWRoute struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	Route   string `json:"route"`
 }
 
 // FWZone is a firewall zone and the networks in it.
@@ -218,6 +234,16 @@ func buildFirewallView(f *inventory.Firewall) *FirewallView {
 	for _, pf := range f.Forwards {
 		v.Forwards = append(v.Forwards, FWForward{Name: pf.Name, Enabled: pf.Enabled,
 			Rule: fmt.Sprintf("%s %s -> %s:%s", strings.ToLower(pf.Protocol), pf.ExternalPort, pf.ForwardIP, pf.ForwardPort)})
+	}
+	for _, g := range f.Groups {
+		v.Objects = append(v.Objects, FWObject{Name: g.Name, Type: g.Type, Members: g.Members})
+	}
+	for _, r := range f.Routes {
+		via := "via " + r.NextHop
+		if r.Type == "blackhole" {
+			via = "blackhole"
+		}
+		v.Routes = append(v.Routes, FWRoute{Name: r.Name, Enabled: r.Enabled, Route: r.Network + " " + via})
 	}
 	return v
 }

@@ -21,11 +21,15 @@ type uState struct {
 	// policies are the v2 zone firewall policies (a bare JSON array, no envelope).
 	policies []map[string]any
 	// zones are the v2 firewall zones and the networks in each.
-	zones   []map[string]any
-	devices []map[string]any
-	clients []map[string]any
-	users   map[string]map[string]any // by MAC
-	down    map[string]bool           // switch ports switched off, "mac#port"
+	zones []map[string]any
+	// forwards are the port forwards (rest/portforward).
+	forwards []map[string]any
+	groups   []map[string]any
+	routes   []map[string]any
+	devices  []map[string]any
+	clients  []map[string]any
+	users    map[string]map[string]any // by MAC
+	down     map[string]bool           // switch ports switched off, "mac#port"
 	// noOverride lists Wi-Fi clients (by MAC) whose access point ignores a Virtual Network
 	// Override: when they rejoin they land back on their Wi-Fi network's VLAN.
 	noOverride map[string]bool
@@ -45,7 +49,7 @@ func dataOf(b []byte) []map[string]any {
 }
 
 func newUState(devices []byte) *uState {
-	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
+	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), forwards: dataOf(RestPortForward), groups: dataOf(RestFirewallGroup), routes: dataOf(RestRouting), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
 	for _, d := range s.devices {
 		if str(d["_id"]) == "" {
 			d["_id"] = "dev_" + strings.ReplaceAll(strings.ToLower(str(d["mac"])), ":", "")
@@ -605,4 +609,74 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+}
+
+// changeList returns a handler for POST, PUT and DELETE on a rest list (port forwards, groups,
+// routes): the object is replaced with the body, as the console does. must names the fields a
+// new object needs.
+func (s *uState) changeList(list func() *[]map[string]any, name, idPrefix string, must ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		if r.Method != http.MethodDelete {
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+				return
+			}
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		items := list()
+		id := r.PathValue("id")
+		s.writes = append(s.writes, r.Method+" "+name+"/"+id)
+		if r.Method == http.MethodPost {
+			for _, k := range must {
+				if in[k] == nil || in[k] == "" {
+					apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+					return
+				}
+			}
+			s.nextID++
+			in["_id"] = idPrefix + strconv.Itoa(s.nextID)
+			*items = append(*items, in)
+			_, _ = w.Write(envelope([]any{in}))
+			return
+		}
+		for i, f := range *items {
+			if str(f["_id"]) != id {
+				continue
+			}
+			if r.Method == http.MethodDelete {
+				*items = append((*items)[:i], (*items)[i+1:]...)
+			} else {
+				in["_id"] = id
+				(*items)[i] = in
+			}
+			_, _ = w.Write(envelope([]any{}))
+			return
+		}
+		apiErr(w, http.StatusNotFound, "api.err.ObjectNotFound")
+	}
+}
+
+// deleteNetwork handles DELETE on rest/networkconf/{id}. Like the console it refuses a
+// network a Wi-Fi network still uses.
+func (s *uState) deleteNetwork(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	s.writes = append(s.writes, "DELETE rest/networkconf/"+id)
+	for _, wl := range s.wlans {
+		if str(wl["networkconf_id"]) == id {
+			apiErr(w, http.StatusBadRequest, "api.err.NetworkInUse")
+			return
+		}
+	}
+	for i, n := range s.networks {
+		if str(n["_id"]) == id {
+			s.networks = append(s.networks[:i], s.networks[i+1:]...)
+			_, _ = w.Write(envelope([]any{}))
+			return
+		}
+	}
+	apiErr(w, http.StatusBadRequest, "api.err.NetworkNotFound")
 }
