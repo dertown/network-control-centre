@@ -455,6 +455,10 @@ func (nm *fwNames) forward(target string, f rawPortForward) inv.PortForward {
 	if pf.ForwardPort == "" {
 		pf.ForwardPort = pf.ExternalPort
 	}
+	pf.InterfaceKey = strings.ToLower(f.Interface)
+	if pf.InterfaceKey == "" {
+		pf.InterfaceKey = "wan"
+	}
 	switch strings.ToLower(f.Interface) {
 	case "", "wan":
 		pf.Interface = "WAN"

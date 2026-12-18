@@ -175,19 +175,25 @@ export interface FirewallRule {
 export interface PortForward {
   id: string; name: string; enabled: boolean; interface?: string; protocol: string; external_port: string; source: string;
   destination?: string; forward_ip: string; forward_port: string; forward_client?: string; logging?: boolean; target: string;
+  interface_key?: string;
 }
 export interface FirewallZone { id: string; name: string; key?: string; networks: string[] }
 export interface Firewall {
   mode?: "zones" | "legacy"; zones?: FirewallZone[]; rules: FirewallRule[]; forwards: PortForward[]; notes?: string[]; target: string;
-  target_id: number; writable: boolean; can_create: boolean;
+  target_id: number; writable: boolean; can_create: boolean; can_forward?: boolean;
 }
 export interface NewFirewallPolicy {
   name: string; description?: string; action: string; source_zone: string; dest_zone: string; protocol: string; dest_port?: string;
   logging?: boolean; enabled: boolean;
 }
+export interface PortForwardSpec {
+  name: string; enabled: boolean; interface: string; protocol: string; external_port: string; forward_ip: string; forward_port: string;
+  source?: string; logging?: boolean;
+}
 export interface FirewallRequest {
   target_id: number; rule_id?: string; delete?: boolean; name?: string; description?: string; enabled?: boolean; action?: string;
   logging?: boolean; new?: NewFirewallPolicy;
+  forward?: PortForwardSpec; forward_id?: string;
 }
 export interface FirewallPlan { summary: string; kind: "edit" | "delete" | "create"; changes: { setting: string; from: string; to: string }[]; warnings: string[] }
 export interface Zone { name: string; kind?: string; serial?: number }

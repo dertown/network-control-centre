@@ -9,9 +9,10 @@ import (
 
 type firewallView struct {
 	inventory.Firewall
-	TargetID  int64 `json:"target_id"`
-	Writable  bool  `json:"writable"`
-	CanCreate bool  `json:"can_create"`
+	TargetID   int64 `json:"target_id"`
+	Writable   bool  `json:"writable"`
+	CanCreate  bool  `json:"can_create"`
+	CanForward bool  `json:"can_forward"`
 }
 
 type firewallPlan struct {
@@ -134,5 +135,99 @@ func TestFirewallViewOnlyAccount(t *testing.T) {
 	defer done()
 	if code := c.do("POST", "/api/firewall/apply", map[string]any{"target_id": id, "rule_id": "fp_iot_block", "enabled": false}, nil); code != 502 {
 		t.Fatalf("view-only apply: %d", code)
+	}
+}
+
+func TestPortForwardEdit(t *testing.T) {
+	c, lab, id, done := vlanSetup(t, "ncc")
+	defer done()
+
+	v := firewallOf(t, c)
+	if !v.CanForward || len(v.Forwards) != 4 {
+		t.Fatalf("view: can_forward %v, %d forwards", v.CanForward, len(v.Forwards))
+	}
+	web := func(v firewallView, name string) (inventory.PortForward, bool) {
+		for _, f := range v.Forwards {
+			if f.Name == name {
+				return f, true
+			}
+		}
+		return inventory.PortForward{}, false
+	}
+	game, _ := web(v, "Game server")
+
+	// preview changes nothing; turning the game server on and limiting who may connect
+	req := map[string]any{"target_id": id, "forward_id": game.ID, "forward": map[string]any{"name": "Game server", "enabled": true,
+		"interface": game.InterfaceKey, "protocol": "udp", "external_port": "27015-27030", "forward_ip": "192.168.1.80",
+		"forward_port": "27015-27030", "source": "203.0.113.0/24"}}
+	var plan firewallPlan
+	if code := c.do("POST", "/api/firewall/plan", req, &plan); code != 200 || len(plan.Changes) != 2 {
+		t.Fatalf("plan: %d %+v", code, plan)
+	}
+	if len(lab.Writes()) != 0 {
+		t.Fatalf("plan wrote: %v", lab.Writes())
+	}
+
+	// bad input
+	fwd := func(m map[string]any) map[string]any {
+		b := map[string]any{"name": "x", "enabled": true, "protocol": "tcp", "external_port": "8080", "forward_ip": "192.168.1.9", "forward_port": "80"}
+		for k, val := range m {
+			b[k] = val
+		}
+		return map[string]any{"target_id": id, "forward": b}
+	}
+	for _, bad := range []map[string]any{
+		{"name": ""}, {"protocol": "icmp"}, {"external_port": "80,443"}, {"external_port": "0"}, {"external_port": "8000-8010"},
+		{"forward_ip": "not-an-ip"}, {"forward_ip": "::1"}, {"source": "somebody"},
+		{"external_port": "443", "forward_port": "443", "interface": "wan"}, // clashes with Web server
+	} {
+		if code := c.do("POST", "/api/firewall/plan", fwd(bad), nil); code != 400 {
+			t.Errorf("bad forward %v: %d", bad, code)
+		}
+	}
+	// exposing SSH-like risky ports to anyone is warned about
+	var rp firewallPlan
+	if code := c.do("POST", "/api/firewall/plan", fwd(map[string]any{"external_port": "33890", "forward_port": "3389"}), &rp); code != 200 || len(rp.Warnings) < 2 {
+		t.Fatalf("risky plan: %d %+v", code, rp)
+	}
+
+	// apply the edit, create one, delete one
+	if code := c.do("POST", "/api/firewall/apply", req, nil); code != 200 {
+		t.Fatalf("edit: %d", code)
+	}
+	if code := c.do("POST", "/api/firewall/apply", fwd(map[string]any{"name": "Dev site", "source": "198.51.100.4"}), nil); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	plex, _ := web(v, "Plex")
+	if code := c.do("POST", "/api/firewall/apply", map[string]any{"target_id": id, "forward_id": plex.ID, "delete": true}, nil); code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	pollUntil(c, id)
+	v = firewallOf(t, c)
+	if g, _ := web(v, "Game server"); !g.Enabled || g.Source != "203.0.113.0/24" {
+		t.Errorf("game after edit: %+v", g)
+	}
+	if d, ok := web(v, "Dev site"); !ok || d.ForwardIP != "192.168.1.9" || d.Source != "198.51.100.4" || d.ExternalPort != "8080" {
+		t.Errorf("created: %+v", d)
+	}
+	if _, ok := web(v, "Plex"); ok {
+		t.Error("Plex still there after delete")
+	}
+	// a forward limited to an address group keeps its limit when the source is not sent
+	ssh, _ := web(v, "NAS SSH (office only)")
+	nameOnly := map[string]any{"target_id": id, "forward_id": ssh.ID, "forward": map[string]any{"name": "NAS SSH", "enabled": true, "interface": ssh.InterfaceKey,
+		"protocol": "tcp", "external_port": "2222", "forward_ip": "192.168.1.50", "forward_port": "22"}}
+	if code := c.do("POST", "/api/firewall/apply", nameOnly, nil); code != 200 {
+		t.Fatalf("rename: %d", code)
+	}
+	pollUntil(c, id)
+	if s, _ := web(firewallOf(t, c), "NAS SSH"); s.Source != ssh.Source {
+		t.Errorf("source limit lost: %q -> %q", ssh.Source, s.Source)
+	}
+	w := strings.Join(lab.Writes(), "\n")
+	for _, want := range []string{"PUT portforward/pf_game", "POST portforward/", "DELETE portforward/pf_plex"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("writes missing %q:\n%s", want, w)
+		}
 	}
 }

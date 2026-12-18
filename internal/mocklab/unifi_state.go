@@ -21,11 +21,13 @@ type uState struct {
 	// policies are the v2 zone firewall policies (a bare JSON array, no envelope).
 	policies []map[string]any
 	// zones are the v2 firewall zones and the networks in each.
-	zones   []map[string]any
-	devices []map[string]any
-	clients []map[string]any
-	users   map[string]map[string]any // by MAC
-	down    map[string]bool           // switch ports switched off, "mac#port"
+	zones []map[string]any
+	// forwards are the port forwards (rest/portforward).
+	forwards []map[string]any
+	devices  []map[string]any
+	clients  []map[string]any
+	users    map[string]map[string]any // by MAC
+	down     map[string]bool           // switch ports switched off, "mac#port"
 	// noOverride lists Wi-Fi clients (by MAC) whose access point ignores a Virtual Network
 	// Override: when they rejoin they land back on their Wi-Fi network's VLAN.
 	noOverride map[string]bool
@@ -45,7 +47,7 @@ func dataOf(b []byte) []map[string]any {
 }
 
 func newUState(devices []byte) *uState {
-	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
+	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), forwards: dataOf(RestPortForward), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
 	for _, d := range s.devices {
 		if str(d["_id"]) == "" {
 			d["_id"] = "dev_" + strings.ReplaceAll(strings.ToLower(str(d["mac"])), ":", "")
@@ -605,4 +607,45 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+}
+
+// changeForward handles POST, PUT and DELETE on rest/portforward: the object is replaced with
+// the body, as the console does.
+func (s *uState) changeForward(w http.ResponseWriter, r *http.Request) {
+	var in map[string]any
+	if r.Method != http.MethodDelete {
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+			return
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	s.writes = append(s.writes, r.Method+" portforward/"+id)
+	if r.Method == http.MethodPost {
+		if str(in["name"]) == "" || str(in["fwd"]) == "" || str(in["dst_port"]) == "" {
+			apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+			return
+		}
+		s.nextID++
+		in["_id"] = "pf_new_" + strconv.Itoa(s.nextID)
+		s.forwards = append(s.forwards, in)
+		_, _ = w.Write(envelope([]any{in}))
+		return
+	}
+	for i, f := range s.forwards {
+		if str(f["_id"]) != id {
+			continue
+		}
+		if r.Method == http.MethodDelete {
+			s.forwards = append(s.forwards[:i], s.forwards[i+1:]...)
+		} else {
+			in["_id"] = id
+			s.forwards[i] = in
+		}
+		_, _ = w.Write(envelope([]any{}))
+		return
+	}
+	apiErr(w, http.StatusNotFound, "api.err.ObjectNotFound")
 }

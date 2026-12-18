@@ -1,8 +1,8 @@
 // Firewall page: the router's firewall policies or legacy rule sets, the zone-to-zone policy
 // matrix, and its port forwards, with zones, groups and clients named. Admins can edit, add and
-// delete their own rules; every change is previewed first. Port forwards are read-only.
+// delete their own rules; every change is previewed first. Admins can also add, edit and delete port forwards.
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { api, Firewall as FirewallData, FirewallEndpoint, FirewallPlan, FirewallRequest, FirewallRule, FirewallZone, PortForward, User } from "../api";
+import { api, Firewall as FirewallData, FirewallEndpoint, FirewallPlan, FirewallRequest, FirewallRule, FirewallZone, PortForward, PortForwardSpec, User } from "../api";
 import { Icon } from "../icons";
 import { Modal, Tile } from "../ui";
 
@@ -148,18 +148,26 @@ export function Firewall({ tick, user }: { tick: number; user: User }) {
         <div className="card-head fw-head">
           <h2>Port forwarding</h2>
           <span className="muted small">{shownForwards.length} of {forwards.length}</span>
+          {isAdmin && all.filter((f) => f.can_forward && f.writable).map((f) => (
+            <button key={f.target} type="button" className="primary" onClick={() => setDialog({ kind: "fwd-create", fw: f })}>
+              <Icon name="plus" size={14} /> Add port forward{many ? ` on ${f.target}` : ""}
+            </button>
+          ))}
         </div>
         <table className="fw-table">
           <thead>
             <tr>
               {many && <th>Router</th>}
-              <th>Name</th><th>WAN</th><th>Protocol</th><th>External port</th><th>Forward to</th><th>Allowed from</th><th>Status</th>
+              <th>Name</th><th>WAN</th><th>Protocol</th><th>External port</th><th>Forward to</th><th>Allowed from</th><th>Status</th>{isAdmin && <th></th>}
             </tr>
           </thead>
           <tbody>
-            {shownForwards.map((f) => <ForwardRow key={f.target + f.id} f={f} many={many} />)}
+            {shownForwards.map((f) => {
+              const fw = isAdmin ? all.find((x) => x.target === f.target && x.can_forward && x.writable) : undefined;
+              return <ForwardRow key={f.target + f.id} f={f} many={many} editable={isAdmin} onAct={fw ? (kind) => setDialog({ kind, fw, forward: f }) : undefined} />;
+            })}
             {shownForwards.length === 0 && (
-              <tr><td colSpan={8} className="muted">
+              <tr><td colSpan={9} className="muted">
                 {forwards.length === 0 ? "No port forwards: nothing on your network is reachable from the internet through the router." : "No port forwards match."}
               </td></tr>
             )}
@@ -167,7 +175,12 @@ export function Firewall({ tick, user }: { tick: number; user: User }) {
         </table>
       </div>
       {dialog && (
-        <FirewallDialog d={dialog} zones={dialog.fw.zones ?? []} onClose={(msg) => {
+        dialog.kind.startsWith("fwd-") ? (
+          <ForwardDialog d={dialog} onClose={(msg) => {
+            setDialog(null);
+            if (msg) { setNotice(msg); setReload((n) => n + 1); }
+          }} />
+        ) : <FirewallDialog d={dialog} zones={dialog.fw.zones ?? []} onClose={(msg) => {
           setDialog(null);
           if (msg) { setNotice(msg); setReload((n) => n + 1); }
         }} />
@@ -176,7 +189,7 @@ export function Firewall({ tick, user }: { tick: number; user: User }) {
   );
 }
 
-type Dialog = { kind: "edit" | "delete" | "create"; fw: FirewallData; rule?: FirewallRule };
+type Dialog = { kind: "edit" | "delete" | "create" | "fwd-create" | "fwd-edit" | "fwd-delete"; fw: FirewallData; rule?: FirewallRule; forward?: PortForward };
 
 function zoneName(zones: FirewallZone[], id: string) {
   return zones.find((z) => z.id === id)?.name ?? id;
@@ -403,7 +416,7 @@ function RuleRow({ r, many, zones, open, onToggle, fw, onAct }: {
   );
 }
 
-function ForwardRow({ f, many }: { f: PortForward; many: boolean }) {
+function ForwardRow({ f, many, editable, onAct }: { f: PortForward; many: boolean; editable: boolean; onAct?: (kind: "fwd-edit" | "fwd-delete") => void }) {
   return (
     <tr className={f.enabled ? "" : "fw-off"}>
       {many && <td>{f.target}</td>}
@@ -417,6 +430,118 @@ function ForwardRow({ f, many }: { f: PortForward; many: boolean }) {
       </td>
       <td>{f.source === "Any" ? <span className="warn-text">Anyone</span> : f.source}</td>
       <td>{f.enabled ? <span className="pill good">on</span> : <span className="pill">off</span>}</td>
+      {editable && (
+        <td>
+          {onAct && (
+            <span className="row">
+              <button type="button" onClick={() => onAct("fwd-edit")}><Icon name="edit" size={14} /> Edit</button>
+              <button type="button" onClick={() => onAct("fwd-delete")}>Delete…</button>
+            </span>
+          )}
+        </td>
+      )}
     </tr>
+  );
+}
+
+const wanOptions: [string, string][] = [["wan", "WAN"], ["wan2", "WAN2"], ["both", "Both WANs"], ["all", "All WANs"]];
+const protoKey: Record<string, string> = { "TCP": "tcp", "UDP": "udp", "TCP/UDP": "tcp_udp" };
+
+/** ForwardDialog adds, edits or deletes a port forward; the change is previewed before it is sent. */
+function ForwardDialog({ d, onClose }: { d: Dialog; onClose: (msg?: string) => void }) {
+  const f = d.forward;
+  const [name, setName] = useState(f?.name === "(unnamed)" ? "" : f?.name ?? "");
+  const [wan, setWan] = useState(f?.interface_key ?? "wan");
+  const [proto, setProto] = useState(f ? protoKey[f.protocol] ?? "tcp_udp" : "tcp");
+  const [ext, setExt] = useState(f?.external_port ?? "");
+  const [ip, setIp] = useState(f?.forward_ip ?? "");
+  const [fport, setFport] = useState(f?.forward_port ?? "");
+  const [source, setSource] = useState(f ? f.source : "Any");
+  const [enabled, setEnabled] = useState(f?.enabled ?? true);
+  const [logging, setLogging] = useState(!!f?.logging);
+  const [plan, setPlan] = useState<FirewallPlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPlan(null); };
+
+  const body = (): FirewallRequest => {
+    const b: FirewallRequest = { target_id: d.fw.target_id };
+    if (f) b.forward_id = f.id;
+    if (d.kind === "fwd-delete") { b.delete = true; return b; }
+    const spec: PortForwardSpec = { name, enabled, interface: wan, protocol: proto, external_port: ext, forward_ip: ip, forward_port: fport || ext, logging };
+    // a source limit that is an address group cannot be edited here; leave it alone unless it was changed
+    if (!f || source.trim() !== f.source) spec.source = source.trim();
+    b.forward = spec;
+    return b;
+  };
+  const review = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setBusy(true); setErr("");
+    try { setPlan(await api<FirewallPlan>("POST", "/api/firewall/plan", body())); } catch (x) { setErr((x as Error).message); }
+    setBusy(false);
+  };
+  const apply = async () => {
+    setBusy(true); setErr("");
+    try {
+      await api("POST", "/api/firewall/apply", body());
+      onClose(`${plan?.summary ?? "Change"} was sent to ${d.fw.target}. The table updates after the next refresh.`);
+      return;
+    } catch (x) { setErr((x as Error).message); }
+    setBusy(false);
+  };
+
+  const del = d.kind === "fwd-delete";
+  const title = d.kind === "fwd-create" ? `Add port forward on ${d.fw.target}` : del ? `Delete ${f!.name}` : `Edit ${f!.name}`;
+  return (
+    <Modal title={title} onClose={() => onClose()}>
+      <form onSubmit={review} className="fw-form">
+        {!del && (
+          <>
+            <label>Name<input value={name} onChange={(e) => reset(setName)(e.target.value)} required maxLength={128} /></label>
+            <div className="row">
+              <label>WAN<select value={wan} onChange={(e) => reset(setWan)(e.target.value)}>{wanOptions.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+              <label>Protocol
+                <select value={proto} onChange={(e) => reset(setProto)(e.target.value)}>
+                  <option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp_udp">TCP/UDP</option>
+                </select>
+              </label>
+              <label>External port<input placeholder="443 or 27015-27030" value={ext} onChange={(e) => reset(setExt)(e.target.value)} required /></label>
+            </div>
+            <div className="row">
+              <label>Forward to address<input placeholder="192.168.1.50" value={ip} onChange={(e) => reset(setIp)(e.target.value)} required /></label>
+              <label>Forward to port<input placeholder="same as external" value={fport} onChange={(e) => reset(setFport)(e.target.value)} /></label>
+            </div>
+            <label>Allowed from<input placeholder="Any, an address or a range such as 203.0.113.0/24" value={source} onChange={(e) => reset(setSource)(e.target.value)} /></label>
+            <div className="row">
+              <label className="check"><input type="checkbox" checked={enabled} onChange={(e) => reset(setEnabled)(e.target.checked)} /> Enabled</label>
+              <label className="check"><input type="checkbox" checked={logging} onChange={(e) => reset(setLogging)(e.target.checked)} /> Log forwarded traffic</label>
+            </div>
+          </>
+        )}
+        {del && !plan && <p style={{ marginTop: 0 }}>This removes the port forward from the router. Review what happens first.</p>}
+        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {plan ? (
+          <div className="subcard">
+            <h3 style={{ marginTop: 0 }}>What changes on {d.fw.target}</h3>
+            <table className="vlan-plan">
+              <thead><tr><th>Setting</th><th>Now</th><th>Becomes</th></tr></thead>
+              <tbody>{plan.changes.map((c) => <tr key={c.setting}><td>{c.setting}</td><td>{c.from || "—"}</td><td><strong>{c.to}</strong></td></tr>)}</tbody>
+            </table>
+            {plan.warnings.map((w) => <div key={w} className="banner warn"><Icon name="alert" size={16} /><span>{w}</span></div>)}
+            <div className="row">
+              <button type="button" className={plan.kind === "delete" ? "danger-solid" : "primary"} disabled={busy} onClick={apply}>
+                {busy ? "Applying…" : plan.kind === "delete" ? `Delete on ${d.fw.target}` : `Apply to ${d.fw.target}`}
+              </button>
+              <button type="button" onClick={() => setPlan(null)}>Back</button>
+            </div>
+          </div>
+        ) : (
+          <div className="row" style={{ marginTop: 14 }}>
+            <button className="primary" disabled={busy}>{busy ? "Checking…" : "Review changes"}</button>
+            <button type="button" onClick={() => onClose()}>Cancel</button>
+          </div>
+        )}
+      </form>
+    </Modal>
   );
 }

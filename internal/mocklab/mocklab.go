@@ -381,7 +381,10 @@ func unifiWithClients(loops bool, extra []map[string]any) (http.Handler, *uState
 	mux.HandleFunc("DELETE /proxy/network/v2/api/site/default/firewall-policies/{id}", canWrite(st.changePolicy))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallgroup", serve(RestFirewallGroup))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallrule", serve(RestFirewallRule))
-	mux.HandleFunc("GET /proxy/network/api/s/default/rest/portforward", serve(RestPortForward))
+	mux.HandleFunc("GET /proxy/network/api/s/default/rest/portforward", dyn(func(s *uState) []map[string]any { return s.forwards }))
+	mux.HandleFunc("POST /proxy/network/api/s/default/rest/portforward", canWrite(st.changeForward))
+	mux.HandleFunc("PUT /proxy/network/api/s/default/rest/portforward/{id}", canWrite(st.changeForward))
+	mux.HandleFunc("DELETE /proxy/network/api/s/default/rest/portforward/{id}", canWrite(st.changeForward))
 	return mux, st
 }
 

@@ -244,3 +244,27 @@ type FirewallWriter interface {
 	DeleteFirewallRule(ctx context.Context, t Target, creds vault.Secret, mode, id string) error
 	CreateFirewallPolicy(ctx context.Context, t Target, creds vault.Secret, p NewFirewallPolicy) error
 }
+
+// PortForwardSpec is a port forward to create or change. On a change, nil Source leaves the
+// current source limit (an address or an address group) as it is.
+type PortForwardSpec struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	// Interface is wan, wan2, both or all; empty means wan.
+	Interface string `json:"interface,omitempty"`
+	// Protocol is tcp, udp or tcp_udp.
+	Protocol     string `json:"protocol"`
+	ExternalPort string `json:"external_port"`
+	ForwardIP    string `json:"forward_ip"`
+	ForwardPort  string `json:"forward_port"`
+	// Source is "" or "any" for anyone, or an address or CIDR that may connect.
+	Source  *string `json:"source,omitempty"`
+	Logging bool    `json:"logging,omitempty"`
+}
+
+// PortForwardWriter is a driver that can add, change and remove port forwards.
+type PortForwardWriter interface {
+	CreatePortForward(ctx context.Context, t Target, creds vault.Secret, f PortForwardSpec) error
+	UpdatePortForward(ctx context.Context, t Target, creds vault.Secret, id string, f PortForwardSpec) error
+	DeletePortForward(ctx context.Context, t Target, creds vault.Secret, id string) error
+}

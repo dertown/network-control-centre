@@ -70,7 +70,9 @@ type PortForward struct {
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
 	// Interface is the WAN it listens on: "WAN", "WAN2", "Both" or "All".
-	Interface    string `json:"interface,omitempty"`
+	Interface string `json:"interface,omitempty"`
+	// InterfaceKey is the router's own value for Interface: wan, wan2, both or all.
+	InterfaceKey string `json:"interface_key,omitempty"`
 	Protocol     string `json:"protocol"`
 	ExternalPort string `json:"external_port"`
 	// Source limits who may connect: "Any", an address, or a group name.
