@@ -62,6 +62,7 @@ type dhcpSource struct {
 	RouterID int64       `json:"router_id,omitempty"`
 	Release  bool        `json:"can_release"`
 	Reserve  bool        `json:"can_reserve"`
+	Renew    bool        `json:"can_renew"`
 	Warnings []string    `json:"warnings,omitempty"`
 	Scopes   []dhcpScope `json:"scopes"`
 	Leases   []dhcpLease `json:"leases"`
@@ -148,7 +149,7 @@ func (s *Server) listDHCP(w http.ResponseWriter, r *http.Request) {
 			Scopes: []dhcpScope{}, Leases: []dhcpLease{}}
 		if inv, ok := byID[t.ID]; ok && t.Enabled {
 			at := inv.TakenAt
-			src.TakenAt, src.Release, src.Reserve, src.Warnings = &at, inv.CanRelease, inv.CanReserve, inv.Warnings
+			src.TakenAt, src.Release, src.Reserve, src.Renew, src.Warnings = &at, inv.CanRelease, inv.CanReserve, inv.CanRenew, inv.Warnings
 			fillDHCP(&src, inv, on, byHost)
 		}
 		out.Sources = append(out.Sources, src)
@@ -409,6 +410,69 @@ func (s *Server) dhcpRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		inv.Leases = kept
 		_ = core.SaveDHCP(r.Context(), s.Store.DB, t.ID, inv)
+	}
+	s.refreshStorage(t.ID, 2*time.Second)
+	writeJSON(w, 200, map[string]any{"ok": failed == 0, "results": results})
+}
+
+// dhcpRenew renews dynamic leases on the server: each term starts again from now.
+func (s *Server) dhcpRenew(w http.ResponseWriter, r *http.Request) {
+	var in releaseIn
+	if !readJSON(w, r, &in) {
+		return
+	}
+	t, err := s.Targets.Get(r.Context(), in.ID)
+	if err != nil || t.Category != core.CategoryDHCP {
+		writeErr(w, 404, "no such DHCP connection")
+		return
+	}
+	prov, err := dhcp.Get(t.Kind)
+	if err != nil {
+		s.vmFail(w, 500, err)
+		return
+	}
+	ren, ok := prov.(dhcp.Renewer)
+	if !ok {
+		writeErr(w, 501, t.Kind+" connections can't renew leases")
+		return
+	}
+	if !t.Enabled {
+		writeErr(w, 409, t.Name+" is disabled")
+		return
+	}
+	inv, err := core.DHCPFor(r.Context(), s.Store.DB, t.ID)
+	if err != nil {
+		s.vmFail(w, 0, err)
+		return
+	}
+	if inv == nil {
+		writeErr(w, 409, t.Name+" has not been read yet; refresh it first")
+		return
+	}
+	creds, err := s.Vault.Get(r.Context(), t.SecretPath)
+	if err != nil {
+		s.vmFail(w, 0, err)
+		return
+	}
+	leases, err := dhcp.Plan(inv, in.IPs)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	results := ren.Renew(ctx, core.DHCPServer(t), creds, leases)
+	failed := 0
+	for i, res := range results {
+		detail := map[string]string{"ip": res.IP, "result": "ok"}
+		if i < len(leases) {
+			detail["mac"], detail["hostname"], detail["scope"] = leases[i].MAC, leases[i].Hostname, leases[i].Scope
+		}
+		if !res.OK {
+			failed++
+			detail["result"] = "failed: " + res.Error
+		}
+		_ = s.Audit.Record(r.Context(), actor(r), "dhcp.lease.renew", "dhcp/"+t.Name+"/"+res.IP, detail)
 	}
 	s.refreshStorage(t.ID, 2*time.Second)
 	writeJSON(w, 200, map[string]any{"ok": failed == 0, "results": results})

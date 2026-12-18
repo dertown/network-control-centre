@@ -24,6 +24,7 @@ type dhcpView struct {
 		RouterID   int64  `json:"router_id"`
 		CanReserve bool   `json:"can_reserve"`
 		CanRelease bool   `json:"can_release"`
+		CanRenew   bool   `json:"can_renew"`
 		LastError  string `json:"last_error"`
 		Scopes     []struct {
 			ID     string `json:"id"`
@@ -128,6 +129,9 @@ func TestDHCP(t *testing.T) {
 		}
 	}
 	k := v.Sources[by["kea"]]
+	if !k.CanRenew || p.CanRenew {
+		t.Fatalf("can_renew: kea %v pihole %v", k.CanRenew, p.CanRenew)
+	}
 	if len(k.Scopes) != 2 || k.Scopes[0].Usage.Size != 100 || k.Scopes[0].Usage.Leased != 4 {
 		t.Fatalf("kea: %+v", k.Scopes)
 	}
@@ -160,6 +164,20 @@ func TestDHCP(t *testing.T) {
 		if l.IP == "192.168.1.120" {
 			t.Fatal("lease still there after release")
 		}
+	}
+	// renew: Kea restarts the term from now; Pi-hole can't renew
+	kp := v.Sources[by["kea"]]
+	if code := c.do("POST", "/api/dhcp/renew", map[string]any{"id": pi.ID, "ips": []string{"192.168.1.101"}}, nil); code != 501 {
+		t.Fatalf("pihole renew: %d", code)
+	}
+	var rn struct {
+		OK bool `json:"ok"`
+	}
+	if code := c.do("POST", "/api/dhcp/renew", map[string]any{"id": kp.ID, "ips": []string{"10.20.0.50"}}, &rn); code != 200 || !rn.OK {
+		t.Fatalf("kea renew: %d %+v", code, rn)
+	}
+	if code := c.do("POST", "/api/dhcp/renew", map[string]any{"id": kp.ID, "ips": []string{"10.20.0.10"}}, nil); code != 400 {
+		t.Fatalf("renew reservation: %d", code)
 	}
 	// reserve: preview, refuse conflicts, refuse without confirm, then reserve
 	var rp struct {

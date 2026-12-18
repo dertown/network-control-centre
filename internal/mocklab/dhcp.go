@@ -167,6 +167,27 @@ func Kea(user, password string) http.Handler {
 			ans(0, "", config)
 		case "lease4-get-all":
 			ans(0, "leases found", map[string]any{"leases": leases})
+		case "lease4-get":
+			ip, _ := in.Arguments["ip-address"].(string)
+			for _, l := range leases {
+				if l.IP == ip {
+					ans(0, "IPv4 lease found.", l)
+					return
+				}
+			}
+			ans(3, "IPv4 lease not found.", nil)
+		case "lease4-update":
+			ip, _ := in.Arguments["ip-address"].(string)
+			for i := range leases {
+				if leases[i].IP == ip {
+					if c, ok := in.Arguments["cltt"].(float64); ok {
+						leases[i].CLTT = int64(c)
+					}
+					ans(0, "IPv4 lease updated.", nil)
+					return
+				}
+			}
+			ans(3, "IPv4 lease not found.", nil)
 		case "lease4-del":
 			ip, _ := in.Arguments["ip-address"].(string)
 			for i, l := range leases {

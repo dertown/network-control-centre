@@ -69,8 +69,10 @@ type Inventory struct {
 	// CanRelease is set when the server lets NCC release (delete) leases.
 	CanRelease bool `json:"can_release"`
 	// CanReserve is set when the server lets NCC add reservations.
-	CanReserve bool     `json:"can_reserve,omitempty"`
-	Warnings   []string `json:"warnings,omitempty"`
+	CanReserve bool `json:"can_reserve,omitempty"`
+	// CanRenew is set when the server lets NCC renew leases (restart their term from now).
+	CanRenew bool     `json:"can_renew,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Provider talks to one kind of DHCP server.
@@ -84,6 +86,13 @@ type Provider interface {
 // reconnected; the server just stops holding it.
 type Releaser interface {
 	Release(ctx context.Context, s Server, creds map[string]string, leases []Lease) []Result
+}
+
+// Renewer is implemented by providers that can renew a lease on the server: its term starts
+// again from now, so the client keeps the address. (A server can't make a client ask; the
+// client's own renewal at half the term does the same thing from its side.)
+type Renewer interface {
+	Renew(ctx context.Context, s Server, creds map[string]string, leases []Lease) []Result
 }
 
 // Reservation is a fixed address to create for a MAC.

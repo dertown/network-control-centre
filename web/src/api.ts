@@ -520,7 +520,7 @@ export interface DHCPLease {
 }
 export interface DHCPSource {
   id: number; name: string; kind: string; address: string; enabled: boolean; last_error?: string; taken_at?: string;
-  router?: boolean; router_id?: number; can_release: boolean; can_reserve?: boolean; warnings?: string[]; scopes: DHCPScope[]; leases: DHCPLease[];
+  router?: boolean; router_id?: number; can_release: boolean; can_reserve?: boolean; can_renew?: boolean; warnings?: string[]; scopes: DHCPScope[]; leases: DHCPLease[];
 }
 export interface ReleasePlan { server: string; leases: DHCPLease[]; warnings: string[] }
 export interface ReservePlan {
