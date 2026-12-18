@@ -333,3 +333,55 @@ func TestVLANsWifiOverrideNotApplied(t *testing.T) {
 		t.Errorf("kitchen-plug disconnected %d times, want 2 (one retry)", kicks)
 	}
 }
+
+func TestDeleteNetwork(t *testing.T) {
+	c, lab, id, done := vlanSetup(t, "ncc")
+	defer done()
+	type plan struct {
+		Warnings []string `json:"warnings"`
+	}
+	req := func(net string) map[string]any { return map[string]any{"target_id": id, "network_id": net} }
+
+	// refused: default untagged, WAN, a network a Wi-Fi network uses, one that does not exist
+	for _, n := range []string{"net_default", "net_wan", "net_guest", "net_nope"} {
+		if code := c.do("POST", "/api/vlans/networks/delete/plan", req(n), nil); code != 400 {
+			t.Errorf("plan %s: %d", n, code)
+		}
+		if code := c.do("POST", "/api/vlans/networks/delete", req(n), nil); code != 400 {
+			t.Errorf("apply %s: %d", n, code)
+		}
+	}
+	var p plan
+	if code := c.do("POST", "/api/vlans/networks/delete/plan", req("net_dmz"), &p); code != 200 || len(p.Warnings) == 0 {
+		t.Fatalf("plan: %d %+v", code, p)
+	}
+	if len(lab.Writes()) != 0 {
+		t.Fatalf("plan wrote: %v", lab.Writes())
+	}
+	if code := c.do("POST", "/api/vlans/networks/delete", req("net_dmz"), nil); code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	pollUntil(c, id)
+	var v struct {
+		Targets []struct {
+			Networks []struct{ ID string } `json:"networks"`
+		} `json:"targets"`
+	}
+	c.do("GET", "/api/vlans", nil, &v)
+	for _, n := range v.Targets[0].Networks {
+		if n.ID == "net_dmz" {
+			t.Error("DMZ still there")
+		}
+	}
+	if w := strings.Join(lab.Writes(), "\n"); !strings.Contains(w, "DELETE rest/networkconf/net_dmz") {
+		t.Errorf("writes: %s", w)
+	}
+}
+
+func TestDeleteNetworkViewOnly(t *testing.T) {
+	c, _, id, done := vlanSetup(t, "viewer")
+	defer done()
+	if code := c.do("POST", "/api/vlans/networks/delete", map[string]any{"target_id": id, "network_id": "net_dmz"}, nil); code != 502 && code != 403 {
+		t.Fatalf("view-only delete: %d", code)
+	}
+}

@@ -649,3 +649,26 @@ func (s *uState) changeForward(w http.ResponseWriter, r *http.Request) {
 	}
 	apiErr(w, http.StatusNotFound, "api.err.ObjectNotFound")
 }
+
+// deleteNetwork handles DELETE on rest/networkconf/{id}. Like the console it refuses a
+// network a Wi-Fi network still uses.
+func (s *uState) deleteNetwork(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	s.writes = append(s.writes, "DELETE rest/networkconf/"+id)
+	for _, wl := range s.wlans {
+		if str(wl["networkconf_id"]) == id {
+			apiErr(w, http.StatusBadRequest, "api.err.NetworkInUse")
+			return
+		}
+	}
+	for i, n := range s.networks {
+		if str(n["_id"]) == id {
+			s.networks = append(s.networks[:i], s.networks[i+1:]...)
+			_, _ = w.Write(envelope([]any{}))
+			return
+		}
+	}
+	apiErr(w, http.StatusBadRequest, "api.err.NetworkNotFound")
+}

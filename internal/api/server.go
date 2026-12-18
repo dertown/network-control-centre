@@ -150,6 +150,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/flows", v(s.flows))
 	mux.Handle("GET /api/vlans", v(s.listVLANs))
 	mux.Handle("POST /api/vlans/networks", a(s.createVLAN))
+	mux.Handle("POST /api/vlans/networks/delete/plan", v(s.planDeleteVLAN))
+	mux.Handle("POST /api/vlans/networks/delete", a(s.deleteVLAN))
 	mux.Handle("POST /api/vlans/plan", v(s.planVLANMove))
 	mux.Handle("POST /api/vlans/move", a(s.moveVLANClients))
 	mux.Handle("POST /api/vlans/reconnect", a(s.reconnectVLANClients))

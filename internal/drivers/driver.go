@@ -268,3 +268,9 @@ type PortForwardWriter interface {
 	UpdatePortForward(ctx context.Context, t Target, creds vault.Secret, id string, f PortForwardSpec) error
 	DeletePortForward(ctx context.Context, t Target, creds vault.Secret, id string) error
 }
+
+// NetworkDeleter is a driver that can delete a network.
+type NetworkDeleter interface {
+	// DeleteNetwork removes the network with id networkID.
+	DeleteNetwork(ctx context.Context, t Target, creds vault.Secret, networkID string) error
+}

@@ -43,6 +43,7 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
   const [dragging, setDragging] = useState(false);
   const [move, setMove] = useState<{ network: Network; macs: string[] } | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<Network | null>(null);
   const [renew, setRenew] = useState<NetClient[] | null>(null);
   const [flash, setFlash] = useState("");
   const isAdmin = user.role === "admin";
@@ -179,6 +180,11 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
                   <span className="vlan-tag">{vlanTag(n)}</span>
                   <span className="grow" />
                   <span className="muted small">{list.length}</span>
+                  {isAdmin && t.writable && n.vlan ? (
+                    <button type="button" className="link" title={`Delete ${n.name}`} aria-label={`Delete ${n.name}`} onClick={() => setDeleting(n)}>
+                      <Icon name="trash" size={13} />
+                    </button>
+                  ) : null}
                 </div>
                 <div className="muted small">{n.subnet ?? (n.purpose === "vlan-only" ? "VLAN only, no router address" : "")}</div>
                 <div className="vlan-pills">
@@ -223,6 +229,7 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
       {move && <MoveDialog target={t} network={move.network} macs={move.macs} canApply={isAdmin && t.writable}
         onClose={(msg) => { setMove(null); if (msg) { setFlash(msg); setSel(new Set()); refetch(); } }} />}
       {renew && <ReconnectDialog target={t} clients={renew} onClose={(msg) => { setRenew(null); if (msg) { setFlash(msg); refetch(); } }} />}
+      {deleting && <DeleteDialog target={t} network={deleting} onClose={(msg) => { setDeleting(null); if (msg) { setFlash(msg); refetch(); } }} />}
       {creating && <CreateDialog target={t} onClose={(msg) => { setCreating(false); if (msg) { setFlash(msg); refetch(); } }} />}
     </>
   );
@@ -507,6 +514,38 @@ function CreateDialog({ target, onClose }: { target: VLANTarget; onClose: (msg?:
           </div>
         )}
       </form>
+    </Modal>
+  );
+}
+
+function DeleteDialog({ target, network, onClose }: { target: VLANTarget; network: Network; onClose: (msg?: string) => void }) {
+  const [plan, setPlan] = useState<{ clients: string[]; warnings: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const body = { target_id: target.id, network_id: network.id };
+  useEffect(() => {
+    api<{ clients: string[]; warnings: string[] }>("POST", "/api/vlans/networks/delete/plan", body).then(setPlan).catch((e) => setErr((e as Error).message));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = async () => {
+    setBusy(true); setErr("");
+    try {
+      await api("POST", "/api/vlans/networks/delete", body);
+      onClose(`${network.name} was deleted from ${target.name}.`);
+      return;
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <Modal title={`Delete ${network.name}`} onClose={() => onClose()}>
+      <p style={{ marginTop: 0 }}>
+        Delete <strong>{network.name}</strong> (VLAN {network.vlan}{network.subnet ? `, ${network.subnet}` : ""}) from {target.name}?
+      </p>
+      {plan?.warnings.map((w) => <div key={w} className="banner warn"><Icon name="alert" size={16} /><span>{w}</span></div>)}
+      {err && <div className="error block">{err}</div>}
+      <div className="row" style={{ marginTop: 12 }}>
+        <button className="danger-solid" disabled={busy || !plan} onClick={run}>{busy ? "Deleting…" : `Delete on ${target.name}`}</button>
+        <button onClick={() => onClose()}>Cancel</button>
+      </div>
     </Modal>
   );
 }

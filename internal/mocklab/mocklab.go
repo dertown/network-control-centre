@@ -346,6 +346,7 @@ func unifiWithClients(loops bool, extra []map[string]any) (http.Handler, *uState
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/networkconf", dyn(func(s *uState) []map[string]any { return s.networks }))
 	mux.HandleFunc("POST /proxy/network/api/s/default/rest/networkconf", canWrite(st.createNetwork))
 	mux.HandleFunc("PUT /proxy/network/api/s/default/rest/networkconf/{id}", canWrite(st.updateNetwork))
+	mux.HandleFunc("DELETE /proxy/network/api/s/default/rest/networkconf/{id}", canWrite(st.deleteNetwork))
 	mux.HandleFunc("PUT /proxy/network/api/s/default/rest/device/{id}", canWrite(st.updateDevice))
 	mux.HandleFunc("GET /proxy/network/api/s/default/stat/user/{mac}", func(w http.ResponseWriter, r *http.Request) {
 		if !ok(r) {
