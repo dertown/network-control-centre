@@ -107,6 +107,8 @@ function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChang
   const canRelease = src.can_release && !src.router && user.role !== "viewer";
   const canReserve = !!src.can_reserve && user.role !== "viewer";
   const canRenew = !!src.can_renew && !src.router && user.role !== "viewer";
+  // a router's own DHCP can't extend a lease; kicking the device makes it ask again
+  const canReconnect = !!src.router && !!src.router_id && user.role !== "viewer";
   return (
     <section className="card dhcp-server">
       <div className="st-head">
@@ -120,15 +122,15 @@ function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChang
         </div>
       </div>
       {src.scopes.map((sc) => (
-        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} canReserve={canReserve} canRenew={canRenew} isAdmin={user.role === "admin"} onChanged={onChanged} />
+        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} canReserve={canReserve} canRenew={canRenew} canReconnect={canReconnect} isAdmin={user.role === "admin"} onChanged={onChanged} />
       ))}
       {src.scopes.length === 0 && <p className="muted">This server has no IPv4 scopes.</p>}
     </section>
   );
 }
 
-function Scope({ sc, src, leases, canRelease, canReserve, canRenew, isAdmin, onChanged }: {
-  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; canReserve: boolean; canRenew: boolean; isAdmin: boolean; onChanged: () => void;
+function Scope({ sc, src, leases, canRelease, canReserve, canRenew, canReconnect, isAdmin, onChanged }: {
+  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; canReserve: boolean; canRenew: boolean; canReconnect: boolean; isAdmin: boolean; onChanged: () => void;
 }) {
   const [view, setView] = useState<"leases" | "free">("leases");
   const [q, setQ] = useState("");
@@ -180,6 +182,24 @@ function Scope({ sc, src, leases, canRelease, canReserve, canRenew, isAdmin, onC
     } catch (e) {
       setFormErr((e as Error).message);
       setRplan(null);
+    }
+    setBusy(false);
+  };
+  const [rc, setRc] = useState<DHCPLease | null>(null);
+  const reconnect = async () => {
+    if (!rc) return;
+    setBusy(true);
+    try {
+      const r = await api<{ results: ReleaseResult[] }>("POST", "/api/vlans/reconnect", { target_id: src.router_id, macs: [rc.mac] });
+      const bad = r.results.filter((x) => !x.ok);
+      setNote(bad.length
+        ? { ok: false, text: bad.map((b) => b.error).join("; ") }
+        : { ok: true, text: `Reconnected ${rc.known_as || rc.hostname || rc.ip}. It asks for its lease again straight away; the new lease shows after the next refresh.` });
+      setRc(null);
+      onChanged();
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
+      setRc(null);
     }
     setBusy(false);
   };
@@ -274,7 +294,7 @@ function Scope({ sc, src, leases, canRelease, canReserve, canRenew, isAdmin, onC
               <tr>
                 {(canRelease || canRenew) && isAdmin && <th aria-label="Select" />}
                 <th>Address</th><th>Device</th><th className="hide-sm">MAC</th><th>Lease</th><th>Status</th>
-                {((canRelease || canReserve || canRenew) && isAdmin) && <th />}
+                {((canRelease || canReserve || canRenew || canReconnect) && isAdmin) && <th />}
               </tr>
             </thead>
             <tbody>
@@ -299,8 +319,9 @@ function Scope({ sc, src, leases, canRelease, canReserve, canRenew, isAdmin, onC
                           ? <span className="pill" title="The lease is active; no router or switch NCC reads reports this device">leased</span>
                           : <span className="pill">not seen</span>}
                   </td>
-                  {(canRelease || canReserve || canRenew) && isAdmin && (
+                  {(canRelease || canReserve || canRenew || canReconnect) && isAdmin && (
                     <td className="actions">
+                      {!l.reservation && canReconnect && l.mac && <button className="link" disabled={busy} title="Disconnect the device so it asks for its lease again" onClick={() => setRc(l)}>Reconnect</button>}
                       {!l.reservation && canRenew && <button className="link" disabled={busy} title="Start the lease's full term again from now" onClick={() => renew([l.ip])}>Renew</button>}
                       {!l.reservation && canReserve && l.mac && <button className="link" onClick={() => openReserve(l.ip, l.mac!, l.known_as || l.hostname || "")}>Reserve</button>}
                       {!l.reservation && canRelease && <button className="link" onClick={() => preview([l.ip])}>Release</button>}
@@ -363,6 +384,17 @@ function Scope({ sc, src, leases, canRelease, canReserve, canRenew, isAdmin, onC
               </div>
             </>
           )}
+        </Modal>
+      )}
+
+      {rc && (
+        <Modal title={`Reconnect ${rc.known_as || rc.hostname || rc.ip}?`} onClose={() => setRc(null)}>
+          <p>{src.name} can't extend a lease itself, so NCC makes the device ask for it again: a Wi-Fi device is disconnected and rejoins; a wired device has its
+            switch port turned off for about 10 seconds (a PoE port is power-cycled, which restarts the device). Anything else on that port reconnects too.</p>
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+            <button onClick={() => setRc(null)}>Cancel</button>
+            <button className="primary" onClick={reconnect} disabled={busy}>{busy ? "Reconnecting…" : "Reconnect"}</button>
+          </div>
         </Modal>
       )}
 
