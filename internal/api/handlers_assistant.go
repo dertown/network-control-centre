@@ -14,6 +14,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/dns"
 	"github.com/dertown/network-control-centre/internal/dnszones"
 	"github.com/dertown/network-control-centre/internal/drivers"
+	"github.com/dertown/network-control-centre/internal/fwplan"
 	"github.com/dertown/network-control-centre/internal/inventory"
 	"github.com/dertown/network-control-centre/internal/vault"
 )
@@ -343,6 +344,10 @@ func (s *Server) picture(ctx context.Context) (*assistant.Picture, error) {
 			_, canZone := d.(drivers.NetworkZoneSetter)
 			ri.CanFirewall = canRules
 			ri.CanSetZone = canZone
+			_, ri.CanForward = d.(drivers.PortForwardWriter)
+			_, ri.CanObjects = d.(drivers.FirewallGroupWriter)
+			_, ri.CanRoute = d.(drivers.RouteWriter)
+			_, ri.CanDeleteNetwork = d.(drivers.NetworkDeleter)
 		}
 		for i := range snaps {
 			if snaps[i].Target == t.Name {
@@ -1011,7 +1016,7 @@ func (e *aiEnv) AddFirewallPolicy(ctx context.Context, routerID int64, pol drive
 	if snap == nil || snap.Firewall == nil {
 		return errors.New("NCC has not read the firewall of " + t.Name + " yet")
 	}
-	plan, err := planNewPolicy(snap.Firewall, pol)
+	plan, err := fwplan.NewPolicy(snap.Firewall, pol)
 	if err != nil {
 		return err
 	}
@@ -1090,6 +1095,81 @@ func (e *aiEnv) SetNetworkZone(ctx context.Context, routerID int64, networkID, z
 	err = zs.SetNetworkZone(cctx, devTarget(t), creds, networkID, zoneID)
 	_ = e.s.Audit.Record(ctx, e.actor, "firewall.network_zone", "network/"+t.Name+"/"+netName,
 		map[string]any{"from": from, "to": zoneName, "result": errText(err), "via": "assistant"})
+	if err != nil {
+		return err
+	}
+	e.s.refreshTarget(t.ID, 0, 10*time.Second)
+	return nil
+}
+
+// ApplyFirewall sends a firewall change from a plan. It is checked again against a fresh read
+// with the Firewall page's rules, so a rule or object that changed since the plan was made is
+// caught, and it gets the same audit record as the page's.
+func (e *aiEnv) ApplyFirewall(ctx context.Context, routerID int64, req fwplan.Request) (string, error) {
+	t, err := e.s.Targets.Get(ctx, routerID)
+	if err != nil {
+		return "", err
+	}
+	if err := e.fresh(ctx, t); err != nil {
+		return "", err
+	}
+	snap, err := e.s.snapshotFor(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	if snap == nil || snap.Firewall == nil {
+		return "", errors.New("NCC has not read the firewall of " + t.Name + " yet")
+	}
+	plan, err := fwplan.Make(snap.Firewall, req)
+	if err != nil {
+		return "", err
+	}
+	if _, err := e.s.sendFirewall(ctx, t, snap.Firewall, plan, req, e.actor, "assistant"); err != nil {
+		return "", err
+	}
+	return plan.Summary, nil
+}
+
+// DeleteNetwork deletes a network after checking a fresh read, with the VLANs page's rules.
+func (e *aiEnv) DeleteNetwork(ctx context.Context, routerID int64, networkID string) error {
+	t, err := e.s.Targets.Get(ctx, routerID)
+	if err != nil {
+		return err
+	}
+	if t.Category != core.CategoryDevice || !t.Enabled {
+		return fmt.Errorf("%s is not an enabled router connection", t.Name)
+	}
+	d, err := drivers.Get(t.Kind)
+	if err != nil {
+		return err
+	}
+	nd, ok := d.(drivers.NetworkDeleter)
+	if !ok {
+		return fmt.Errorf("%s connections cannot delete networks yet", t.Kind)
+	}
+	if err := e.fresh(ctx, t); err != nil {
+		return err
+	}
+	snap, err := e.s.snapshotFor(ctx, t)
+	if err != nil {
+		return err
+	}
+	if snap == nil {
+		return errors.New("NCC has not read " + t.Name + " yet")
+	}
+	plan, err := fwplan.DeleteNetwork(snap, networkID)
+	if err != nil {
+		return err
+	}
+	creds, err := e.s.Vault.Get(ctx, t.SecretPath)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	err = nd.DeleteNetwork(cctx, devTarget(t), creds, networkID)
+	_ = e.s.Audit.Record(ctx, e.actor, "vlan.delete", "network/"+t.Name+"/"+plan.Network.Name,
+		map[string]any{"id": networkID, "vlan": plan.Network.VLAN, "clients": len(plan.Clients), "result": errText(err), "via": "assistant"})
 	if err != nil {
 		return err
 	}

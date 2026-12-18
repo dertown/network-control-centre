@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dertown/network-control-centre/internal/drivers"
+	"github.com/dertown/network-control-centre/internal/fwplan"
 )
 
 // MakePlan builds a plan: NCC's rules first, then (with a provider) the model's improvement
@@ -150,6 +151,11 @@ type Env interface {
 	AddFirewallPolicy(ctx context.Context, routerID int64, p drivers.NewFirewallPolicy) error
 	// SetNetworkZone puts a router network in a firewall zone (checked again against a fresh read).
 	SetNetworkZone(ctx context.Context, routerID int64, networkID, zoneID string) error
+	// ApplyFirewall sends a firewall change (port forward, rule edit, object or static route),
+	// checked again against a fresh read with the Firewall page's rules, and returns what it did.
+	ApplyFirewall(ctx context.Context, routerID int64, req fwplan.Request) (string, error)
+	// DeleteNetwork deletes a network, checked again against a fresh read.
+	DeleteNetwork(ctx context.Context, routerID int64, networkID string) error
 }
 
 // Deploy applies the picked steps of a plan in order, recording each step's result. A step
@@ -221,6 +227,17 @@ func Deploy(ctx context.Context, env Env, p *Plan, picked map[string]bool, progr
 				err = env.SetNetworkZone(ctx, st.RouterID, netID, st.ZoneID)
 				if err == nil {
 					res.Message = st.NetworkName + " is now in the " + st.ToZone + " firewall zone"
+				}
+			case StepFirewallChange:
+				if st.Request == nil {
+					err = errors.New("the step has no change")
+					break
+				}
+				res.Message, err = env.ApplyFirewall(ctx, st.RouterID, *st.Request)
+			case StepDeleteNetwork:
+				err = env.DeleteNetwork(ctx, st.RouterID, st.NetworkID)
+				if err == nil {
+					res.Message = "Deleted the network " + st.NetworkName
 				}
 			case StepFirewallPolicy:
 				if st.Policy == nil {

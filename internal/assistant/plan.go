@@ -14,6 +14,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/dns"
 	"github.com/dertown/network-control-centre/internal/drivers"
+	"github.com/dertown/network-control-centre/internal/fwplan"
 	"github.com/dertown/network-control-centre/internal/inventory"
 	"github.com/dertown/network-control-centre/internal/iot"
 )
@@ -29,6 +30,8 @@ const (
 	// StepNetworkZone puts a network in a firewall zone (for example the DMZ network in Dmz).
 	StepNetworkZone = "network_zone"
 )
+
+// (StepFirewallChange and StepDeleteNetwork are in firewall_change.go.)
 
 // Plan statuses.
 const (
@@ -94,6 +97,11 @@ type Step struct {
 	ToZone   string `json:"to_zone,omitempty"`
 	// ZoneID is the firewall zone a network_zone step moves the network to.
 	ZoneID string `json:"zone_id,omitempty"`
+	// Change is the change a firewall_change step makes as the model wrote it; Request is what
+	// NCC sends for it and Changes what it will do, setting by setting.
+	Change  *FirewallChange `json:"change,omitempty"`
+	Request *fwplan.Request `json:"request,omitempty"`
+	Changes []fwplan.Change `json:"changes,omitempty"`
 
 	Warnings []string `json:"warnings"`
 	// Problem says why the step cannot be applied as it is; such steps can't be picked.
@@ -152,6 +160,8 @@ type AnswerStep struct {
 	Port        string `json:"port,omitempty"`     // destination ports, e.g. 443 or 80,443
 	Why         string `json:"why"`
 	Recommended *bool  `json:"recommended,omitempty"`
+	// Change is what a firewall_change step does.
+	Change *FirewallChange `json:"change,omitempty"`
 }
 
 // Baseline is the plan NCC's own rules make: the starting point the model improves on, and
@@ -727,6 +737,24 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 					st.Problem = "NCC cannot set the DNS domain of a network on " + r.Name + " yet"
 				}
 			}
+		case StepFirewallChange, StepDeleteNetwork:
+			r := p.router(as.RouterID)
+			if r == nil && as.RouterID == 0 && len(p.Routers) == 1 {
+				r = &p.Routers[0]
+			}
+			if r == nil {
+				notes = append(notes, fmt.Sprintf("Step %d named a router NCC doesn't know (%d); it was left out.", i+1, as.RouterID))
+				continue
+			}
+			st.RouterID, st.RouterName = r.ID, r.Name
+			switch {
+			case as.Kind == StepDeleteNetwork:
+				checkDeleteNetwork(r, as, &st)
+			case as.Change == nil:
+				st.Problem = "the step does not say what to change"
+			default:
+				checkFirewallChange(r, *as.Change, &st)
+			}
 		case StepFirewallPolicy:
 			r := p.router(as.RouterID)
 			if r == nil && as.RouterID == 0 && len(p.Routers) == 1 {
@@ -926,6 +954,15 @@ const planRules = `Rules:
   {"kind":"network_zone","router_id":N,"network":"<existing network name or id, or the name of a network an earlier step creates>","to_zone":"Dmz","why":"..."}
   network_zone puts a network in a firewall zone (zone named exactly as in NETWORK firewall.zones); the zone's policies then apply to it. Put it after the step that creates the network.
   firewall_policy adds a zone-based firewall policy between two firewall zones named exactly as in NETWORK firewall.zones; "protocol" and "port" are optional (port only with tcp, udp or tcp_udp).
+  {"kind":"firewall_change","router_id":N,"change":{"op":"port_forward_add","name":"Web server","protocol":"tcp","external_port":"443","forward_ip":"192.168.50.10","forward_port":"443","allowed_from":"any"},"why":"..."}
+  firewall_change edits the router's firewall. "op" is one of: port_forward_add, port_forward_edit, port_forward_delete, rule_edit, object_add, object_edit, object_delete, route_add, route_edit, route_delete. "name" is the existing item's name exactly as in NETWORK firewall (or the name of the new one); an edit sends only the fields that change ("new_name" renames).
+    port_forward_*: wan (wan|wan2|both|all), protocol (tcp|udp|tcp_udp), external_port, forward_ip, forward_port, allowed_from ("any", an address or a range such as 203.0.113.0/24), enabled, logging.
+    rule_edit (zone-based firewall, the admin's own rules only, never built-in): action (allow|block|reject), enabled, logging, protocol (all|tcp|udp|tcp_udp|icmp), from_zone/to_zone (zone names), from_addresses/to_addresses (["any"], ["10.0.0.5","10.0.1.0/24"] or ["object:<address object name>"]), from_ports/to_ports ("any", "443,8000-8100" or "object:<port object name>"; ports need tcp, udp or tcp_udp).
+    object_*: type ("address" or "port", fixed once made) and members (addresses, ranges or CIDRs; ports or port ranges). An object that a rule or port forward uses cannot be deleted.
+    route_*: network (CIDR such as 10.20.0.0/16), route_type ("nexthop" or "blackhole"), next_hop (gateway address), distance (1-255), enabled.
+  {"kind":"delete_network","router_id":N,"network":"<existing network name>","why":"..."}
+  delete_network deletes a VLAN. It cannot delete the default untagged network, WAN or VPN, or a network a Wi-Fi network uses; move clients off it first with an earlier move_clients step, and mark it "recommended":false.
+  Deleting things (port forwards, rules' protection, objects, routes, networks) and opening ports to "any" are risky: explain in "why" and mark them "recommended":false.
   Any step may add "recommended":false when the person should think before picking it.
 - VLAN IDs and subnets must not clash with existing networks. Use private /24 subnets.
 - IoT devices (iot_type set) belong on an IoT network unless keep_where_it_is is set or not_iot is set. Group sensibly: cameras and door controllers may warrant their own VLAN in a company.

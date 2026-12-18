@@ -50,8 +50,11 @@ This first release (the MVP) covers:
   source zone and destination zone, how many of your policies allow or block and what the router's
   built-in policy does; click a cell to list its policies. Admins can **edit** (name, description,
   action, on/off, logging), **delete** and, on zone-based firewalls, **add** policies between two
-  zones; each change is previewed with warnings first and audited. UniFi's built-in policies and
-  port forwards stay read-only. "Enabled only" is on by default and built-in policies are hidden
+  zones, and change a policy's protocol, zones, addresses and ports. Admins can also add, edit and
+  delete **port forwards**, **address and port objects** and **static routes**, and delete networks on the VLANs
+  board; each change is previewed with warnings first and audited. UniFi's built-in policies stay
+  read-only. The **assistant** can propose the same changes as plan steps, which are checked with the
+  same rules and applied only when an admin picks and confirms them. "Enabled only" is on by default and built-in policies are hidden
   unless you ask for them. Reading needs only a View Only account; changing needs a Network role
   that can change settings.
 - **DHCP** (Services → DNS & DHCP → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control

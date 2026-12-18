@@ -1,4 +1,4 @@
-package api
+package fwplan
 
 import (
 	"errors"
@@ -45,7 +45,7 @@ func validForwardPort(p string) (int, error) {
 	return hi - lo + 1, err
 }
 
-func planPortForward(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
+func planPortForward(fw *inventory.Firewall, in Request) (*Plan, error) {
 	var old *inventory.PortForward
 	if in.ForwardID != "" {
 		for i := range fw.Forwards {
@@ -61,8 +61,8 @@ func planPortForward(fw *inventory.Firewall, in firewallIn) (*firewallPlan, erro
 		if old == nil {
 			return nil, errors.New("pick the port forward to delete")
 		}
-		p := &firewallPlan{Kind: "delete", Summary: "Delete port forward “" + old.Name + "”", Warnings: []string{"Deleting cannot be undone from NCC. The port stops being forwarded at once."},
-			Changes: []firewallChange{{"Port forward", old.Name + " (" + old.Protocol + " " + old.ExternalPort + " → " + old.ForwardIP + ":" + old.ForwardPort + ")", "deleted"}}}
+		p := &Plan{Kind: "delete", Summary: "Delete port forward “" + old.Name + "”", Warnings: []string{"Deleting cannot be undone from NCC. The port stops being forwarded at once."},
+			Changes: []Change{{"Port forward", old.Name + " (" + old.Protocol + " " + old.ExternalPort + " → " + old.ForwardIP + ":" + old.ForwardPort + ")", "deleted"}}}
 		return p, nil
 	}
 	f := in.Forward
@@ -125,10 +125,10 @@ func planPortForward(fw *inventory.Firewall, in firewallIn) (*firewallPlan, erro
 			return nil, fmt.Errorf("“%s” already forwards %s port %s on that WAN", o.Name, o.Protocol, o.ExternalPort)
 		}
 	}
-	p := &firewallPlan{Changes: []firewallChange{}, Warnings: []string{}}
+	p := &Plan{Changes: []Change{}, Warnings: []string{}}
 	add := func(setting, from, to string) {
 		if old == nil || from != to {
-			p.Changes = append(p.Changes, firewallChange{setting, from, to})
+			p.Changes = append(p.Changes, Change{setting, from, to})
 		}
 	}
 	var o inventory.PortForward

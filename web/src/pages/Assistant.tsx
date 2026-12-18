@@ -16,7 +16,7 @@ const TITLE = "AI Assistant";
 
 interface Home { providers: AIProvider[]; plans: AIPlan[] }
 
-const stepIcon: Record<AIStep["kind"], IconName> = { create_vlan: "vlan", move_clients: "client", create_zone: "dns", assign_zone: "link", firewall_policy: "firewall", network_zone: "firewall" };
+const stepIcon: Record<AIStep["kind"], IconName> = { create_vlan: "vlan", move_clients: "client", create_zone: "dns", assign_zone: "link", firewall_policy: "firewall", network_zone: "firewall", firewall_change: "firewall", delete_network: "vlan" };
 const statusText: Record<AIPlan["status"], [string, "" | "good" | "warn" | "bad"]> = {
   proposed: ["Waiting for approval", "warn"], deploying: ["Deploying…", ""], deployed: ["Deployed", "good"],
   partial: ["Partly deployed", "warn"], failed: ["Deploy failed", "bad"], discarded: ["Discarded", ""],
@@ -323,6 +323,12 @@ function StepRow({ n, step, open, picked, onToggle, needsMissing }: { n: number;
             <span>{step.network.isolated ? "Isolated from other networks" : "Can reach other networks"}</span>
             <span>{step.network.internet_access ? "Internet" : "No internet"}</span>
           </div>
+        )}
+        {step.changes && step.changes.length > 0 && (
+          <table className="vlan-plan small">
+            <thead><tr><th>Setting</th><th>Now</th><th>Becomes</th></tr></thead>
+            <tbody>{step.changes.map((c) => <tr key={c.setting}><td>{c.setting}</td><td>{c.from || "—"}</td><td><strong>{c.to}</strong></td></tr>)}</tbody>
+          </table>
         )}
         {step.clients && step.clients.length > 0 && (
           <div className="ai-clients">
