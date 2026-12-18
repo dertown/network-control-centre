@@ -65,6 +65,10 @@ func (p *Plan) ToAnswer() Answer {
 			as.Zone = st.Zone
 		case StepNetworkZone:
 			as.Network, as.ToZone = st.NetworkName, st.ToZone
+		case StepFirewallChange:
+			as.Change = st.Change
+		case StepDeleteNetwork:
+			as.Network = st.NetworkName
 		case StepFirewallPolicy:
 			if st.Policy != nil {
 				as.Name, as.Action, as.Protocol, as.Port = st.Policy.Name, st.Policy.Action, st.Policy.Protocol, st.Policy.DestPort

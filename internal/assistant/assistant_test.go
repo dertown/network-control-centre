@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dertown/network-control-centre/internal/drivers"
+	"github.com/dertown/network-control-centre/internal/fwplan"
 	"github.com/dertown/network-control-centre/internal/inventory"
 	"github.com/dertown/network-control-centre/internal/iot"
 	"github.com/dertown/network-control-centre/internal/store"
@@ -179,11 +180,12 @@ func TestParseAnswer(t *testing.T) {
 }
 
 type fakeEnv struct {
-	calls      []string
-	failVLAN   bool
-	failPolicy bool
-	failZone   bool
-	networkID  string
+	calls        []string
+	failVLAN     bool
+	failPolicy   bool
+	failZone     bool
+	failFirewall bool
+	networkID    string
 }
 
 func (f *fakeEnv) CreateNetwork(_ context.Context, _ int64, spec drivers.NetworkSpec) (string, error) {
@@ -225,6 +227,19 @@ func (f *fakeEnv) SetNetworkZone(_ context.Context, _ int64, networkID, zoneID s
 	if f.failZone {
 		return errors.New("console said no")
 	}
+	return nil
+}
+
+func (f *fakeEnv) ApplyFirewall(_ context.Context, _ int64, req fwplan.Request) (string, error) {
+	f.calls = append(f.calls, "firewall "+req.ForwardID+req.GroupID+req.RouteID+req.RuleID)
+	if f.failFirewall {
+		return "", errors.New("console said no")
+	}
+	return "done", nil
+}
+
+func (f *fakeEnv) DeleteNetwork(_ context.Context, _ int64, networkID string) error {
+	f.calls = append(f.calls, "delete "+networkID)
 	return nil
 }
 

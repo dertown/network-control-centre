@@ -1,4 +1,4 @@
-package api
+package fwplan
 
 import (
 	"errors"
@@ -124,7 +124,7 @@ func planEndpoint(fw *inventory.Firewall, side string, old inventory.FirewallEnd
 }
 
 // planRuleEndpoints adds the protocol, zone, address and port changes of an edit to its plan.
-func planRuleEndpoints(fw *inventory.Firewall, rule *inventory.FirewallRule, in firewallIn, p *firewallPlan, add func(string, string, string)) error {
+func planRuleEndpoints(fw *inventory.Firewall, rule *inventory.FirewallRule, in Request, p *Plan, add func(string, string, string)) error {
 	if in.Protocol == nil && in.Source == nil && in.Destination == nil {
 		return nil
 	}
@@ -173,7 +173,7 @@ func orAny(s string) string {
 
 // ---- objects ----
 
-func planGroup(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
+func planGroup(fw *inventory.Firewall, in Request) (*Plan, error) {
 	var old *inventory.FirewallGroup
 	if in.GroupID != "" {
 		if old = findGroup(fw, in.GroupID); old == nil {
@@ -187,8 +187,8 @@ func planGroup(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 		if len(old.UsedBy) > 0 {
 			return nil, fmt.Errorf("%s is used by %s; change those first", old.Name, strings.Join(old.UsedBy, ", "))
 		}
-		return &firewallPlan{Kind: "delete", Summary: "Delete object “" + old.Name + "”", Warnings: []string{"Deleting cannot be undone from NCC."},
-			Changes: []firewallChange{{"Object", old.Name + " (" + strings.Join(old.Members, ", ") + ")", "deleted"}}}, nil
+		return &Plan{Kind: "delete", Summary: "Delete object “" + old.Name + "”", Warnings: []string{"Deleting cannot be undone from NCC."},
+			Changes: []Change{{"Object", old.Name + " (" + strings.Join(old.Members, ", ") + ")", "deleted"}}}, nil
 	}
 	g := in.Group
 	if g == nil {
@@ -219,7 +219,7 @@ func planGroup(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 			return nil, errors.New("an object named " + o.Name + " already exists")
 		}
 	}
-	p := &firewallPlan{Changes: []firewallChange{}, Warnings: []string{}}
+	p := &Plan{Changes: []Change{}, Warnings: []string{}}
 	var oldMembers, oldName string
 	if old != nil {
 		p.Kind, p.Summary = "edit", "Change object “"+old.Name+"”"
@@ -229,11 +229,11 @@ func planGroup(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 		}
 	} else {
 		p.Kind, p.Summary = "create", "Add object “"+g.Name+"”"
-		p.Changes = append(p.Changes, firewallChange{"Type", "", g.Type})
+		p.Changes = append(p.Changes, Change{"Type", "", g.Type})
 	}
 	add := func(s, from, to string) {
 		if old == nil || from != to {
-			p.Changes = append(p.Changes, firewallChange{s, from, to})
+			p.Changes = append(p.Changes, Change{s, from, to})
 		}
 	}
 	add("Name", oldName, g.Name)
@@ -246,7 +246,7 @@ func planGroup(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 
 // ---- static routes ----
 
-func planRoute(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
+func planRoute(fw *inventory.Firewall, in Request) (*Plan, error) {
 	var old *inventory.StaticRoute
 	if in.RouteID != "" {
 		for i := range fw.Routes {
@@ -262,8 +262,8 @@ func planRoute(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 		if old == nil {
 			return nil, errors.New("pick the route to delete")
 		}
-		return &firewallPlan{Kind: "delete", Summary: "Delete route “" + old.Name + "”", Warnings: []string{"Traffic to " + old.Network + " follows the router's other routes once this is gone."},
-			Changes: []firewallChange{{"Route", old.Name + " (" + routeText(*old) + ")", "deleted"}}}, nil
+		return &Plan{Kind: "delete", Summary: "Delete route “" + old.Name + "”", Warnings: []string{"Traffic to " + old.Network + " follows the router's other routes once this is gone."},
+			Changes: []Change{{"Route", old.Name + " (" + routeText(*old) + ")", "deleted"}}}, nil
 	}
 	r := in.Route
 	if r == nil {
@@ -301,7 +301,7 @@ func planRoute(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 	if r.Distance < 1 || r.Distance > 255 {
 		return nil, errors.New("the distance runs from 1 to 255")
 	}
-	p := &firewallPlan{Changes: []firewallChange{}, Warnings: []string{}}
+	p := &Plan{Changes: []Change{}, Warnings: []string{}}
 	var o inventory.StaticRoute
 	if old != nil {
 		o = *old
@@ -311,7 +311,7 @@ func planRoute(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 	}
 	add := func(s, from, to string) {
 		if old == nil || from != to {
-			p.Changes = append(p.Changes, firewallChange{s, from, to})
+			p.Changes = append(p.Changes, Change{s, from, to})
 		}
 	}
 	add("Name", o.Name, r.Name)

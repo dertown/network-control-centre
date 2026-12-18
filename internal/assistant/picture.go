@@ -45,9 +45,15 @@ type Router struct {
 	// CanFirewall is set when NCC can add firewall policies on it.
 	CanFirewall bool `json:"can_firewall"`
 	// CanSetZone is set when NCC can put a network in a firewall zone on it.
-	CanSetZone bool     `json:"can_set_zone"`
-	Networks   []Net    `json:"networks"`
-	Clients    []Client `json:"clients"`
+	CanSetZone bool `json:"can_set_zone"`
+	// CanForward, CanObjects, CanRoute and CanDeleteNetwork say what else NCC can change on it:
+	// port forwards, address and port objects, static routes, and deleting networks.
+	CanForward       bool     `json:"can_forward"`
+	CanObjects       bool     `json:"can_objects"`
+	CanRoute         bool     `json:"can_route"`
+	CanDeleteNetwork bool     `json:"can_delete_network"`
+	Networks         []Net    `json:"networks"`
+	Clients          []Client `json:"clients"`
 	// Firewall is what NCC read of the router's firewall: zones, rules and port forwards.
 	Firewall *FirewallView `json:"firewall,omitempty"`
 	// Devices are the switches, access points and gateways; Links the cables and wireless
@@ -308,13 +314,14 @@ type DNSServer struct {
 
 // RouterInput is one router connection and its latest read, for BuildPicture.
 type RouterInput struct {
-	ID           int64
-	Name         string
-	CanChange    bool
-	CanSetDomain bool
-	CanFirewall  bool
-	CanSetZone   bool
-	Snapshot     *inventory.Snapshot
+	ID                                                 int64
+	Name                                               string
+	CanChange                                          bool
+	CanSetDomain                                       bool
+	CanFirewall                                        bool
+	CanSetZone                                         bool
+	CanForward, CanObjects, CanRoute, CanDeleteNetwork bool
+	Snapshot                                           *inventory.Snapshot
 }
 
 // Inputs is what BuildPicture works from.
@@ -342,7 +349,8 @@ func BuildPicture(in Inputs) *Picture {
 		inv[in.IoT[i].MAC] = &in.IoT[i]
 	}
 	for _, ri := range in.Routers {
-		r := Router{ID: ri.ID, Name: ri.Name, CanChange: ri.CanChange, CanSetDomain: ri.CanSetDomain, CanFirewall: ri.CanFirewall, CanSetZone: ri.CanSetZone, Networks: []Net{}, Clients: []Client{}, Snapshot: ri.Snapshot}
+		r := Router{ID: ri.ID, Name: ri.Name, CanChange: ri.CanChange, CanSetDomain: ri.CanSetDomain, CanFirewall: ri.CanFirewall, CanSetZone: ri.CanSetZone,
+			CanForward: ri.CanForward, CanObjects: ri.CanObjects, CanRoute: ri.CanRoute, CanDeleteNetwork: ri.CanDeleteNetwork, Networks: []Net{}, Clients: []Client{}, Snapshot: ri.Snapshot}
 		snap := ri.Snapshot
 		if snap == nil {
 			p.Routers = append(p.Routers, r)
