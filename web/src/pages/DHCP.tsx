@@ -106,6 +106,7 @@ export function DHCP({ tick, user }: { tick: number; user: User }) {
 function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChanged: () => void }) {
   const canRelease = src.can_release && !src.router && user.role !== "viewer";
   const canReserve = !!src.can_reserve && user.role !== "viewer";
+  const canRenew = !!src.can_renew && !src.router && user.role !== "viewer";
   return (
     <section className="card dhcp-server">
       <div className="st-head">
@@ -119,15 +120,15 @@ function Server({ src, user, onChanged }: { src: DHCPSource; user: User; onChang
         </div>
       </div>
       {src.scopes.map((sc) => (
-        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} canReserve={canReserve} isAdmin={user.role === "admin"} onChanged={onChanged} />
+        <Scope key={sc.id} sc={sc} src={src} leases={src.leases.filter((l) => l.scope === sc.id)} canRelease={canRelease} canReserve={canReserve} canRenew={canRenew} isAdmin={user.role === "admin"} onChanged={onChanged} />
       ))}
       {src.scopes.length === 0 && <p className="muted">This server has no IPv4 scopes.</p>}
     </section>
   );
 }
 
-function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: {
-  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; canReserve: boolean; isAdmin: boolean; onChanged: () => void;
+function Scope({ sc, src, leases, canRelease, canReserve, canRenew, isAdmin, onChanged }: {
+  sc: DHCPScope; src: DHCPSource; leases: DHCPLease[]; canRelease: boolean; canReserve: boolean; canRenew: boolean; isAdmin: boolean; onChanged: () => void;
 }) {
   const [view, setView] = useState<"leases" | "free">("leases");
   const [q, setQ] = useState("");
@@ -179,6 +180,22 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
     } catch (e) {
       setFormErr((e as Error).message);
       setRplan(null);
+    }
+    setBusy(false);
+  };
+  const renew = async (ips: string[]) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await api<{ ok: boolean; results: ReleaseResult[] }>("POST", "/api/dhcp/renew", { id: src.id, ips });
+      const bad = r.results.filter((x) => !x.ok);
+      setNote(bad.length
+        ? { ok: false, text: `${r.results.length - bad.length} renewed; ${bad.map((b) => `${b.ip}: ${b.error}`).join("; ")}` }
+        : { ok: true, text: `Renewed ${r.results.length} lease${r.results.length === 1 ? "" : "s"}: ${r.results.map((x) => x.ip).join(", ")}. The full lease time runs again from now.` });
+      setSel(new Set());
+      onChanged();
+    } catch (e) {
+      setNote({ ok: false, text: (e as Error).message });
     }
     setBusy(false);
   };
@@ -241,6 +258,9 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
           <button role="tab" aria-selected={view === "free"} className={view === "free" ? "on" : ""} onClick={() => setView("free")}>Free addresses ({sc.usage.free})</button>
         </div>
         <input placeholder={view === "leases" ? "Search IP, MAC or name" : "Search free addresses"} value={q} onChange={(e) => setQ(e.target.value)} />
+        {view === "leases" && canRenew && isAdmin && sel.size > 0 && (
+          <button disabled={busy} onClick={() => renew([...sel])}>Renew {sel.size} selected</button>
+        )}
         {view === "leases" && canRelease && isAdmin && sel.size > 0 && (
           <button className="primary" onClick={() => preview([...sel])}>Release {sel.size} selected…</button>
         )}
@@ -252,15 +272,15 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
           <table className="compact dhcp-table">
             <thead>
               <tr>
-                {canRelease && isAdmin && <th aria-label="Select" />}
+                {(canRelease || canRenew) && isAdmin && <th aria-label="Select" />}
                 <th>Address</th><th>Device</th><th className="hide-sm">MAC</th><th>Lease</th><th>Status</th>
-                {((canRelease || canReserve) && isAdmin) && <th />}
+                {((canRelease || canReserve || canRenew) && isAdmin) && <th />}
               </tr>
             </thead>
             <tbody>
               {rows.map((l) => (
                 <tr key={l.ip} className={sel.has(l.ip) ? "sel" : ""}>
-                  {canRelease && isAdmin && (
+                  {(canRelease || canRenew) && isAdmin && (
                     <td>{!l.reservation && <input type="checkbox" checked={sel.has(l.ip)} onChange={() => toggle(l.ip)} aria-label={`Select ${l.ip}`} />}</td>
                   )}
                   <td className="mono">{l.ip}</td>
@@ -279,8 +299,9 @@ function Scope({ sc, src, leases, canRelease, canReserve, isAdmin, onChanged }: 
                           ? <span className="pill" title="The lease is active; no router or switch NCC reads reports this device">leased</span>
                           : <span className="pill">not seen</span>}
                   </td>
-                  {(canRelease || canReserve) && isAdmin && (
+                  {(canRelease || canReserve || canRenew) && isAdmin && (
                     <td className="actions">
+                      {!l.reservation && canRenew && <button className="link" disabled={busy} title="Start the lease's full term again from now" onClick={() => renew([l.ip])}>Renew</button>}
                       {!l.reservation && canReserve && l.mac && <button className="link" onClick={() => openReserve(l.ip, l.mac!, l.known_as || l.hostname || "")}>Reserve</button>}
                       {!l.reservation && canRelease && <button className="link" onClick={() => preview([l.ip])}>Release</button>}
                     </td>

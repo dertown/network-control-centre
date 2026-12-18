@@ -162,7 +162,7 @@ func (Provider) Read(ctx context.Context, s dhcp.Server, creds map[string]string
 		}
 		subnets = append(subnets, sn.Subnet4...)
 	}
-	inv := &dhcp.Inventory{CanRelease: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
+	inv := &dhcp.Inventory{CanRelease: true, CanRenew: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
 	reserved := map[string]bool{}
 	for _, sn := range subnets {
 		p, err := netip.ParsePrefix(sn.Subnet)
@@ -200,7 +200,7 @@ func (Provider) Read(ctx context.Context, s dhcp.Server, creds map[string]string
 	}
 	rawLeases, err := call(ctx, s, creds, "lease4-get-all", nil)
 	if err != nil {
-		inv.CanRelease = false
+		inv.CanRelease, inv.CanRenew = false, false
 		inv.Warnings = append(inv.Warnings, err.Error())
 		return inv, nil
 	}
@@ -260,4 +260,37 @@ func (Provider) Release(ctx context.Context, s dhcp.Server, creds map[string]str
 		out = append(out, r)
 	}
 	return out
+}
+
+// Renew implements dhcp.Renewer: it reads the lease with lease4-get and writes it back with
+// lease4-update and a fresh client-last-transmission time, so the whole valid lifetime runs
+// again from now. Every other field is kept as the server had it.
+func (Provider) Renew(ctx context.Context, s dhcp.Server, creds map[string]string, leases []dhcp.Lease) []dhcp.Result {
+	out := make([]dhcp.Result, 0, len(leases))
+	for _, l := range leases {
+		err := renewOne(ctx, s, creds, l.IP)
+		r := dhcp.Result{IP: l.IP, OK: err == nil}
+		if err != nil {
+			r.Error = err.Error()
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func renewOne(ctx context.Context, s dhcp.Server, creds map[string]string, ip string) error {
+	raw, err := call(ctx, s, creds, "lease4-get", map[string]any{"ip-address": ip})
+	if err != nil {
+		return err
+	}
+	var lease map[string]any
+	if err := json.Unmarshal(raw, &lease); err != nil || lease == nil {
+		return fmt.Errorf("kea: unexpected lease4-get answer for %s", ip)
+	}
+	if st, _ := lease["state"].(float64); st != 0 {
+		return fmt.Errorf("%s is not an active lease", ip)
+	}
+	lease["cltt"] = time.Now().Unix()
+	_, err = call(ctx, s, creds, "lease4-update", lease)
+	return err
 }

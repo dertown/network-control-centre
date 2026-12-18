@@ -42,7 +42,7 @@ func TestExtrasCoverEverythingNCCKnows(t *testing.T) {
 		{"dhcp.Scope", reflect.TypeOf(dhcp.Scope{}), reflect.TypeOf(dhcp.Scope{}), nil},
 		{"dhcp.Lease", reflect.TypeOf(dhcp.Lease{}), reflect.TypeOf(dhcp.Lease{}), nil},
 		{"dhcp.Inventory", reflect.TypeOf(dhcp.Inventory{}), reflect.TypeOf(DHCPView{}), map[string]string{
-			"taken_at": "age", "can_release": "NCC capability, not network state", "can_reserve": "NCC capability, not network state",
+			"taken_at": "age", "can_release": "NCC capability, not network state", "can_reserve": "NCC capability, not network state", "can_renew": "NCC capability, not network state",
 			"scopes": "leases", "leases": "leases"}}, // scopes and leases are sent under the same names
 		{"core.Host", reflect.TypeOf(core.Host{}), reflect.TypeOf(HostView{}), map[string]string{
 			"approved_by": "a person's name", "approved_at": "not needed"}},

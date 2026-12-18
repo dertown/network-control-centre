@@ -188,6 +188,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/dhcp", v(s.listDHCP))
 	mux.Handle("POST /api/dhcp/release/plan", o(s.dhcpReleasePlan))
 	mux.Handle("POST /api/dhcp/release", a(s.dhcpRelease))
+	mux.Handle("POST /api/dhcp/renew", a(s.dhcpRenew))
 	mux.Handle("POST /api/dhcp/reserve/plan", o(s.dhcpReservePlan))
 	mux.Handle("POST /api/dhcp/reserve", a(s.dhcpReserve))
 	mux.Handle("GET /api/hosts", v(s.listHosts))
