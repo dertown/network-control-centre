@@ -30,6 +30,17 @@ type rawFirewallGroup struct {
 	Members []string `json:"group_members"`
 }
 
+type rawRoute struct {
+	ID       string  `json:"_id"`
+	Name     string  `json:"name"`
+	Enabled  *bool   `json:"enabled"`
+	Type     string  `json:"type"` // static-route | ...
+	Network  string  `json:"static-route_network"`
+	RType    string  `json:"static-route_type"` // nexthop-route | interface-route | blackhole
+	NextHop  string  `json:"static-route_nexthop"`
+	Distance flexInt `json:"static-route_distance"`
+}
+
 type rawPolicyEndpoint struct {
 	ZoneID             string   `json:"zone_id"`
 	MatchingTarget     string   `json:"matching_target"`      // ANY | IP | NETWORK | CLIENT | REGION | WEB | APP | APP_CATEGORY
@@ -121,6 +132,7 @@ type firewallData struct {
 	PoliciesKnown bool
 	Rules         []rawFirewallRule
 	Forwards      []rawPortForward
+	Routes        []rawRoute
 	Notes         []string
 }
 
@@ -159,13 +171,16 @@ func collectFirewall(ctx context.Context, c *client) *firewallData {
 	if fw.Forwards, err = getList[rawPortForward](ctx, c, "rest/portforward"); err != nil && !notFound(err) {
 		fw.Notes = append(fw.Notes, refused("port forward", err))
 	}
+	if fw.Routes, err = getList[rawRoute](ctx, c, "rest/routing"); err != nil && !notFound(err) {
+		fw.Notes = append(fw.Notes, refused("static route", err))
+	}
 	return fw
 }
 
 // BuildFirewall turns the raw firewall configuration into NCC's model, naming the zones,
 // networks, groups and clients that rules refer to.
 func BuildFirewall(target string, fw *firewallData, cfg *siteConfig, clients []rawClient) *inv.Firewall {
-	out := &inv.Firewall{Target: target, Rules: []inv.FirewallRule{}, Forwards: []inv.PortForward{}}
+	out := &inv.Firewall{Target: target, Rules: []inv.FirewallRule{}, Forwards: []inv.PortForward{}, Groups: []inv.FirewallGroup{}, Routes: []inv.StaticRoute{}}
 	if fw == nil {
 		return out
 	}
@@ -212,6 +227,47 @@ func BuildFirewall(target string, fw *firewallData, cfg *siteConfig, clients []r
 	for _, f := range fw.Forwards {
 		out.Forwards = append(out.Forwards, nm.forward(target, f))
 	}
+	for _, r := range fw.Routes {
+		if r.Type != "" && r.Type != "static-route" {
+			continue
+		}
+		rt := inv.StaticRoute{ID: r.ID, Name: firstNonEmpty(r.Name, "(unnamed)"), Enabled: r.Enabled == nil || *r.Enabled,
+			Network: r.Network, NextHop: r.NextHop, Distance: int(r.Distance), Target: target}
+		switch r.RType {
+		case "blackhole":
+			rt.Type = "blackhole"
+		case "interface-route":
+			rt.Type = "interface"
+		default:
+			rt.Type = "nexthop"
+		}
+		out.Routes = append(out.Routes, rt)
+	}
+	for _, g := range fw.Groups {
+		typ := "address"
+		switch g.Type {
+		case "port-group":
+			typ = "port"
+		case "address-group":
+		default:
+			continue // IPv6 groups are left to the console
+		}
+		fg := inv.FirewallGroup{ID: g.ID, Name: g.Name, Type: typ, Members: append([]string{}, g.Members...), Target: target}
+		for _, r := range out.Rules {
+			if r.Source.GroupID == g.ID || r.Destination.GroupID == g.ID || r.Source.PortGroup == g.ID || r.Destination.PortGroup == g.ID {
+				fg.UsedBy = append(fg.UsedBy, "rule “"+r.Name+"”")
+			}
+		}
+		for _, f := range fw.Forwards {
+			if f.SrcLimiting && f.SrcGroupID == g.ID {
+				fg.UsedBy = append(fg.UsedBy, "port forward “"+f.Name+"”")
+			}
+		}
+		out.Groups = append(out.Groups, fg)
+	}
+	sort.SliceStable(out.Groups, func(i, j int) bool {
+		return strings.ToLower(out.Groups[i].Name) < strings.ToLower(out.Groups[j].Name)
+	})
 	sort.SliceStable(out.Forwards, func(i, j int) bool {
 		return strings.ToLower(out.Forwards[i].Name) < strings.ToLower(out.Forwards[j].Name)
 	})
@@ -299,12 +355,17 @@ func (nm *fwNames) endpoint(e rawPolicyEndpoint) inv.FirewallEndpoint {
 	if out.Zone == "" && e.ZoneID != "" {
 		out.Zone = "zone " + e.ZoneID
 	}
+	out.AddrKind, out.PortKind = "other", "any"
 	switch strings.ToUpper(e.MatchingTarget) {
+	case "ANY", "":
+		out.AddrKind = "any"
 	case "IP":
 		if strings.EqualFold(e.MatchingTargetType, "OBJECT") && e.IPGroupID != "" {
 			out.Match = nm.group(e.IPGroupID)
+			out.AddrKind, out.GroupID = "group", e.IPGroupID
 		} else if s := list(e.IPs, nil); s != "" {
 			out.Match = s
+			out.AddrKind, out.IPs = "ips", e.IPs
 		}
 		out.Negate = e.MatchOppositeIPs
 	case "NETWORK":
@@ -328,8 +389,10 @@ func (nm *fwNames) endpoint(e rawPolicyEndpoint) inv.FirewallEndpoint {
 	switch strings.ToUpper(e.PortMatchingType) {
 	case "SPECIFIC":
 		out.Port = strings.TrimSpace(e.Port)
+		out.PortKind, out.Ports = "ports", out.Port
 	case "OBJECT":
 		out.Port = nm.portGroup(e.PortGroupID)
+		out.PortKind, out.PortGroup = "group", e.PortGroupID
 	}
 	if out.Port != "" && e.MatchOppositePorts {
 		out.Port = "not " + out.Port

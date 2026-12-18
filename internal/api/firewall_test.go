@@ -13,6 +13,8 @@ type firewallView struct {
 	Writable   bool  `json:"writable"`
 	CanCreate  bool  `json:"can_create"`
 	CanForward bool  `json:"can_forward"`
+	CanObjects bool  `json:"can_objects"`
+	CanRoute   bool  `json:"can_route"`
 }
 
 type firewallPlan struct {
@@ -226,6 +228,113 @@ func TestPortForwardEdit(t *testing.T) {
 	}
 	w := strings.Join(lab.Writes(), "\n")
 	for _, want := range []string{"PUT portforward/pf_game", "POST portforward/", "DELETE portforward/pf_plex"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("writes missing %q:\n%s", want, w)
+		}
+	}
+}
+
+func TestFirewallRuleEndpointsObjectsAndRoutes(t *testing.T) {
+	c, lab, id, done := vlanSetup(t, "ncc")
+	defer done()
+	v := firewallOf(t, c)
+	if !v.CanObjects || !v.CanRoute || len(v.Groups) != 3 || len(v.Routes) != 2 {
+		t.Fatalf("view: objects %v route %v, %d groups, %d routes", v.CanObjects, v.CanRoute, len(v.Groups), len(v.Routes))
+	}
+	plan := func(body map[string]any, want int) firewallPlan {
+		t.Helper()
+		body["target_id"] = id
+		var p firewallPlan
+		if code := c.do("POST", "/api/firewall/plan", body, &p); code != want {
+			t.Fatalf("plan %v: %d (want %d)", body, code, want)
+		}
+		return p
+	}
+	apply := func(body map[string]any) {
+		t.Helper()
+		body["target_id"] = id
+		if code := c.do("POST", "/api/firewall/apply", body, nil); code != 200 {
+			t.Fatalf("apply %v: %d", body, code)
+		}
+		pollUntil(c, id)
+	}
+
+	// rule: protocol, zones, addresses and ports
+	plan(map[string]any{"rule_id": "fp_iot_block", "protocol": "icmpx"}, 400)
+	plan(map[string]any{"rule_id": "fp_iot_block", "destination": map[string]any{"port_mode": "ports", "ports": "22"}}, 400) // protocol is all
+	plan(map[string]any{"rule_id": "fp_iot_block", "protocol": "tcp", "destination": map[string]any{"zone_id": "nope"}}, 400)
+	plan(map[string]any{"rule_id": "fp_iot_block", "protocol": "tcp", "destination": map[string]any{"addr_mode": "ips", "ips": []string{"not-an-ip"}}}, 400)
+	plan(map[string]any{"rule_id": "fp_iot_block", "protocol": "tcp", "destination": map[string]any{"port_mode": "group", "port_group_id": "fg_office"}}, 400) // address object
+	p := plan(map[string]any{"rule_id": "fp_iot_block", "protocol": "tcp",
+		"destination": map[string]any{"zone_id": "z_dmz", "addr_mode": "ips", "ips": []string{"192.168.50.10", "192.168.50.0/28"}, "port_mode": "group", "port_group_id": "fg_web"}}, 200)
+	if len(p.Changes) != 4 || len(lab.Writes()) != 0 {
+		t.Fatalf("plan: %+v writes %v", p, lab.Writes())
+	}
+	apply(map[string]any{"rule_id": "fp_iot_block", "protocol": "tcp",
+		"destination": map[string]any{"zone_id": "z_dmz", "addr_mode": "ips", "ips": []string{"192.168.50.10"}, "port_mode": "group", "port_group_id": "fg_web"}})
+	r, _ := fwRule(firewallOf(t, c), "fp_iot_block")
+	if r.Protocol != "TCP" || r.Destination.ZoneID != "z_dmz" || r.Destination.Match != "192.168.50.10" || r.Destination.PortKind != "group" || r.Destination.PortGroup != "fg_web" || r.Source.ZoneID != "z_iot" || !r.Logging {
+		t.Fatalf("rule after edit: %+v", r)
+	}
+	// back to any address and port, keeping the rest of the policy
+	apply(map[string]any{"rule_id": "fp_iot_block", "destination": map[string]any{"addr_mode": "any", "port_mode": "any"}})
+	if r, _ = fwRule(firewallOf(t, c), "fp_iot_block"); r.Destination.AddrKind != "any" || r.Destination.PortKind != "any" || r.Protocol != "TCP" {
+		t.Fatalf("rule after reset: %+v", r)
+	}
+
+	// objects
+	plan(map[string]any{"group_id": "fg_dns", "delete": true}, 400)                                                // used by Allow IoT DNS
+	plan(map[string]any{"group": map[string]any{"name": "Web", "type": "port", "members": []string{"8080"}}}, 400) // duplicate name
+	plan(map[string]any{"group": map[string]any{"name": "Bad", "type": "port", "members": []string{"99999"}}}, 400)
+	plan(map[string]any{"group": map[string]any{"name": "Bad", "type": "address", "members": []string{"nope"}}}, 400)
+	plan(map[string]any{"group_id": "fg_web", "group": map[string]any{"name": "Web", "type": "address", "members": []string{"10.0.0.1"}}}, 400) // type change
+	if p = plan(map[string]any{"group_id": "fg_web", "group": map[string]any{"name": "Web", "type": "port", "members": []string{"80", "443", "8443"}}}, 200); len(p.Warnings) == 0 {
+		t.Errorf("editing a used object should warn: %+v", p)
+	}
+	apply(map[string]any{"group": map[string]any{"name": "Admin ports", "type": "port", "members": []string{"22", "8000-8100"}}})
+	apply(map[string]any{"group_id": "fg_web", "group": map[string]any{"name": "Web", "type": "port", "members": []string{"80", "443", "8443"}}})
+	v = firewallOf(t, c)
+	var admin string
+	for _, g := range v.Groups {
+		if g.Name == "Admin ports" {
+			admin = g.ID
+		}
+		if g.ID == "fg_web" && len(g.Members) != 3 {
+			t.Errorf("web object: %+v", g)
+		}
+	}
+	if admin == "" {
+		t.Fatal("new object missing")
+	}
+	apply(map[string]any{"group_id": admin, "delete": true})
+
+	// static routes
+	plan(map[string]any{"route": map[string]any{"name": "x", "network": "10.0.0.1/24", "type": "nexthop", "next_hop": "192.168.1.2", "enabled": true}}, 400) // host bits
+	plan(map[string]any{"route": map[string]any{"name": "x", "network": "10.0.0.0/24", "type": "nexthop", "next_hop": "10.0.0.2", "enabled": true}}, 400)    // hop inside
+	plan(map[string]any{"route": map[string]any{"name": "x", "network": "10.0.0.0/24", "type": "nexthop", "next_hop": "nope", "enabled": true}}, 400)
+	plan(map[string]any{"route": map[string]any{"name": "x", "network": "10.0.0.0/24", "type": "nexthop", "next_hop": "192.168.1.2", "distance": 300, "enabled": true}}, 400)
+	if p = plan(map[string]any{"route": map[string]any{"name": "Drop", "network": "172.16.0.0/12", "type": "blackhole", "enabled": true}}, 200); len(p.Warnings) == 0 {
+		t.Errorf("blackhole should warn: %+v", p)
+	}
+	apply(map[string]any{"route": map[string]any{"name": "Office", "network": "10.50.0.0/16", "type": "nexthop", "next_hop": "192.168.1.2", "distance": 5, "enabled": true}})
+	apply(map[string]any{"route_id": "rt_block", "route": map[string]any{"name": "Block test range", "network": "198.18.0.0/15", "type": "blackhole", "distance": 1, "enabled": true}})
+	apply(map[string]any{"route_id": "rt_lab", "delete": true})
+	v = firewallOf(t, c)
+	byName := map[string]inventory.StaticRoute{}
+	for _, r := range v.Routes {
+		byName[r.Name] = r
+	}
+	if o := byName["Office"]; o.NextHop != "192.168.1.2" || o.Distance != 5 || o.Type != "nexthop" || !o.Enabled {
+		t.Errorf("office: %+v", o)
+	}
+	if b := byName["Block test range"]; !b.Enabled || b.Type != "blackhole" {
+		t.Errorf("block: %+v", b)
+	}
+	if _, ok := byName["Lab network via NAS"]; ok || len(v.Routes) != 2 {
+		t.Errorf("routes: %+v", v.Routes)
+	}
+	w := strings.Join(lab.Writes(), "\n")
+	for _, want := range []string{"POST firewallgroup/", "PUT firewallgroup/fg_web", "DELETE firewallgroup/fg_new_", "POST routing/", "PUT routing/rt_block", "DELETE routing/rt_lab"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("writes missing %q:\n%s", want, w)
 		}

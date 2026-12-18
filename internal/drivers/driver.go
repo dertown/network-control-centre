@@ -219,6 +219,24 @@ type FirewallRuleChange struct {
 	// Action is allow, block or reject.
 	Action  *string `json:"action,omitempty"`
 	Logging *bool   `json:"logging,omitempty"`
+	// Protocol is all, tcp, udp, tcp_udp or icmp (zone policies only).
+	Protocol *string `json:"protocol,omitempty"`
+	// Source and Destination change the zone, addresses and ports a zone policy matches.
+	Source      *EndpointChange `json:"source,omitempty"`
+	Destination *EndpointChange `json:"destination,omitempty"`
+}
+
+// EndpointChange changes one end of a zone policy. Empty fields are left as they are.
+type EndpointChange struct {
+	ZoneID string `json:"zone_id,omitempty"`
+	// AddrMode is any, ips or group; empty keeps the current match (also networks, clients...).
+	AddrMode  string   `json:"addr_mode,omitempty"`
+	IPs       []string `json:"ips,omitempty"`
+	IPGroupID string   `json:"ip_group_id,omitempty"`
+	// PortMode is any, ports or group; empty keeps the current ports.
+	PortMode    string `json:"port_mode,omitempty"`
+	Ports       string `json:"ports,omitempty"`
+	PortGroupID string `json:"port_group_id,omitempty"`
 }
 
 // NewFirewallPolicy is a zone policy to create: traffic from one zone to another, any source
@@ -273,4 +291,37 @@ type PortForwardWriter interface {
 type NetworkDeleter interface {
 	// DeleteNetwork removes the network with id networkID.
 	DeleteNetwork(ctx context.Context, t Target, creds vault.Secret, networkID string) error
+}
+
+// FirewallGroupSpec is an address or port object.
+type FirewallGroupSpec struct {
+	Name string `json:"name"`
+	// Type is address or port; it cannot change after the group is made.
+	Type    string   `json:"type"`
+	Members []string `json:"members"`
+}
+
+// FirewallGroupWriter is a driver that can add, change and remove address and port objects.
+type FirewallGroupWriter interface {
+	CreateFirewallGroup(ctx context.Context, t Target, creds vault.Secret, g FirewallGroupSpec) error
+	UpdateFirewallGroup(ctx context.Context, t Target, creds vault.Secret, id string, g FirewallGroupSpec) error
+	DeleteFirewallGroup(ctx context.Context, t Target, creds vault.Secret, id string) error
+}
+
+// StaticRouteSpec is a static route to create or change.
+type StaticRouteSpec struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	Network string `json:"network"`
+	// Type is nexthop or blackhole.
+	Type     string `json:"type"`
+	NextHop  string `json:"next_hop,omitempty"`
+	Distance int    `json:"distance"`
+}
+
+// RouteWriter is a driver that can add, change and remove static routes.
+type RouteWriter interface {
+	CreateRoute(ctx context.Context, t Target, creds vault.Secret, r StaticRouteSpec) error
+	UpdateRoute(ctx context.Context, t Target, creds vault.Secret, id string, r StaticRouteSpec) error
+	DeleteRoute(ctx context.Context, t Target, creds vault.Secret, id string) error
 }

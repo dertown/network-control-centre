@@ -81,6 +81,11 @@ var RestFirewallRule []byte
 //go:embed rest_portforward.json
 var RestPortForward []byte
 
+// RestRouting is a recorded rest/routing response: two static routes, one off.
+//
+//go:embed rest_routing.json
+var RestRouting []byte
+
 // TrafficV2 is a recorded UniFi Network 9+ v2 traffic API response (per-client
 // application usage). A console with this API answers the legacy DPI calls with no rows.
 //
@@ -380,12 +385,25 @@ func unifiWithClients(loops bool, extra []map[string]any) (http.Handler, *uState
 	mux.HandleFunc("POST /proxy/network/v2/api/site/default/firewall-policies", canWrite(st.changePolicy))
 	mux.HandleFunc("PUT /proxy/network/v2/api/site/default/firewall-policies/{id}", canWrite(st.changePolicy))
 	mux.HandleFunc("DELETE /proxy/network/v2/api/site/default/firewall-policies/{id}", canWrite(st.changePolicy))
-	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallgroup", serve(RestFirewallGroup))
+	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallgroup", dyn(func(s *uState) []map[string]any { return s.groups }))
+	mux.HandleFunc("GET /proxy/network/api/s/default/rest/routing", dyn(func(s *uState) []map[string]any { return s.routes }))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/firewallrule", serve(RestFirewallRule))
 	mux.HandleFunc("GET /proxy/network/api/s/default/rest/portforward", dyn(func(s *uState) []map[string]any { return s.forwards }))
-	mux.HandleFunc("POST /proxy/network/api/s/default/rest/portforward", canWrite(st.changeForward))
-	mux.HandleFunc("PUT /proxy/network/api/s/default/rest/portforward/{id}", canWrite(st.changeForward))
-	mux.HandleFunc("DELETE /proxy/network/api/s/default/rest/portforward/{id}", canWrite(st.changeForward))
+	for _, l := range []struct {
+		path, prefix string
+		list         func() *[]map[string]any
+		must         []string
+	}{
+		{"portforward", "pf_new_", func() *[]map[string]any { return &st.forwards }, []string{"name", "fwd", "dst_port"}},
+		{"firewallgroup", "fg_new_", func() *[]map[string]any { return &st.groups }, []string{"name", "group_type"}},
+		{"routing", "rt_new_", func() *[]map[string]any { return &st.routes }, []string{"name", "static-route_network"}},
+	} {
+		h := canWrite(st.changeList(l.list, l.path, l.prefix, l.must...))
+		base := "/proxy/network/api/s/default/rest/" + l.path
+		mux.HandleFunc("POST "+base, h)
+		mux.HandleFunc("PUT "+base+"/{id}", h)
+		mux.HandleFunc("DELETE "+base+"/{id}", h)
+	}
 	return mux, st
 }
 

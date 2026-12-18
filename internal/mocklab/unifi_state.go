@@ -24,6 +24,8 @@ type uState struct {
 	zones []map[string]any
 	// forwards are the port forwards (rest/portforward).
 	forwards []map[string]any
+	groups   []map[string]any
+	routes   []map[string]any
 	devices  []map[string]any
 	clients  []map[string]any
 	users    map[string]map[string]any // by MAC
@@ -47,7 +49,7 @@ func dataOf(b []byte) []map[string]any {
 }
 
 func newUState(devices []byte) *uState {
-	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), forwards: dataOf(RestPortForward), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
+	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), forwards: dataOf(RestPortForward), groups: dataOf(RestFirewallGroup), routes: dataOf(RestRouting), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
 	for _, d := range s.devices {
 		if str(d["_id"]) == "" {
 			d["_id"] = "dev_" + strings.ReplaceAll(strings.ToLower(str(d["mac"])), ":", "")
@@ -609,45 +611,51 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
 }
 
-// changeForward handles POST, PUT and DELETE on rest/portforward: the object is replaced with
-// the body, as the console does.
-func (s *uState) changeForward(w http.ResponseWriter, r *http.Request) {
-	var in map[string]any
-	if r.Method != http.MethodDelete {
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+// changeList returns a handler for POST, PUT and DELETE on a rest list (port forwards, groups,
+// routes): the object is replaced with the body, as the console does. must names the fields a
+// new object needs.
+func (s *uState) changeList(list func() *[]map[string]any, name, idPrefix string, must ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		if r.Method != http.MethodDelete {
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+				return
+			}
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		items := list()
+		id := r.PathValue("id")
+		s.writes = append(s.writes, r.Method+" "+name+"/"+id)
+		if r.Method == http.MethodPost {
+			for _, k := range must {
+				if in[k] == nil || in[k] == "" {
+					apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+					return
+				}
+			}
+			s.nextID++
+			in["_id"] = idPrefix + strconv.Itoa(s.nextID)
+			*items = append(*items, in)
+			_, _ = w.Write(envelope([]any{in}))
 			return
 		}
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	id := r.PathValue("id")
-	s.writes = append(s.writes, r.Method+" portforward/"+id)
-	if r.Method == http.MethodPost {
-		if str(in["name"]) == "" || str(in["fwd"]) == "" || str(in["dst_port"]) == "" {
-			apiErr(w, http.StatusBadRequest, "api.err.InvalidPayload")
+		for i, f := range *items {
+			if str(f["_id"]) != id {
+				continue
+			}
+			if r.Method == http.MethodDelete {
+				*items = append((*items)[:i], (*items)[i+1:]...)
+			} else {
+				in["_id"] = id
+				(*items)[i] = in
+			}
+			_, _ = w.Write(envelope([]any{}))
 			return
 		}
-		s.nextID++
-		in["_id"] = "pf_new_" + strconv.Itoa(s.nextID)
-		s.forwards = append(s.forwards, in)
-		_, _ = w.Write(envelope([]any{in}))
-		return
+		apiErr(w, http.StatusNotFound, "api.err.ObjectNotFound")
 	}
-	for i, f := range s.forwards {
-		if str(f["_id"]) != id {
-			continue
-		}
-		if r.Method == http.MethodDelete {
-			s.forwards = append(s.forwards[:i], s.forwards[i+1:]...)
-		} else {
-			in["_id"] = id
-			s.forwards[i] = in
-		}
-		_, _ = w.Write(envelope([]any{}))
-		return
-	}
-	apiErr(w, http.StatusNotFound, "api.err.ObjectNotFound")
 }
 
 // deleteNetwork handles DELETE on rest/networkconf/{id}. Like the console it refuses a

@@ -29,6 +29,9 @@ type firewallView struct {
 	CanCreate bool `json:"can_create"`
 	// CanForward is set when NCC can add, change and delete port forwards.
 	CanForward bool `json:"can_forward"`
+	// CanObjects and CanRoute are set when NCC can change address and port objects and static routes.
+	CanObjects bool `json:"can_objects"`
+	CanRoute   bool `json:"can_route"`
 }
 
 func (s *Server) firewall(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +60,8 @@ func (s *Server) firewall(w http.ResponseWriter, r *http.Request) {
 			if d, err := drivers.Get(t.Kind); err == nil {
 				_, v.Writable = d.(drivers.FirewallWriter)
 				_, v.CanForward = d.(drivers.PortForwardWriter)
+				_, v.CanObjects = d.(drivers.FirewallGroupWriter)
+				_, v.CanRoute = d.(drivers.RouteWriter)
 				v.CanCreate = v.Writable && v.Mode == inventory.FirewallZones
 			}
 		}
@@ -83,6 +88,17 @@ type firewallIn struct {
 	// Delete removes it.
 	Forward   *drivers.PortForwardSpec `json:"forward,omitempty"`
 	ForwardID string                   `json:"forward_id,omitempty"`
+
+	// Protocol, Source and Destination change what an existing zone policy matches.
+	Protocol    *string                 `json:"protocol,omitempty"`
+	Source      *drivers.EndpointChange `json:"source,omitempty"`
+	Destination *drivers.EndpointChange `json:"destination,omitempty"`
+
+	// Group (with GroupID to change one) and Route (with RouteID) edit objects and static routes.
+	Group   *drivers.FirewallGroupSpec `json:"group,omitempty"`
+	GroupID string                     `json:"group_id,omitempty"`
+	Route   *drivers.StaticRouteSpec   `json:"route,omitempty"`
+	RouteID string                     `json:"route_id,omitempty"`
 }
 
 type firewallChange struct {
@@ -113,6 +129,12 @@ func validAction(a string) bool { return a == "allow" || a == "block" || a == "r
 func planFirewall(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 	if in.Forward != nil || in.ForwardID != "" {
 		return planPortForward(fw, in)
+	}
+	if in.Group != nil || in.GroupID != "" {
+		return planGroup(fw, in)
+	}
+	if in.Route != nil || in.RouteID != "" {
+		return planRoute(fw, in)
 	}
 	if in.New != nil {
 		return planNewPolicy(fw, *in.New)
@@ -177,6 +199,9 @@ func planFirewall(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) 
 	}
 	if in.Logging != nil {
 		add("Logging", onOff(rule.Logging), onOff(*in.Logging))
+	}
+	if err := planRuleEndpoints(fw, rule, in, p, add); err != nil {
+		return nil, err
 	}
 	if len(p.Changes) == 0 {
 		return nil, errors.New("nothing to change")
@@ -295,9 +320,13 @@ func (s *Server) applyFirewall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isFwd := in.Forward != nil || in.ForwardID != ""
+	isGrp := in.Group != nil || in.GroupID != ""
+	isRoute := in.Route != nil || in.RouteID != ""
 	fwr, ok := d.(drivers.FirewallWriter)
 	pfw, okPF := d.(drivers.PortForwardWriter)
-	if (isFwd && !okPF) || (!isFwd && !ok) {
+	gw, okG := d.(drivers.FirewallGroupWriter)
+	rw, okR := d.(drivers.RouteWriter)
+	if (isFwd && !okPF) || (isGrp && !okG) || (isRoute && !okR) || (!isFwd && !isGrp && !isRoute && !ok) {
 		writeErr(w, 501, t.Kind+" connections cannot change firewall rules or port forwards yet")
 		return
 	}
@@ -309,6 +338,18 @@ func (s *Server) applyFirewall(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	switch {
+	case isGrp && in.Delete:
+		err = gw.DeleteFirewallGroup(ctx, devTarget(t), creds, in.GroupID)
+	case isGrp && in.GroupID != "":
+		err = gw.UpdateFirewallGroup(ctx, devTarget(t), creds, in.GroupID, *in.Group)
+	case isGrp:
+		err = gw.CreateFirewallGroup(ctx, devTarget(t), creds, *in.Group)
+	case isRoute && in.Delete:
+		err = rw.DeleteRoute(ctx, devTarget(t), creds, in.RouteID)
+	case isRoute && in.RouteID != "":
+		err = rw.UpdateRoute(ctx, devTarget(t), creds, in.RouteID, *in.Route)
+	case isRoute:
+		err = rw.CreateRoute(ctx, devTarget(t), creds, *in.Route)
 	case isFwd && in.Delete:
 		err = pfw.DeletePortForward(ctx, devTarget(t), creds, in.ForwardID)
 	case isFwd && in.ForwardID != "":
@@ -321,10 +362,11 @@ func (s *Server) applyFirewall(w http.ResponseWriter, r *http.Request) {
 		err = fwr.DeleteFirewallRule(ctx, devTarget(t), creds, fw.Mode, in.RuleID)
 	default:
 		err = fwr.UpdateFirewallRule(ctx, devTarget(t), creds, fw.Mode, in.RuleID,
-			drivers.FirewallRuleChange{Name: in.Name, Description: in.Description, Enabled: in.Enabled, Action: in.Action, Logging: in.Logging})
+			drivers.FirewallRuleChange{Name: in.Name, Description: in.Description, Enabled: in.Enabled, Action: in.Action, Logging: in.Logging,
+				Protocol: in.Protocol, Source: in.Source, Destination: in.Destination})
 	}
 	_ = s.Audit.Record(r.Context(), actor(r), "firewall."+plan.Kind, "firewall/"+t.Name+"/"+plan.Summary,
-		map[string]any{"rule_id": in.RuleID, "forward_id": in.ForwardID, "changes": plan.Changes, "result": errText(err)})
+		map[string]any{"rule_id": in.RuleID, "forward_id": in.ForwardID, "group_id": in.GroupID, "route_id": in.RouteID, "changes": plan.Changes, "result": errText(err)})
 	if err != nil {
 		writeErr(w, 502, err.Error())
 		return

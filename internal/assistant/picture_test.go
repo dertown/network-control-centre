@@ -92,14 +92,14 @@ func TestPictureCoversEverythingTheRouterReads(t *testing.T) {
 	check("Network", reflect.TypeOf(inventory.Network{}), r["networks"].([]any)[0].(map[string]any))
 	check("Client", reflect.TypeOf(inventory.Client{}), r["clients"].([]any)[0].(map[string]any))
 	fw := r["firewall"].(map[string]any)
-	for k, want := range map[string]string{"mode": "mode", "zones": "zones", "rules": "rules", "forwards": "port_forwards", "notes": "notes"} {
+	for k, want := range map[string]string{"mode": "mode", "zones": "zones", "rules": "rules", "forwards": "port_forwards", "groups": "objects", "routes": "static_routes", "notes": "notes"} {
 		if _, ok := fw[want]; !ok {
 			t.Errorf("Firewall.%s (%s) never reaches the assistant", k, want)
 		}
 	}
 	for k := range jsonKeys(reflect.TypeOf(inventory.Firewall{})) {
 		switch k {
-		case "mode", "zones", "rules", "forwards", "notes":
+		case "mode", "zones", "rules", "forwards", "groups", "routes", "notes":
 		default:
 			if skip["Firewall."+k] == "" {
 				t.Errorf("Firewall.%s is neither sent nor skipped", k)
@@ -122,6 +122,8 @@ func snapshotEverything() *inventory.Snapshot {
 		Firewall: &inventory.Firewall{Mode: inventory.FirewallZones, Zones: []inventory.FirewallZone{{Name: "Internal", Key: "internal", Networks: []string{"lan"}}},
 			Rules:    []inventory.FirewallRule{{Name: "Allow all", Enabled: true, Action: "allow"}},
 			Forwards: []inventory.PortForward{{Name: "NAS", Enabled: true, Protocol: "TCP", ExternalPort: "5001", ForwardIP: "10.0.0.60", ForwardPort: "5001"}},
+			Groups:   []inventory.FirewallGroup{{ID: "g1", Name: "Office IPs", Type: "address", Members: []string{"203.0.113.10"}}},
+			Routes:   []inventory.StaticRoute{{ID: "r1", Name: "Lab", Enabled: true, Network: "10.99.0.0/24", Type: "nexthop", NextHop: "10.0.0.50"}},
 			Notes:    []string{"policy list refused"}},
 		WiFi: &inventory.WiFi{SSIDs: []inventory.SSID{{ID: "s1", Name: "Office", Enabled: true, Security: inventory.SecWPA2, NetworkID: "lan"}},
 			Radios: []inventory.Radio{{DeviceID: "ap1", DeviceName: "Lobby AP", Band: "5", Channel: 36}}, Neighbors: []inventory.Neighbor{{BSSID: "aa:bb", Band: "5", Channel: 40}}},

@@ -104,9 +104,66 @@ func applyPolicyChange(p map[string]any, ch drivers.FirewallRuleChange) {
 	if ch.Logging != nil {
 		p["logging"] = *ch.Logging
 	}
+	if ch.Protocol != nil {
+		proto := strings.ToLower(*ch.Protocol)
+		if proto == "" {
+			proto = "all"
+		}
+		p["protocol"] = proto
+	}
+	applyEndpointChange(p, "source", ch.Source)
+	applyEndpointChange(p, "destination", ch.Destination)
+}
+
+// applyEndpointChange sets the zone, address match and ports of one end of a zone policy,
+// leaving everything else on that end (and any match NCC does not edit) as it is.
+func applyEndpointChange(p map[string]any, key string, ch *drivers.EndpointChange) {
+	if ch == nil {
+		return
+	}
+	e, _ := p[key].(map[string]any)
+	if e == nil {
+		e = map[string]any{}
+	}
+	if ch.ZoneID != "" {
+		e["zone_id"] = ch.ZoneID
+	}
+	clear := func(keys ...string) {
+		for _, k := range keys {
+			delete(e, k)
+		}
+	}
+	switch ch.AddrMode {
+	case "any":
+		clear("ips", "ip_group_id", "network_ids", "client_macs", "regions", "web_domains", "app_ids", "app_category_ids")
+		e["matching_target"] = "ANY"
+		delete(e, "matching_target_type")
+		e["match_opposite_ips"] = false
+	case "ips":
+		clear("ip_group_id", "network_ids", "client_macs", "regions", "web_domains", "app_ids", "app_category_ids")
+		e["matching_target"], e["matching_target_type"], e["ips"] = "IP", "SPECIFIC", ch.IPs
+	case "group":
+		clear("ips", "network_ids", "client_macs", "regions", "web_domains", "app_ids", "app_category_ids")
+		e["matching_target"], e["matching_target_type"], e["ip_group_id"] = "IP", "OBJECT", ch.IPGroupID
+	}
+	switch ch.PortMode {
+	case "any":
+		clear("port", "port_group_id")
+		e["port_matching_type"] = "ANY"
+	case "ports":
+		clear("port_group_id")
+		e["port_matching_type"], e["port"] = "SPECIFIC", ch.Ports
+	case "group":
+		clear("port")
+		e["port_matching_type"], e["port_group_id"] = "OBJECT", ch.PortGroupID
+	}
+	p[key] = e
 }
 
 func applyRuleChange(r map[string]any, ch drivers.FirewallRuleChange) {
+	if ch.Protocol != nil {
+		r["protocol"] = strings.ToLower(*ch.Protocol)
+	}
 	if ch.Name != nil {
 		r["name"] = *ch.Name
 	}
