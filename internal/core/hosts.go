@@ -143,6 +143,8 @@ func (p *Poller) recordHosts(ctx context.Context, t *Target, source string, ss [
 	}
 }
 
+// newDeviceEvent journals network.new_device for a MAC seen for the first time (so it reaches
+// the SIEM) and tells the web app through the hub.
 func (p *Poller) newDeviceEvent(ctx context.Context, t *Target, mac string, s sighting) {
 	name := s.Name
 	if name == "" {
@@ -188,8 +190,10 @@ func RandomMAC(mac string) bool {
 	return b&0x02 != 0 && b&0x01 == 0
 }
 
+// hostCols is the column list scanHost reads, in order.
 const hostCols = `mac, ip, name, vendor, network, vlan, wired, source, first_seen, last_seen, ips, approved, approved_by, approved_at, note`
 
+// scanHost reads one network_hosts row into a Host.
 func scanHost(sc interface{ Scan(...any) error }) (*Host, error) {
 	var h Host
 	var first, last, ips string
@@ -208,6 +212,8 @@ func scanHost(sc interface{ Scan(...any) error }) (*Host, error) {
 	return &h, nil
 }
 
+// parseTS reads a stored timestamp in any of the layouts SQLite and NCC wrote, as UTC; the
+// zero time when it matches none.
 func parseTS(s string) time.Time {
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05"} {
 		if t, err := time.Parse(layout, s); err == nil {
