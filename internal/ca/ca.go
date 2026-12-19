@@ -116,6 +116,7 @@ func (c *CA) PEM() string { return c.certPEM }
 
 // ---- keys ----
 
+// generateKey makes a new private key of the named type (rsa-2048/3072/4096, ecdsa-p256/p384).
 func generateKey(kt string) (crypto.Signer, error) {
 	switch kt {
 	case "rsa-2048":
@@ -685,6 +686,7 @@ func fingerprint(der []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+// ipList renders IP addresses as strings.
 func ipList(ips []net.IP) []string {
 	out := make([]string, len(ips))
 	for i, ip := range ips {

@@ -40,11 +40,14 @@ type Provider struct{}
 // Kind implements dhcp.Provider.
 func (Provider) Kind() string { return "pihole" }
 
+// client is a signed-in session with Pi-hole's v6 API.
 type client struct {
 	base, sid string
 	http      *http.Client
 }
 
+// login checks the address, signs in with the password and returns a client holding the session
+// id (empty when Pi-hole has no password set).
 func login(ctx context.Context, s dhcp.Server, creds map[string]string) (*client, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(s.Address), "/"))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
@@ -81,6 +84,8 @@ func (c *client) logout(ctx context.Context) {
 	}
 }
 
+// do sends one JSON request to the API and decodes the answer into out. Pi-hole's error
+// messages (and hints) are turned into errors; a 404 on /auth means a pre-v6 Pi-hole.
 func (c *client) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -131,6 +136,7 @@ func (c *client) do(ctx context.Context, method, path string, body, out any) err
 	return nil
 }
 
+// dhcpConfig is the DHCP part of Pi-hole's configuration.
 type dhcpConfig struct {
 	Config struct {
 		DHCP struct {
@@ -145,6 +151,7 @@ type dhcpConfig struct {
 	} `json:"config"`
 }
 
+// leaseList is the answer of the DHCP leases endpoint.
 type leaseList struct {
 	Leases []struct {
 		Expires  int64  `json:"expires"` // unix seconds; 0 = infinite

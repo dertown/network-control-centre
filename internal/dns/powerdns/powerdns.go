@@ -50,11 +50,15 @@ type Provider struct{}
 // Kind implements dns.Provider.
 func (Provider) Kind() string { return "powerdns" }
 
+// api is a client for one PowerDNS server: the API base URL (including the server id), the
+// key and the HTTP client.
 type api struct {
 	base, sid, key string
 	http           *http.Client
 }
 
+// newAPI checks the address and key and builds the client. The address may already end in
+// /api or /api/v1, and the server id defaults to "localhost".
 func newAPI(s dns.Server, creds map[string]string) (*api, error) {
 	if creds["api_key"] == "" {
 		return nil, errors.New("powerdns: api_key is missing from the vault entry")
@@ -73,6 +77,8 @@ func newAPI(s dns.Server, creds map[string]string) (*api, error) {
 	return &api{base: u.String() + "/api/v1/servers/" + url.PathEscape(sid), sid: sid, key: creds["api_key"], http: hc}, nil
 }
 
+// do sends one JSON request with the API key and decodes the answer into out (when given).
+// Non-2xx answers come back as *httpError carrying PowerDNS's own error message.
 func (a *api) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -120,6 +126,7 @@ type httpError struct {
 	Msg          string
 }
 
+// Error describes the failed request, status and PowerDNS's message.
 func (e *httpError) Error() string {
 	path := e.Path
 	if path == "" {
@@ -128,6 +135,7 @@ func (e *httpError) Error() string {
 	return fmt.Sprintf("powerdns: %s %s: HTTP %d: %s", e.Method, path, e.Status, e.Msg)
 }
 
+// pdnsZone is a zone as the API returns it (with rrsets when fetched singly).
 type pdnsZone struct {
 	ID     string      `json:"id"`
 	Name   string      `json:"name"`
@@ -136,11 +144,13 @@ type pdnsZone struct {
 	RRSets []pdnsRRSet `json:"rrsets,omitempty"`
 }
 
+// pdnsRecord is one record's content and whether it is disabled.
 type pdnsRecord struct {
 	Content  string `json:"content"`
 	Disabled bool   `json:"disabled"`
 }
 
+// pdnsRRSet is a record set; ChangeType (REPLACE or DELETE) is set when patching.
 type pdnsRRSet struct {
 	Name       string       `json:"name"`
 	Type       string       `json:"type"`
@@ -198,6 +208,7 @@ func (Provider) Check(ctx context.Context, s dns.Server, creds map[string]string
 	return nil
 }
 
+// zonePath is the API path of a zone, with its name made fully qualified and escaped.
 func zonePath(zone string) string { return "/zones/" + url.PathEscape(dns.FQDN(zone)) }
 
 // ListRecords implements dns.Provider.

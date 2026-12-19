@@ -2,6 +2,7 @@ package powerdns
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -106,5 +107,132 @@ func TestStripPort(t *testing.T) {
 		if got := StripPort(in); got != want {
 			t.Errorf("StripPort(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// fakeAuth is a small PowerDNS authoritative API: one zone with a record set that can be
+// patched, plus zone creation and deletion.
+type fakeAuth struct {
+	patched map[string]any
+	created map[string]any
+	deleted string
+}
+
+func (f *fakeAuth) handler(t *testing.T) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/servers/localhost")
+		switch {
+		case path == "/zones" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[{"name":"z.lan.","kind":"Native","serial":7},{"name":"a.lan.","kind":"Master","serial":1}]`))
+		case path == "/zones" && r.Method == http.MethodPost:
+			_ = json.NewDecoder(r.Body).Decode(&f.created)
+			if f.created["name"] == "dup.lan." {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"error":"Conflict"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+		case path == "/zones/z.lan." && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"name":"z.lan.","rrsets":[
+				{"name":"www.z.lan.","type":"A","ttl":60,"records":[{"content":"1.2.3.4","disabled":false},{"content":"9.9.9.9","disabled":true}]},
+				{"name":"a.z.lan.","type":"CNAME","ttl":300,"records":[{"content":"www.z.lan.","disabled":false}]},
+				{"name":"a.z.lan.","type":"A","ttl":300,"records":[{"content":"5.6.7.8"}]}]}`))
+		case path == "/zones/z.lan." && r.Method == http.MethodPatch:
+			_ = json.NewDecoder(r.Body).Decode(&f.patched)
+			w.WriteHeader(http.StatusNoContent)
+		case path == "/zones/z.lan." && r.Method == http.MethodDelete:
+			f.deleted = path
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"Could not find domain"}`))
+		}
+	})
+}
+
+func TestZonesRecordsAndApply(t *testing.T) {
+	f := &fakeAuth{}
+	srv := httptest.NewServer(f.handler(t))
+	defer srv.Close()
+	s := dns.Server{Address: srv.URL}
+	creds := map[string]string{"api_key": "k"}
+	ctx := context.Background()
+	var p Provider
+
+	zones, err := p.ListZones(ctx, s, creds)
+	if err != nil || len(zones) != 2 || zones[0].Name != "a.lan." || zones[1].Serial != 7 {
+		t.Fatalf("zones sorted by name: %+v %v", zones, err)
+	}
+	rrs, err := p.ListRecords(ctx, s, creds, "z.lan")
+	if err != nil || len(rrs) != 3 {
+		t.Fatalf("records: %+v %v", rrs, err)
+	}
+	// sorted by name then type; disabled records are left out
+	if rrs[0].Type != "A" || rrs[1].Type != "CNAME" || rrs[2].Name != "www.z.lan." || len(rrs[2].Records) != 1 {
+		t.Errorf("records = %+v", rrs)
+	}
+	if _, err := p.ListRecords(ctx, s, creds, "missing.lan."); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
+		t.Errorf("missing zone: %v", err)
+	}
+
+	err = p.Apply(ctx, s, creds, "z.lan.", []dns.Change{
+		{Op: dns.Replace, RRSet: dns.RRSet{Name: "new.z.lan", Type: "cname", Records: []string{"target.example.com"}}},
+		{Op: dns.Delete, RRSet: dns.RRSet{Name: "old.z.lan.", Type: "A"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := f.patched["rrsets"].([]any)
+	rep := sets[0].(map[string]any)
+	if rep["name"] != "new.z.lan." || rep["type"] != "CNAME" || rep["changetype"] != "REPLACE" || rep["ttl"].(float64) != 3600 {
+		t.Errorf("replace = %v", rep)
+	}
+	if rep["records"].([]any)[0].(map[string]any)["content"] != "target.example.com." {
+		t.Errorf("host content should get a trailing dot: %v", rep["records"])
+	}
+	del := sets[1].(map[string]any)
+	if del["changetype"] != "DELETE" || len(del["records"].([]any)) != 0 {
+		t.Errorf("delete = %v", del)
+	}
+
+	if err := p.CreateZone(ctx, s, creds, dns.ZoneSpec{Name: "n.lan", Nameservers: []string{"ns1.n.lan"}}); err != nil {
+		t.Fatal(err)
+	}
+	if f.created["name"] != "n.lan." || f.created["kind"] != "Native" || f.created["nameservers"].([]any)[0] != "ns1.n.lan." {
+		t.Errorf("created = %v", f.created)
+	}
+	if err := p.CreateZone(ctx, s, creds, dns.ZoneSpec{Name: "dup.lan.", Kind: "Master"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("duplicate zone: %v", err)
+	}
+	if err := p.DeleteZone(ctx, s, creds, "z.lan"); err != nil || f.deleted == "" {
+		t.Errorf("delete: %v", err)
+	}
+	// without an API key nothing is sent
+	if _, err := p.ListZones(ctx, s, nil); err == nil {
+		t.Error("missing key must fail")
+	}
+	if err := p.Apply(ctx, dns.Server{Address: "://bad"}, creds, "z.lan.", nil); err == nil {
+		t.Error("bad address must fail")
+	}
+}
+
+func TestCanonicalAndHTTPError(t *testing.T) {
+	for _, tc := range []struct{ typ, in, want string }{
+		{"CNAME", "a.example.com", "a.example.com."},
+		{"CNAME", "a.example.com.", "a.example.com."},
+		{"A", " 1.2.3.4 ", "1.2.3.4"},
+		{"MX", "10 mail.example.com", "10 mail.example.com."},
+		{"TXT", "\"hello\"", "\"hello\""},
+	} {
+		if got := canonical(tc.typ, tc.in); got != tc.want {
+			t.Errorf("canonical(%s,%q) = %q, want %q", tc.typ, tc.in, got, tc.want)
+		}
+	}
+	e := &httpError{Method: "GET", Path: "", Status: 500, Msg: "boom"}
+	if !strings.Contains(e.Error(), "GET /:") || !strings.Contains(e.Error(), "500") || !strings.Contains(e.Error(), "boom") {
+		t.Errorf("Error() = %s", e.Error())
+	}
+	if zonePath("a b.lan") != "/zones/a%20b.lan." {
+		t.Errorf("zonePath = %s", zonePath("a b.lan"))
 	}
 }

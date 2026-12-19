@@ -8,12 +8,16 @@ import (
 	"github.com/dertown/network-control-centre/internal/inventory"
 )
 
+// DeletePlan describes what deleting a network will do: the network itself, the clients
+// currently on it and the warnings to show before the person confirms.
 type DeletePlan struct {
 	Network  inventory.Network `json:"network"`
 	Clients  []string          `json:"clients"`
 	Warnings []string          `json:"warnings"`
 }
 
+// DeleteNetwork refuses networks that must not be deleted (WAN/VPN, the untagged default, or one
+// a Wi-Fi network still uses) and otherwise returns the plan with its warnings.
 func DeleteNetwork(snap *inventory.Snapshot, id string) (*DeletePlan, error) {
 	var n *inventory.Network
 	for i := range snap.Networks {
@@ -49,6 +53,7 @@ func DeleteNetwork(snap *inventory.Snapshot, id string) (*DeletePlan, error) {
 	return p, nil
 }
 
+// sample joins up to n names and adds an ellipsis when the list was cut.
 func sample(names []string, n int) string {
 	if len(names) <= n {
 		return strings.Join(names, ", ")

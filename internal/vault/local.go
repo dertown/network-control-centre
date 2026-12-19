@@ -43,6 +43,7 @@ func NewLocal(db *sql.DB) *Local { return &Local{db: db} }
 // Backend implements Store.
 func (l *Local) Backend() string { return "local" }
 
+// meta reads one vault_meta value (the salt and key check); nil when it is not set yet.
 func (l *Local) meta(ctx context.Context, k string) ([]byte, error) {
 	var v []byte
 	err := l.db.QueryRowContext(ctx, `SELECT v FROM vault_meta WHERE k = ?`, k).Scan(&v)
@@ -52,10 +53,12 @@ func (l *Local) meta(ctx context.Context, k string) ([]byte, error) {
 	return v, err
 }
 
+// derive stretches the passphrase into the key-encryption key with Argon2id.
 func derive(pass string, salt []byte) []byte {
 	return argon2.IDKey([]byte(pass), salt, argonTime, argonMemory, argonThreads, keyLen)
 }
 
+// seal encrypts plain with AES-GCM under key, binding aad, and returns the nonce and ciphertext.
 func seal(key, plain, aad []byte) (nonce, ct []byte, err error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -155,6 +158,7 @@ func (l *Local) Status(ctx context.Context) Status {
 	return Status{Backend: "local", Initialized: salt != nil, Sealed: sealed}
 }
 
+// key returns a copy of the unsealed master key, or ErrSealed.
 func (l *Local) key() ([]byte, error) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
