@@ -52,6 +52,8 @@ var vendors = []vendorEntry{
 	{"snmp-arista", "Arista EOS", "Arista", "switch", "snmp-server community <community> ro (LLDP is on by default).", []string{catalog.GroupSwitch}},
 }
 
+// init registers the generic SNMP device driver and one entry per known vendor (Cisco, Juniper,
+// MikroTik...) in the Settings wizard.
 func init() {
 	snmp := catalog.SNMPFields("", "")
 	role := catalog.Field{Key: OptRole, Label: "It is a", Type: catalog.Select, Store: catalog.StoreOption, Default: "switch", Choices: []catalog.Choice{
@@ -83,6 +85,7 @@ func (Driver) Kind() string { return "snmpnet" }
 // dial is replaced by tests.
 var dial = func(ctx context.Context, cfg snmpnas.Config) (snmpnas.Session, func(), error) { return snmpnas.Dial(ctx, cfg) }
 
+// session opens an SNMP session from the target's address and saved community or SNMPv3 user.
 func session(ctx context.Context, t drivers.Target, creds vault.Secret) (snmpnas.Session, func(), error) {
 	cfg, ok := snmpnas.FromCreds(t.Address, creds)
 	if !ok {
@@ -182,6 +185,7 @@ func column(s snmpnas.Session, base string) map[string]gosnmp.SnmpPDU {
 	return out
 }
 
+// str reads an SNMP value as trimmed text, whatever type the device sent.
 func str(p gosnmp.SnmpPDU) string {
 	switch v := p.Value.(type) {
 	case []byte:
@@ -194,6 +198,7 @@ func str(p gosnmp.SnmpPDU) string {
 	return fmt.Sprint(p.Value)
 }
 
+// num reads an SNMP value as a whole number; text values count as zero.
 func num(p gosnmp.SnmpPDU) int64 {
 	if p.Value == nil {
 		return 0
@@ -237,6 +242,8 @@ var enterprise = map[string]string{
 	"171": "D-Link", "890": "Zyxel", "1916": "Extreme Networks", "1991": "Extreme Networks", "4413": "Ubiquiti (EdgeSwitch)",
 }
 
+// makerFromOID names the manufacturer from the enterprise number in sysObjectID
+// (1.3.6.1.4.1.<number>...), or "" when it is not known.
 func makerFromOID(oid string) string {
 	oid = strings.TrimPrefix(oid, ".")
 	if rest, ok := strings.CutPrefix(oid, "1.3.6.1.4.1."); ok {
@@ -268,6 +275,8 @@ func guessKind(descr, name string) string {
 // more network gear rather than a port with hosts on it.
 const uplinkMACs = 24
 
+// read walks the device's SNMP tables and builds the snapshot: the device itself, its ports and their
+// state, LLDP neighbours, and the MAC and ARP tables that place the clients.
 func read(s snmpnas.Session, t drivers.Target) (*inventory.Snapshot, error) {
 	now := time.Now().UTC()
 	sys, err := s.Get([]string{oidSysDescr, oidSysObjectID, oidSysUpTime, oidSysName, oidLLDPLocCh, oidLLDPLocSub})
@@ -485,6 +494,7 @@ type portInfo struct {
 	ifIdx string
 }
 
+// speedOf is a port's speed in Mbps, zero when the port is unknown.
 func speedOf(p *portInfo) int {
 	if p == nil {
 		return 0
@@ -492,6 +502,7 @@ func speedOf(p *portInfo) int {
 	return p.port.SpeedMbps
 }
 
+// entryFor finds a vendor entry by id.
 func entryFor(id string) (vendorEntry, bool) {
 	for _, v := range vendors {
 		if v.id == id {
@@ -501,6 +512,7 @@ func entryFor(id string) (vendorEntry, bool) {
 	return vendorEntry{}, false
 }
 
+// firstNonEmpty returns the first value that is not blank, trimmed, or "".
 func firstNonEmpty(s ...string) string {
 	for _, x := range s {
 		if x = strings.TrimSpace(x); x != "" {
@@ -510,6 +522,7 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
+// hostOnly strips a scheme and a single :port from an address, leaving the host.
 func hostOnly(addr string) string {
 	a := strings.TrimSpace(addr)
 	if i := strings.Index(a, "://"); i >= 0 {
