@@ -350,6 +350,8 @@ func describeOrder(handed []string, resolvers set) string {
 	return strings.Join(parts, ", ")
 }
 
+// describeHanded says in words which DNS servers DHCP hands to clients on a network: the listed
+// // servers, or the router itself (with its address and the upstreams it forwards to) when none are set.
 func describeHanded(d *inv.NetworkDNS, upstream []string) string {
 	if len(d.Servers) > 0 {
 		out := make([]string, len(d.Servers))
@@ -368,6 +370,8 @@ func describeHanded(d *inv.NetworkDNS, upstream []string) string {
 	return s
 }
 
+// dhcpFix returns the instruction for making resolvers the first DNS servers handed out by DHCP,
+// // plus the URL to open. UniFi routers get click-by-click steps; other routers get generic wording.
 func dhcpFix(rt Router, network string, resolvers []string) (string, string) {
 	want := strings.Join(resolvers, " and ")
 	if rt.Kind == "unifi" {
@@ -544,6 +548,7 @@ func norm(a string) string {
 	return strings.ToLower(h)
 }
 
+// add inserts each non-empty value, normalised with norm.
 func (s set) add(v ...string) {
 	for _, x := range v {
 		if x = norm(x); x != "" {
@@ -552,8 +557,10 @@ func (s set) add(v ...string) {
 	}
 }
 
+// has reports whether v, normalised, is in the set.
 func (s set) has(v string) bool { _, ok := s[norm(v)]; return ok }
 
+// list returns the members sorted: IP addresses in numeric order, anything else alphabetically.
 func (s set) list() []string {
 	out := make([]string, 0, len(s))
 	for k := range s {
@@ -570,6 +577,7 @@ func (s set) list() []string {
 	return out
 }
 
+// names joins the resolvers' display names with commas.
 func names(servers []Resolver) string {
 	var n []string
 	for _, s := range servers {
@@ -578,6 +586,7 @@ func names(servers []Resolver) string {
 	return strings.Join(n, ", ")
 }
 
+// orDefault returns v, or d when v is empty.
 func orDefault(v, d []string) []string {
 	if len(v) == 0 {
 		return d
@@ -585,6 +594,7 @@ func orDefault(v, d []string) []string {
 	return v
 }
 
+// plural renders a count with its noun, adding an "s" unless n is 1 ("1 server", "3 servers").
 func plural(n int, one string) string {
 	if n == 1 {
 		return "1 " + one
