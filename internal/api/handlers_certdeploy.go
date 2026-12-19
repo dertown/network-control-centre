@@ -8,6 +8,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/certdeploy"
 )
 
+// deployReady answers 404 and returns false when certificate deployment is not set up.
 func (s *Server) deployReady(w http.ResponseWriter) bool {
 	if s.Deploy == nil {
 		writeErr(w, 404, "certificate deployment is not set up")
@@ -16,6 +17,8 @@ func (s *Server) deployReady(w http.ResponseWriter) bool {
 	return true
 }
 
+// deployFail maps deployment errors to HTTP: unknown ids to 404, a deployment already running to 409,
+// and everything else through the general error path.
 func (s *Server) deployFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, certdeploy.ErrNotFound):
@@ -27,10 +30,12 @@ func (s *Server) deployFail(w http.ResponseWriter, err error) {
 	}
 }
 
+// deployKinds lists the server types a certificate can be deployed to, with their settings.
 func (s *Server) deployKinds(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, certdeploy.Kinds())
 }
 
+// deployTargets lists the deployment targets with their latest deployment and which credentials are stored.
 func (s *Server) deployTargets(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -57,6 +62,7 @@ type deployTargetIn struct {
 	Clear       []string          `json:"clear_credentials"`
 }
 
+// createDeployTarget adds a server to deploy certificates to, saving any credentials in the vault.
 func (s *Server) createDeployTarget(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -82,6 +88,8 @@ func (s *Server) createDeployTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, t)
 }
 
+// keysOf returns the keys whose values are not empty (the audit log records which credentials were
+// set, never their values).
 func keysOf(m map[string]string) []string {
 	var out []string
 	for k, v := range m {
@@ -92,6 +100,7 @@ func keysOf(m map[string]string) []string {
 	return out
 }
 
+// updateDeployTarget changes a deployment target's settings and credentials.
 func (s *Server) updateDeployTarget(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -126,6 +135,7 @@ func (s *Server) updateDeployTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, t)
 }
 
+// deleteDeployTarget removes a deployment target and its stored credentials.
 func (s *Server) deleteDeployTarget(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -148,6 +158,7 @@ func (s *Server) deleteDeployTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// deployServed connects to the server and reports the certificate it is serving now.
 func (s *Server) deployServed(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -165,6 +176,8 @@ func (s *Server) deployServed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, info)
 }
 
+// deployPlan works out what deploying a certificate to a target would do (files, commands) without
+// changing anything; with connect it also reads the server to show what is there now.
 func (s *Server) deployPlan(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -189,6 +202,8 @@ func (s *Server) deployPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, plan)
 }
 
+// deployRun deploys a certificate to a target and records it in the audit log. accept_fingerprint
+// confirms a host key or certificate seen for the first time.
 func (s *Server) deployRun(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -213,6 +228,7 @@ func (s *Server) deployRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, d)
 }
 
+// deployHistory lists past deployments, newest first, for one target when ?target= is given.
 func (s *Server) deployHistory(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
@@ -230,6 +246,7 @@ func (s *Server) deployHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, ds)
 }
 
+// deployment returns one deployment with its steps and outcome.
 func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 	if !s.deployReady(w) {
 		return
