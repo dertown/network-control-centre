@@ -9,10 +9,13 @@ import (
 	"github.com/dertown/network-control-centre/internal/vault"
 )
 
+// vaultStatus reports whether the vault is initialised and unsealed.
 func (s *Server) vaultStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.Vault.Status(r.Context()))
 }
 
+// vaultUnseal unseals the vault with the passphrase (for backends NCC unseals itself), audits success and failure,
+// and starts a poll of all targets now that credentials are readable.
 func (s *Server) vaultUnseal(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.Vault.(vault.Unsealer)
 	if !ok {
@@ -35,6 +38,7 @@ func (s *Server) vaultUnseal(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.Vault.Status(r.Context()))
 }
 
+// vaultSeal seals the vault again, so secrets are unreadable until the next unseal, and audits it.
 func (s *Server) vaultSeal(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.Vault.(vault.Unsealer)
 	if !ok {
@@ -46,6 +50,7 @@ func (s *Server) vaultSeal(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.Vault.Status(r.Context()))
 }
 
+// vaultList lists secret paths under the optional ?prefix=. Only paths are returned, never values.
 func (s *Server) vaultList(w http.ResponseWriter, r *http.Request) {
 	ps, err := s.Vault.List(r.Context(), r.URL.Query().Get("prefix"))
 	if err != nil {
@@ -100,6 +105,8 @@ func (s *Server) vaultReveal(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"path": in.Path, "values": sec})
 }
 
+// vaultPut stores a secret at the path in the URL and returns its new version. CA key paths are refused, and the
+// audit record lists key names but never values.
 func (s *Server) vaultPut(w http.ResponseWriter, r *http.Request) {
 	if s.caKeyPath(w, r, r.PathValue("path"), "put") {
 		return
@@ -121,6 +128,7 @@ func (s *Server) vaultPut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]int{"version": v})
 }
 
+// vaultDelete deletes the secret at the path in the URL and audits it. CA key paths are refused.
 func (s *Server) vaultDelete(w http.ResponseWriter, r *http.Request) {
 	if s.caKeyPath(w, r, r.PathValue("path"), "delete") {
 		return

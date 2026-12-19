@@ -24,6 +24,7 @@ type Traffic struct {
 	lastSample map[string]time.Time
 }
 
+// defaults fills in unset settings (sample every 5 minutes, keep 8 days) and the internal maps. Callers hold t.mu.
 func (t *Traffic) defaults() {
 	if t.SampleEvery <= 0 {
 		t.SampleEvery = 5 * time.Minute
@@ -37,6 +38,7 @@ func (t *Traffic) defaults() {
 	}
 }
 
+// sampleEvery returns how often samples are stored.
 func (t *Traffic) sampleEvery() time.Duration {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -176,6 +178,7 @@ func (t *Traffic) UsageSince(ctx context.Context, since time.Time, current []inv
 	return out, nil
 }
 
+// delta is the growth of a byte counter, treating a drop as a counter reset (the client reconnected).
 func delta(prev, cur int64) int64 {
 	if cur >= prev {
 		return cur - prev

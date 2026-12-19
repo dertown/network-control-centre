@@ -211,6 +211,7 @@ func (p *Poller) noteStorage(ctx context.Context, t *Target, inv *storage.Invent
 
 // ---- SIEM connections: the poll is the connection test ----
 
+// checkSIEM tests the connection to a SIEM target with its provider and saves any option updates the test discovered.
 func (p *Poller) checkSIEM(ctx context.Context, t *Target) error {
 	prov, err := siem.Get(t.Kind)
 	if err != nil {
@@ -312,6 +313,7 @@ func (f *SIEMForwarder) FlushAll(ctx context.Context) {
 	wg.Wait()
 }
 
+// due reports whether the target is out of its backoff period and may be sent to again.
 func (f *SIEMForwarder) due(id int64) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -319,6 +321,8 @@ func (f *SIEMForwarder) due(id int64) bool {
 	return !ok || time.Now().After(b.until)
 }
 
+// result records a send outcome: success clears the backoff, failure delays the next attempt by 10s, doubling
+// each time up to 5 minutes.
 func (f *SIEMForwarder) result(id int64, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -362,6 +366,7 @@ func (f *SIEMForwarder) cursor(ctx context.Context, t *Target, source string) (i
 	return id, f.setCursor(ctx, t.ID, source, id)
 }
 
+// setCursor saves the id of the last event of the given source that was delivered to the target.
 func (f *SIEMForwarder) setCursor(ctx context.Context, targetID int64, source string, id int64) error {
 	_, err := f.DB.ExecContext(ctx, `INSERT INTO siem_cursors (target_id, source, last_id) VALUES (?,?,?)
 		ON CONFLICT(target_id, source) DO UPDATE SET last_id = excluded.last_id`, targetID, source, id)
@@ -391,6 +396,7 @@ func auditEvents(ctx context.Context, db *sql.DB, after int64, limit int) ([]sie
 	return out, rows.Err()
 }
 
+// auditMessage writes a short human sentence for an audit event sent to a SIEM.
 func auditMessage(e siem.Event) string {
 	who := e.Actor
 	if who == "" {
@@ -498,6 +504,7 @@ func (f *SIEMForwarder) deliver(ctx context.Context, t *Target, prov siem.Provid
 	return n, err
 }
 
+// record adds a send attempt's counts and outcome to the target's delivery status.
 func (f *SIEMForwarder) record(ctx context.Context, id int64, sent, failed int, err error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	msg := ""

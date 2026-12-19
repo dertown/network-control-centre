@@ -33,6 +33,8 @@ type assistantState struct {
 	planMu sync.Mutex
 }
 
+// ai returns the assistant service, built on first use (with its sign-in and install trackers)
+// and its database tables created.
 func (s *Server) ai() *assistant.Service {
 	s.aiState.once.Do(func() {
 		if s.Assistant == nil {
@@ -59,6 +61,8 @@ type aiProviderView struct {
 	CanInstall bool   `json:"can_install"`
 }
 
+// aiProviders lists every AI provider kind with its saved settings, whether its program is
+// installed (HTTP providers need none) and where it was found.
 func (s *Server) aiProviders(ctx context.Context) ([]aiProviderView, error) {
 	svc := s.ai()
 	sts, err := svc.Settings(ctx)
@@ -87,6 +91,7 @@ func (s *Server) aiProviders(ctx context.Context) ([]aiProviderView, error) {
 	return out, nil
 }
 
+// assistantHome returns what the Assistant page opens with: the providers and the latest plans.
 func (s *Server) assistantHome(w http.ResponseWriter, r *http.Request) {
 	ps, err := s.aiProviders(r.Context())
 	if err != nil {
@@ -101,6 +106,8 @@ func (s *Server) assistantHome(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"providers": ps, "plans": plans})
 }
 
+// aiKind finds the provider kind named in the path; it writes the 404 itself and returns nil
+// when there is none.
 func (s *Server) aiKind(w http.ResponseWriter, r *http.Request) *assistant.Kind {
 	k, err := assistant.KindByID(r.PathValue("kind"))
 	if err != nil {
@@ -110,6 +117,8 @@ func (s *Server) aiKind(w http.ResponseWriter, r *http.Request) *assistant.Kind 
 	return k
 }
 
+// aiUpdateProvider changes a provider's settings (enabled, model, program path, address); only
+// the fields sent are changed.
 func (s *Server) aiUpdateProvider(w http.ResponseWriter, r *http.Request) {
 	k := s.aiKind(w, r)
 	if k == nil {
@@ -160,6 +169,8 @@ func (s *Server) aiUpdateProvider(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, st)
 }
 
+// aiSignIn starts a sign-in for a provider's program and returns its view; a sealed vault is
+// reported as such and a sign-in already running as a conflict.
 func (s *Server) aiSignIn(w http.ResponseWriter, r *http.Request) {
 	k := s.aiKind(w, r)
 	if k == nil {
@@ -179,6 +190,7 @@ func (s *Server) aiSignIn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
+// aiSignInView returns the current output and state of a sign-in.
 func (s *Server) aiSignInView(w http.ResponseWriter, r *http.Request) {
 	s.ai()
 	v, err := s.aiState.signIns.View(r.PathValue("id"))
@@ -189,6 +201,7 @@ func (s *Server) aiSignInView(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
+// aiSignInInput sends text (such as a code the person pasted) to a running sign-in.
 func (s *Server) aiSignInInput(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text string `json:"text"`
@@ -205,6 +218,7 @@ func (s *Server) aiSignInInput(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
+// aiSignInCancel stops a running sign-in.
 func (s *Server) aiSignInCancel(w http.ResponseWriter, r *http.Request) {
 	s.ai()
 	s.aiState.signIns.Cancel(r.PathValue("id"))
@@ -258,6 +272,7 @@ func (s *Server) aiInstall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
+// aiInstallView returns the progress of a provider install.
 func (s *Server) aiInstallView(w http.ResponseWriter, r *http.Request) {
 	s.ai()
 	v, err := s.aiState.installs.View(r.PathValue("id"))
@@ -268,6 +283,7 @@ func (s *Server) aiInstallView(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
+// aiPaste saves a credential the person pasted for a provider, into the vault.
 func (s *Server) aiPaste(w http.ResponseWriter, r *http.Request) {
 	k := s.aiKind(w, r)
 	if k == nil {
@@ -291,6 +307,7 @@ func (s *Server) aiPaste(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"connected": true})
 }
 
+// aiSignOut removes a provider's saved sign-in and records it in the audit log.
 func (s *Server) aiSignOut(w http.ResponseWriter, r *http.Request) {
 	k := s.aiKind(w, r)
 	if k == nil {
@@ -304,6 +321,8 @@ func (s *Server) aiSignOut(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// aiTest asks the provider a trivial question to prove it works, and reports the answer and
+// how long it took (or the error) without failing the request.
 func (s *Server) aiTest(w http.ResponseWriter, r *http.Request) {
 	k := s.aiKind(w, r)
 	if k == nil {
@@ -467,6 +486,7 @@ func (s *Server) pictureExtras(ctx context.Context, in *assistant.Inputs) error 
 	return nil
 }
 
+// aiPicture returns the picture of the network the assistant is given (and its size).
 func (s *Server) aiPicture(w http.ResponseWriter, r *http.Request) {
 	p, err := s.picture(r.Context())
 	if err != nil {
@@ -476,6 +496,8 @@ func (s *Server) aiPicture(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"picture": p, "size": p.Size()})
 }
 
+// aiMakePlan asks a provider to turn a goal into a plan of steps, checks it and stores it for
+// the person to review before anything is deployed.
 func (s *Server) aiMakePlan(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Provider string `json:"provider"`
@@ -519,6 +541,7 @@ func (s *Server) aiMakePlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, plan)
 }
 
+// aiPlan returns one stored plan.
 func (s *Server) aiPlan(w http.ResponseWriter, r *http.Request) {
 	p, err := s.ai().LoadPlan(r.Context(), r.PathValue("id"))
 	if errors.Is(err, assistant.ErrNoPlan) {
@@ -532,6 +555,7 @@ func (s *Server) aiPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, p)
 }
 
+// aiDiscard marks a plan that has not been deployed as discarded.
 func (s *Server) aiDiscard(w http.ResponseWriter, r *http.Request) {
 	p, err := s.ai().LoadPlan(r.Context(), r.PathValue("id"))
 	if errors.Is(err, assistant.ErrNoPlan) {
@@ -766,6 +790,8 @@ type aiEnv struct {
 	actor string
 }
 
+// router resolves a router connection by id and returns it with its driver (which must be able
+// to change networks) and its credentials from the vault.
 func (e *aiEnv) router(ctx context.Context, id int64) (*core.Target, drivers.NetworkWriter, vault.Secret, error) {
 	t, err := e.s.Targets.Get(ctx, id)
 	if err != nil {
@@ -808,6 +834,7 @@ func (e *aiEnv) fresh(ctx context.Context, t *core.Target) error {
 	return errors.New("could not re-read " + t.Name)
 }
 
+// CreateNetwork makes a network on a router and returns its id.
 func (e *aiEnv) CreateNetwork(ctx context.Context, routerID int64, spec drivers.NetworkSpec) (string, error) {
 	t, nw, creds, err := e.router(ctx, routerID)
 	if err != nil {
@@ -834,6 +861,8 @@ func (e *aiEnv) CreateNetwork(ctx context.Context, routerID int64, spec drivers.
 	return id, err
 }
 
+// FindNetwork returns the id of the router's network with this name (case-insensitive), or an
+// empty string when it has none.
 func (e *aiEnv) FindNetwork(ctx context.Context, routerID int64, name string) (string, error) {
 	t, err := e.s.Targets.Get(ctx, routerID)
 	if err != nil {
@@ -854,6 +883,7 @@ func (e *aiEnv) FindNetwork(ctx context.Context, routerID int64, name string) (s
 	return "", nil
 }
 
+// MoveClients plans and applies moving clients (by MAC) to a network and returns a summary.
 func (e *aiEnv) MoveClients(ctx context.Context, routerID int64, networkID string, macs []string) (string, error) {
 	t, nw, creds, err := e.router(ctx, routerID)
 	if err != nil {

@@ -30,6 +30,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/smarthome"
 )
 
+// init registers the Home Assistant provider and its Settings wizard entry.
 func init() {
 	smarthome.Register(Provider{}, catalog.Vendor{
 		Label: "Home Assistant", Groups: []string{catalog.GroupSmartHome}, Order: 10,
@@ -67,6 +68,8 @@ type client struct {
 	token string
 }
 
+// newClient checks the address and access token and builds the HTTP client, with the
+// certificate setting (pinned by default).
 func newClient(t smarthome.Target, creds map[string]string, timeout time.Duration) (*client, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(t.Address), "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -85,6 +88,8 @@ func newClient(t smarthome.Target, creds map[string]string, timeout time.Duratio
 	return &client{base: u, http: hc, pin: pin, token: tok}, nil
 }
 
+// optionUpdates returns the certificate fingerprint seen on first connection to save on the
+// target, when it uses HTTPS with pinning and has none saved yet.
 func (c *client) optionUpdates(t smarthome.Target) map[string]string {
 	if c.base.Scheme != "https" || t.Options[OptFingerprint] != "" {
 		return nil
@@ -139,6 +144,7 @@ func (c *client) rest(ctx context.Context, method, path string, body, out any) e
 	return nil
 }
 
+// haMessage returns the "message" of an error answer, or else the first 200 characters of the body.
 func haMessage(raw []byte) string {
 	var m struct {
 		Message string `json:"message"`
@@ -159,6 +165,7 @@ type ws struct {
 	id   int
 }
 
+// dial opens the WebSocket API and signs in with the access token.
 func (c *client) dial(ctx context.Context) (*ws, error) {
 	u := *c.base
 	u.Scheme = map[string]string{"http": "ws", "https": "wss"}[u.Scheme]
@@ -196,8 +203,10 @@ func (c *client) dial(ctx context.Context) (*ws, error) {
 	return s, nil
 }
 
+// close closes the WebSocket normally.
 func (s *ws) close() { _ = s.conn.Close(websocket.StatusNormalClosure, "") }
 
+// write sends one JSON message.
 func (s *ws) write(ctx context.Context, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -209,6 +218,7 @@ func (s *ws) write(ctx context.Context, v any) error {
 	return nil
 }
 
+// read waits for one JSON message; running out of time is reported as no answer in time.
 func (s *ws) read(ctx context.Context, v any) error {
 	_, b, err := s.conn.Read(ctx)
 	if err != nil {
@@ -229,6 +239,7 @@ type cmdError struct {
 	Message string
 }
 
+// Error words a failed WebSocket command with Home Assistant's own message, or its error code.
 func (e *cmdError) Error() string {
 	if e.Message != "" {
 		return "home assistant: " + e.Message
@@ -488,6 +499,7 @@ func attrs(e *smarthome.Entity, st haState) {
 	}
 }
 
+// firstOf returns the first value that is not blank.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if strings.TrimSpace(x) != "" {
@@ -497,11 +509,13 @@ func firstOf(s ...string) string {
 	return ""
 }
 
+// str returns v as a string, or "" when it is not one.
 func str(v any) string {
 	s, _ := v.(string)
 	return s
 }
 
+// number reads a JSON number, or a string holding one.
 func number(v any) (float64, bool) {
 	switch n := v.(type) {
 	case float64:
@@ -513,6 +527,7 @@ func number(v any) (float64, bool) {
 	return 0, false
 }
 
+// ptr returns a pointer to v as a number, or nil when it is not one.
 func ptr(v any) *float64 {
 	if f, ok := number(v); ok {
 		return &f
@@ -520,6 +535,7 @@ func ptr(v any) *float64 {
 	return nil
 }
 
+// list returns the strings in a JSON array, skipping other values.
 func list(v any) []string {
 	xs, _ := v.([]any)
 	out := make([]string, 0, len(xs))

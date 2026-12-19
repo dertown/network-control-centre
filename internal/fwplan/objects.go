@@ -15,6 +15,7 @@ import (
 
 var protoDisplay = map[string]string{"all": "Any", "tcp": "TCP", "udp": "UDP", "tcp_udp": "TCP/UDP", "icmp": "ICMP"}
 
+// protoKey turns a protocol as shown to the person (Any, TCP/UDP) into the router's key (all, tcp_udp).
 func protoKey(display string) string {
 	switch strings.ToLower(display) {
 	case "any", "":
@@ -25,6 +26,7 @@ func protoKey(display string) string {
 	return strings.ToLower(display)
 }
 
+// validAddress accepts an IP address, a CIDR prefix or an "a-b" range of one family in order.
 func validAddress(s string) bool {
 	if _, err := netip.ParseAddr(s); err == nil {
 		return true
@@ -41,11 +43,13 @@ func validAddress(s string) bool {
 	return e1 == nil && e2 == nil && x.Is4() == y.Is4() && x.Compare(y) <= 0
 }
 
+// validPortOrRange accepts one port or one range (no lists) within 1-65535.
 func validPortOrRange(s string) bool {
 	_, _, err := portBounds(s)
 	return err == nil && !strings.ContainsAny(s, ",")
 }
 
+// findGroup returns the address or port object with the given id, or nil.
 func findGroup(fw *inventory.Firewall, id string) *inventory.FirewallGroup {
 	for i := range fw.Groups {
 		if fw.Groups[i].ID == id {
@@ -164,6 +168,7 @@ func planRuleEndpoints(fw *inventory.Firewall, rule *inventory.FirewallRule, in 
 	return nil
 }
 
+// orAny returns s, or "any" when it is empty.
 func orAny(s string) string {
 	if s == "" {
 		return "any"
@@ -173,6 +178,8 @@ func orAny(s string) string {
 
 // ---- objects ----
 
+// planGroup checks creating, changing or deleting an address or port object and returns the plan.
+// An object that rules still use cannot be deleted.
 func planGroup(fw *inventory.Firewall, in Request) (*Plan, error) {
 	var old *inventory.FirewallGroup
 	if in.GroupID != "" {
@@ -246,6 +253,7 @@ func planGroup(fw *inventory.Firewall, in Request) (*Plan, error) {
 
 // ---- static routes ----
 
+// planRoute checks creating, changing or deleting a static route and returns the plan.
 func planRoute(fw *inventory.Firewall, in Request) (*Plan, error) {
 	var old *inventory.StaticRoute
 	if in.RouteID != "" {
@@ -349,6 +357,7 @@ func planRoute(fw *inventory.Firewall, in Request) (*Plan, error) {
 	return p, nil
 }
 
+// routeText describes a static route in words: "net blackhole (drop)" or "net via next-hop".
 func routeText(r inventory.StaticRoute) string {
 	if r.Type == "blackhole" {
 		return r.Network + " blackhole (drop)"

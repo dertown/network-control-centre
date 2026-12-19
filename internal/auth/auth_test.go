@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,5 +139,68 @@ func TestChangeResetDelete(t *testing.T) {
 	second, _ := s.CreateUser(ctx, "second-admin", "admin-password-4", RoleAdmin)
 	if _, err := s.DeleteUser(ctx, second.ID); err != nil {
 		t.Fatalf("delete one of two admins: %v", err)
+	}
+}
+
+// TestUserAccessors covers counting, listing and fetching accounts and the otpauth URI.
+func TestUserAccessors(t *testing.T) {
+	st, _ := store.OpenPath(":memory:")
+	s := New(st.DB)
+	ctx := context.Background()
+	if n, err := s.CountUsers(ctx); err != nil || n != 0 {
+		t.Fatalf("CountUsers = %d, %v", n, err)
+	}
+	b, _ := s.CreateUser(ctx, "bob", "a-long-password", RoleOperator)
+	a, _ := s.CreateUser(ctx, "alice", "a-long-password", RoleAdmin)
+	if n, _ := s.CountUsers(ctx); n != 2 {
+		t.Errorf("CountUsers = %d", n)
+	}
+	_ = s.SetTOTP(ctx, b.ID, "SECRET")
+	list, err := s.ListUsers(ctx)
+	if err != nil || len(list) != 2 || list[0].Username != "alice" || list[0].MFA || !list[1].MFA {
+		t.Errorf("ListUsers sorted by name with MFA flags: %+v %v", list, err)
+	}
+	got, err := s.GetUser(ctx, a.ID)
+	if err != nil || got.Username != "alice" || got.Role != RoleAdmin {
+		t.Errorf("GetUser = %+v %v", got, err)
+	}
+	if _, err := s.GetUser(ctx, 999); !errors.Is(err, ErrNoUser) {
+		t.Errorf("GetUser(unknown) = %v, want ErrNoUser", err)
+	}
+	uri := TOTPURI("NCC", "alice", "ABC")
+	if !strings.HasPrefix(uri, "otpauth://totp/NCC:alice?") || !strings.Contains(uri, "secret=ABC") {
+		t.Errorf("TOTPURI = %s", uri)
+	}
+}
+
+// TestPurgeExpired checks that only expired sessions are removed.
+func TestPurgeExpired(t *testing.T) {
+	st, _ := store.OpenPath(":memory:")
+	s := New(st.DB)
+	ctx := context.Background()
+	u, _ := s.CreateUser(ctx, "carol", "a-long-password", RoleAdmin)
+	live, _, _ := s.StartSession(ctx, u)
+	old, _, _ := s.StartSession(ctx, u)
+	if _, err := st.DB.Exec(`UPDATE sessions SET expires_at = ? WHERE token_hash = ?`, time.Now().Add(-time.Hour).UTC(), tokenHash(old)); err != nil {
+		t.Fatal(err)
+	}
+	s.PurgeExpired(ctx)
+	var n int
+	st.DB.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("sessions left = %d, want 1", n)
+	}
+	if _, err := s.Lookup(ctx, live); err != nil {
+		t.Errorf("live session purged: %v", err)
+	}
+}
+
+func TestTokenHelpers(t *testing.T) {
+	a, b := randToken(), randToken()
+	if len(a) != 43 || a == b {
+		t.Fatalf("randToken %q %q", a, b)
+	}
+	if h := tokenHash("x"); len(h) != 64 || h != tokenHash("x") || h == tokenHash("y") {
+		t.Fatal("tokenHash")
 	}
 }

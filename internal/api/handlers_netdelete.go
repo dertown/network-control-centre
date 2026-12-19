@@ -19,6 +19,8 @@ type deleteNetIn struct {
 	NetworkID string `json:"network_id"`
 }
 
+// deleteNetPlanFor loads the target and its snapshot and works out what deleting the network would remove or leave
+// behind. On failure it has already written the error response and returns false.
 func (s *Server) deleteNetPlanFor(w http.ResponseWriter, r *http.Request, in deleteNetIn) (*core.Target, *fwplan.DeletePlan, bool) {
 	t, err := s.Targets.Get(r.Context(), in.TargetID)
 	if err != nil {
@@ -42,6 +44,7 @@ func (s *Server) deleteNetPlanFor(w http.ResponseWriter, r *http.Request, in del
 	return t, plan, true
 }
 
+// planDeleteVLAN previews deleting a network without changing anything.
 func (s *Server) planDeleteVLAN(w http.ResponseWriter, r *http.Request) {
 	var in deleteNetIn
 	if !readJSON(w, r, &in) {
@@ -52,6 +55,7 @@ func (s *Server) planDeleteVLAN(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// deleteVLAN deletes a network from the router after the plan allows it, audits it, and schedules a refresh.
 func (s *Server) deleteVLAN(w http.ResponseWriter, r *http.Request) {
 	var in deleteNetIn
 	if !readJSON(w, r, &in) {

@@ -41,6 +41,7 @@ var BandWidths = map[string][]int{"2.4": {20, 40}, "5": {20, 40, 80, 160}, "6": 
 // TxPowerModes are the transmit power settings NCC can set.
 var TxPowerModes = []string{"auto", "high", "medium", "low", "custom"}
 
+// channelsOf lists the channels NCC offers for a band ("2.4", "5" or "6"); nil for any other.
 func channelsOf(band string) []int {
 	switch band {
 	case "2.4":
@@ -53,6 +54,7 @@ func channelsOf(band string) []int {
 	return nil
 }
 
+// hasInt reports whether v is in list.
 func hasInt(list []int, v int) bool {
 	for _, x := range list {
 		if x == v {
@@ -62,6 +64,7 @@ func hasInt(list []int, v int) bool {
 	return false
 }
 
+// hasStr reports whether v is in list.
 func hasStr(list []string, v string) bool {
 	for _, x := range list {
 		if x == v {
@@ -124,6 +127,7 @@ func span(band string, ch, w int) []int {
 	return []int{ch}
 }
 
+// overlaps reports whether the two lists share a value.
 func overlaps(a, b []int) bool {
 	for _, x := range a {
 		if hasInt(b, x) {
@@ -163,6 +167,7 @@ func CheckChannel(band string, channel, width int) error {
 	return nil
 }
 
+// joinInts writes numbers as "1, 6 and 11".
 func joinInts(v []int) string {
 	s := make([]string, len(v))
 	for i, x := range v {
@@ -448,6 +453,7 @@ type APPlan struct {
 	Change drivers.APChange `json:"change"`
 }
 
+// plural writes a count with its noun: "1 radio", "3 radios".
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -455,6 +461,7 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
+// channelText shows channel 0 as "auto".
 func channelText(ch int) string {
 	if ch == 0 {
 		return "auto"
@@ -462,6 +469,7 @@ func channelText(ch int) string {
 	return fmt.Sprint(ch)
 }
 
+// powerText words a transmit power setting: auto, a custom value in dBm, or the mode's own name.
 func powerText(mode string, dbm int) string {
 	switch mode {
 	case "", "auto":
@@ -867,6 +875,7 @@ func elsewhere(snap *inventory.Snapshot, deviceID, ssidName string) bool {
 	return false
 }
 
+// sortedBands orders the bands present as 2.4, 5, 6.
 func sortedBands(m map[string]*inventory.Radio) []string {
 	out := make([]string, 0, len(m))
 	for b := range m {
@@ -877,6 +886,7 @@ func sortedBands(m map[string]*inventory.Radio) []string {
 	return out
 }
 
+// capFirst upper-cases the first letter.
 func capFirst(s string) string {
 	if s == "" {
 		return s

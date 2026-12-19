@@ -307,6 +307,7 @@ func Build(target string, devs []rawDevice, clients []rawClient, cfg *siteConfig
 	return snap
 }
 
+// firstLine returns the first line of s, trimmed and cut to 80 characters.
 func firstLine(s string) string {
 	s = strings.TrimSpace(s)
 	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
@@ -349,6 +350,8 @@ type integPage[T any] struct {
 	Data []T `json:"data"`
 }
 
+// collectIntegration reads a site through the controller's newer Integration API (sites, devices and clients) and
+// builds a snapshot from it.
 func collectIntegration(ctx context.Context, c *client, target string) (*inv.Snapshot, error) {
 	const base = "/proxy/network/integration/v1"
 	var sites integPage[integSite]

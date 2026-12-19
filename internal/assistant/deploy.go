@@ -71,6 +71,7 @@ func (s *Service) MakePlan(ctx context.Context, p *Picture, provider, goal, by s
 	return plan, nil
 }
 
+// newID returns a random 16-hex-digit id.
 func newID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)

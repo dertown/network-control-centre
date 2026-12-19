@@ -282,6 +282,8 @@ type fwNames struct {
 	byIP   map[string]string
 }
 
+// newFwNames builds the lookups that turn the ids in firewall policies into names: zones, networks,
+// address and port objects, and client names by MAC and IP.
 func newFwNames(fw *firewallData, cfg *siteConfig, clients []rawClient) *fwNames {
 	nm := &fwNames{zones: map[string]string{}, nets: map[string]string{}, groups: map[string]rawFirewallGroup{},
 		byMAC: map[string]string{}, byIP: map[string]string{}}
@@ -313,6 +315,7 @@ func newFwNames(fw *firewallData, cfg *siteConfig, clients []rawClient) *fwNames
 	return nm
 }
 
+// group is the name of an address or port object, or "group <id>" when it is unknown.
 func (nm *fwNames) group(id string) string {
 	if g, ok := nm.groups[id]; ok {
 		return g.Name
@@ -323,6 +326,7 @@ func (nm *fwNames) group(id string) string {
 	return "group " + id
 }
 
+// network is the name of a network, or "network <id>" when it is unknown.
 func (nm *fwNames) network(id string) string {
 	if n, ok := nm.nets[id]; ok && n != "" {
 		return n
@@ -330,6 +334,7 @@ func (nm *fwNames) network(id string) string {
 	return "network " + id
 }
 
+// mac is the name of the client with this MAC, or the MAC itself.
 func (nm *fwNames) mac(m string) string {
 	if n, ok := nm.byMAC[inv.NormMAC(m)]; ok {
 		return n
@@ -337,6 +342,7 @@ func (nm *fwNames) mac(m string) string {
 	return m
 }
 
+// list trims and drops blank entries, optionally renames each with f, and joins them with commas.
 func list(items []string, f func(string) string) string {
 	var out []string
 	for _, s := range items {
@@ -350,6 +356,8 @@ func list(items []string, f func(string) string) string {
 	return strings.Join(out, ", ")
 }
 
+// endpoint describes one end of a zone policy: its zone, what it matches (any, addresses, an
+// object, a network, a client...) and its ports, both as text and as the editable form.
 func (nm *fwNames) endpoint(e rawPolicyEndpoint) inv.FirewallEndpoint {
 	out := inv.FirewallEndpoint{Zone: nm.zones[e.ZoneID], ZoneID: e.ZoneID, Match: "Any"}
 	if out.Zone == "" && e.ZoneID != "" {
@@ -412,6 +420,7 @@ func (nm *fwNames) portGroup(id string) string {
 	return g.Name
 }
 
+// protocol words a policy protocol (Any, TCP/UDP, TCP, ICMP...); excepted marks "everything but".
 func protocol(p string, excepted bool) string {
 	p = strings.ToLower(strings.TrimSpace(p))
 	switch p {
@@ -428,6 +437,7 @@ func protocol(p string, excepted bool) string {
 	return p
 }
 
+// action maps the router's action word onto allow, block or reject.
 func action(a string) string {
 	switch strings.ToLower(a) {
 	case "allow", "accept":
@@ -440,6 +450,7 @@ func action(a string) string {
 	return strings.ToLower(a)
 }
 
+// policy converts a zone policy from the router into NCC's firewall rule.
 func (nm *fwNames) policy(target string, p rawPolicy) inv.FirewallRule {
 	r := inv.FirewallRule{ID: p.ID, Name: firstNonEmpty(p.Name, "(unnamed)"), Description: p.Description, Enabled: p.Enabled,
 		Action: action(p.Action), Index: int(p.Index), Builtin: p.Predefined, Source: nm.endpoint(p.Source),
@@ -465,6 +476,7 @@ func (nm *fwNames) policy(target string, p rawPolicy) inv.FirewallRule {
 	return r
 }
 
+// rule converts a legacy firewall rule to NCC's rule, resolving networks and groups to names.
 func (nm *fwNames) rule(target string, raw rawFirewallRule) inv.FirewallRule {
 	r := inv.FirewallRule{ID: raw.ID, Name: firstNonEmpty(raw.Name, "(unnamed)"), Enabled: raw.Enabled, Action: action(raw.Action),
 		Index: int(raw.RuleIndex), Ruleset: raw.Ruleset, Protocol: protocol(raw.Protocol, raw.ProtoExcepted),
@@ -480,6 +492,7 @@ func (nm *fwNames) rule(target string, raw rawFirewallRule) inv.FirewallRule {
 	return r
 }
 
+// legacyEndpoint describes one side of a legacy rule (network, address, MAC, groups, ports) as an NCC endpoint.
 func (nm *fwNames) legacyEndpoint(netID, addr, mac string, groups []string, port string) inv.FirewallEndpoint {
 	var parts, ports []string
 	if netID != "" {
@@ -508,6 +521,7 @@ func (nm *fwNames) legacyEndpoint(netID, addr, mac string, groups []string, port
 	return e
 }
 
+// forward converts a port forward to NCC's form, defaulting the forwarded port to the external one.
 func (nm *fwNames) forward(target string, f rawPortForward) inv.PortForward {
 	pf := inv.PortForward{ID: f.ID, Name: firstNonEmpty(f.Name, "(unnamed)"), Enabled: f.Enabled == nil || *f.Enabled,
 		Protocol: protocol(f.Proto, false), ExternalPort: strings.TrimSpace(f.DstPort), ForwardIP: strings.TrimSpace(f.Fwd),

@@ -105,6 +105,8 @@ type WiFiView struct {
 	NeighborsOmitted int                  `json:"neighbors_omitted,omitempty"`
 }
 
+// buildWiFiView summarises the router's Wi-Fi for the assistant, listing at most maxNeighbors
+// neighbouring networks and counting the rest.
 func buildWiFiView(w *inventory.WiFi) *WiFiView {
 	if w == nil {
 		return nil
@@ -117,6 +119,7 @@ func buildWiFiView(w *inventory.WiFi) *WiFiView {
 	return v
 }
 
+// nonNil returns an empty slice instead of nil, so JSON shows [] and not null.
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -124,6 +127,7 @@ func nonNil[T any](s []T) []T {
 	return s
 }
 
+// buildDevices lists devices for the assistant, at most maxDevices, and says how many were left out.
 func buildDevices(ds []inventory.Device) ([]Device, int) {
 	omitted := 0
 	if len(ds) > maxDevices {
@@ -209,6 +213,7 @@ type FWForward struct {
 	Rule    string `json:"rule"`
 }
 
+// fwEnd writes a firewall rule's source or destination in one line (zone, match, "not" and port).
 func fwEnd(e inventory.FirewallEndpoint) string {
 	s := strings.TrimSpace(e.Zone + " " + e.Match)
 	if e.Negate {
@@ -220,6 +225,8 @@ func fwEnd(e inventory.FirewallEndpoint) string {
 	return strings.TrimSpace(s)
 }
 
+// buildFirewallView summarises the firewall for the assistant: mode, zones and at most
+// maxFirewallRules rules, with the number left out.
 func buildFirewallView(f *inventory.Firewall) *FirewallView {
 	if f == nil {
 		return nil
@@ -447,6 +454,8 @@ func guessDomain(servers []DNSServer) string {
 	return best
 }
 
+// internalTLD reports whether a zone name ends in a suffix used only inside a network (.lan, .home,
+// .internal, .local, .corp, .home.arpa).
 func internalTLD(z string) bool {
 	for _, t := range []string{".lan.", ".home.", ".internal.", ".local.", ".corp.", ".home.arpa."} {
 		if strings.HasSuffix("."+z, t) {
@@ -456,6 +465,7 @@ func internalTLD(z string) bool {
 	return false
 }
 
+// router finds a router in the picture by connection id, or nil.
 func (p *Picture) router(id int64) *Router {
 	for i := range p.Routers {
 		if p.Routers[i].ID == id {
@@ -465,6 +475,7 @@ func (p *Picture) router(id int64) *Router {
 	return nil
 }
 
+// dnsServer returns the DNS server with this id, or nil.
 func (p *Picture) dnsServer(id int64) *DNSServer {
 	for i := range p.DNS {
 		if p.DNS[i].ID == id {
@@ -474,6 +485,7 @@ func (p *Picture) dnsServer(id int64) *DNSServer {
 	return nil
 }
 
+// client returns the router's client with this MAC address, or nil.
 func (r *Router) client(mac string) *Client {
 	for i := range r.Clients {
 		if r.Clients[i].MAC == mac {
@@ -483,6 +495,7 @@ func (r *Router) client(mac string) *Client {
 	return nil
 }
 
+// network finds a router's network by id, or else by name (ignoring case). It returns nil when there is none.
 func (r *Router) network(ref string) *Net {
 	for i := range r.Networks {
 		if r.Networks[i].ID == ref {
@@ -510,6 +523,7 @@ func (p *Picture) Size() string {
 	return fmt.Sprintf("%d networks, %d devices, %d DNS zones", nets, clients, zones)
 }
 
+// nonEmpty returns the strings that are not blank.
 func nonEmpty(ss ...string) []string {
 	var out []string
 	for _, s := range ss {

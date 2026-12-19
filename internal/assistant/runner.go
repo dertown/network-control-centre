@@ -134,6 +134,7 @@ func (s *Service) Save(ctx context.Context, st Settings) error {
 	return err
 }
 
+// update loads the settings for kind, applies fn, and saves them.
 func (s *Service) update(ctx context.Context, kind string, fn func(*Settings)) error {
 	st, err := s.Get(ctx, kind)
 	if err != nil {
@@ -245,6 +246,8 @@ func (s *Service) Ask(ctx context.Context, kind, prompt string) (string, error) 
 	return answer, err
 }
 
+// askCLI asks a command-line assistant: it prepares a temporary home holding the saved sign-in, runs the tool with the
+// prompt, saves back any refreshed sign-in, and returns the tool's parsed reply.
 func (s *Service) askCLI(ctx context.Context, k *Kind, st Settings, prompt string) (string, error) {
 	bin, err := s.BinaryPath(k, st)
 	if err != nil {
@@ -346,6 +349,7 @@ func (s *Service) newHome(k *Kind, sec vault.Secret) (string, error) {
 	return home, nil
 }
 
+// safeRel reports whether p is a relative path that stays inside its directory.
 func safeRel(p string) bool {
 	c := filepath.Clean(p)
 	return c != "." && !filepath.IsAbs(c) && !strings.HasPrefix(c, "..")
@@ -380,6 +384,7 @@ func toolEnv(home string, sec vault.Secret, path string) []string {
 	return env
 }
 
+// validEnvName reports whether n is a safe environment variable name (upper-case letters, digits, underscore).
 func validEnvName(n string) bool {
 	if n == "" {
 		return false
@@ -419,6 +424,7 @@ type limitWriter struct {
 	n int
 }
 
+// Write passes on at most the remaining n bytes and silently discards the rest, so a chatty process is not blocked.
 func (l *limitWriter) Write(p []byte) (int, error) {
 	if l.n <= 0 {
 		return len(p), nil
@@ -432,6 +438,8 @@ func (l *limitWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// askOllama sends the prompt to an Ollama server (default http://localhost:11434, model qwen2.5:14b) and returns the
+// reply text.
 func (s *Service) askOllama(ctx context.Context, st Settings, prompt string) (string, error) {
 	addr := strings.TrimRight(strings.TrimSpace(st.Address), "/")
 	if addr == "" {

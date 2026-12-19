@@ -36,6 +36,7 @@ type WiFiFinding struct {
 	Target   string `json:"target"`
 }
 
+// netByID finds a network by id, or returns nil.
 func netByID(nets []inventory.Network, id string) *inventory.Network {
 	for i := range nets {
 		if nets[i].ID == id {
@@ -103,6 +104,7 @@ func SSIDFindings(s inventory.SSID, nets []inventory.Network) []WiFiFinding {
 	return out
 }
 
+// orNet returns n, or "your network" when it is empty.
 func orNet(n string) string {
 	if n == "" {
 		return "your network"
@@ -172,6 +174,7 @@ func WiFiFindings(snap *inventory.Snapshot) []WiFiFinding {
 	return out
 }
 
+// joinAnd joins items as "a, b and c".
 func joinAnd(s []string) string {
 	if len(s) < 2 {
 		return strings.Join(s, "")
@@ -221,6 +224,7 @@ func SecurityLabel(sec string) string {
 	return sec
 }
 
+// netLabel describes a network as "Name (VLAN n)" or "Name (untagged)", or "unknown" for nil.
 func netLabel(n *inventory.Network) string {
 	if n == nil {
 		return "unknown"
@@ -231,6 +235,7 @@ func netLabel(n *inventory.Network) string {
 	return n.Name + " (untagged)"
 }
 
+// onOff renders a bool as "on" or "off".
 func onOff(b bool) string {
 	if b {
 		return "on"
@@ -444,6 +449,7 @@ func PlanWiFiChange(snap *inventory.Snapshot, ssidID string, ch *drivers.WLANCha
 	return p, nil
 }
 
+// bandList renders radio bands as "2.4, 5 GHz", or "none".
 func bandList(b []string) string {
 	if len(b) == 0 {
 		return "none"

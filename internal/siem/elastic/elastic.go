@@ -26,6 +26,7 @@ const (
 	defaultIndex = "logs-ncc.events-default"
 )
 
+// init registers the Elastic Security provider and its setup form.
 func init() {
 	siem.Register(Provider{}, catalog.Vendor{
 		Label: "Elastic Security", Order: 30,
@@ -54,6 +55,7 @@ func (Provider) Kind() string { return "elastic" }
 
 const product = "Elasticsearch"
 
+// auth builds the Authorization header: an API key if one is saved, otherwise basic auth from the username and password.
 func auth(creds map[string]string) (string, error) {
 	if k := strings.TrimSpace(creds[SecretAPIKey]); k != "" {
 		return "ApiKey " + k, nil
@@ -64,6 +66,7 @@ func auth(creds map[string]string) (string, error) {
 	return "", errors.New("elastic: no API key or password saved in the vault")
 }
 
+// client builds an HTTP client for the Elasticsearch endpoint, returning the base URL, the client and the credentials in use.
 func client(t siem.Target, creds map[string]string, timeout time.Duration) (string, *siem.HTTP, error) {
 	base, err := siem.BaseURL(product, t.Address)
 	if err != nil {

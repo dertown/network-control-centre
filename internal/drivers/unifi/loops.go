@@ -50,8 +50,11 @@ type rawEvent struct {
 	Datetime string  `json:"datetime"`
 }
 
+// text is the event's message, from whichever field the firmware filled.
 func (e rawEvent) text() string { return firstNonEmpty(e.Msg, e.Message) }
 
+// when is the event's time: epoch milliseconds when given, otherwise the RFC 3339 datetime; the zero
+// time when neither is usable.
 func (e rawEvent) when() time.Time {
 	if e.Time > 0 {
 		return time.UnixMilli(e.Time).UTC()
@@ -191,6 +194,8 @@ type endpoint struct {
 	peer string // for unknown ports: the device at the other end, so unknowns stay apart
 }
 
+// key identifies one end of a link: the device and port when the port is known, otherwise the
+// device and the peer it sees.
 func (e endpoint) key() string {
 	if e.port > 0 {
 		return e.mac + "#" + strconv.Itoa(e.port)
@@ -206,6 +211,8 @@ type observation struct {
 
 type unionFind map[string]string
 
+// find returns the representative of x's group (adding x as its own group when new), halving
+// the path as it goes.
 func (u unionFind) find(x string) string {
 	if _, ok := u[x]; !ok {
 		u[x] = x
@@ -217,6 +224,8 @@ func (u unionFind) find(x string) string {
 	return x
 }
 
+// union joins the groups of a and b and reports false when they were already one group, which
+// means a link between them closes a loop.
 func (u unionFind) union(a, b string) bool {
 	ra, rb := u.find(a), u.find(b)
 	if ra == rb {
@@ -722,6 +731,8 @@ func mergeEvent(loops []inv.Loop, e *inv.Loop, sw string, port int) bool {
 	return false
 }
 
+// bfsPath returns the shortest path from one node to another in the adjacency map (both ends
+// included), or nil when there is none.
 func bfsPath(adj map[string][]string, from, to string) []string {
 	prev := map[string]string{from: ""}
 	q := []string{from}
@@ -745,6 +756,7 @@ func bfsPath(adj map[string][]string, from, to string) []string {
 	return nil
 }
 
+// firstPort returns the lowest port number in the set, or 0 when it is empty.
 func firstPort(m map[int]bool) int {
 	best := 0
 	for p := range m {
@@ -755,6 +767,7 @@ func firstPort(m map[int]bool) int {
 	return best
 }
 
+// dedupPorts removes repeated device and port pairs, keeping the first of each.
 func dedupPorts(ps []inv.LoopPort) []inv.LoopPort {
 	seen := map[string]bool{}
 	var out []inv.LoopPort
@@ -769,6 +782,8 @@ func dedupPorts(ps []inv.LoopPort) []inv.LoopPort {
 	return out
 }
 
+// loopID makes a stable id for a loop from its kind, its ports and its summary, so the same loop
+// keeps the same id between polls.
 func loopID(l inv.Loop) string {
 	h := sha256.New()
 	h.Write([]byte(l.Kind))
@@ -782,6 +797,7 @@ func loopID(l inv.Loop) string {
 	return "loop-" + hex.EncodeToString(h.Sum(nil))[:12]
 }
 
+// joinAnd joins items as "a, b and c".
 func joinAnd(s []string) string {
 	switch len(s) {
 	case 0:
@@ -792,6 +808,7 @@ func joinAnd(s []string) string {
 	return strings.Join(s[:len(s)-1], ", ") + " and " + s[len(s)-1]
 }
 
+// orUnknown shows "(port unknown)" for an empty port name.
 func orUnknown(s string) string {
 	if s == "" {
 		return "(port unknown)"

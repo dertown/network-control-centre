@@ -20,6 +20,7 @@ const (
 	SecretAPI = "api_token" // a Graylog access token
 )
 
+// init registers the Graylog provider and its setup form.
 func init() {
 	siem.Register(Provider{}, catalog.Vendor{
 		Label: "Graylog", Order: 50, NoLogin: true,
@@ -42,6 +43,7 @@ type Provider struct{}
 // Kind implements siem.Provider.
 func (Provider) Kind() string { return "graylog" }
 
+// gelfURL returns the GELF HTTP input URL, adding the /gelf path when it is missing.
 func gelfURL(addr string) (string, error) {
 	base, err := siem.BaseURL("Graylog", addr)
 	if err != nil {

@@ -27,6 +27,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
+// init registers the Proxmox VE provider and its Settings wizard entry (API token or password).
 func init() {
 	tok, pw := map[string]string{"auth": "token"}, map[string]string{"auth": "password"}
 	hv.Register(Provider{}, catalog.Vendor{
@@ -77,6 +78,8 @@ type client struct {
 // num reads a JSON number that Proxmox sometimes sends as a string.
 type num float64
 
+// UnmarshalJSON accepts a number sent as a number or as a string; null, empty and unreadable
+// values become zero.
 func (n *num) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 	if s == "" || s == "null" {
@@ -98,6 +101,7 @@ type httpError struct {
 	msg  string
 }
 
+// Error describes a failed API call with its path, status and Proxmox's message when it gave one.
 func (e *httpError) Error() string {
 	if e.msg != "" {
 		return fmt.Sprintf("proxmox: %s: HTTP %d: %s", e.path, e.code, e.msg)
@@ -105,6 +109,8 @@ func (e *httpError) Error() string {
 	return fmt.Sprintf("proxmox: %s: HTTP %d", e.path, e.code)
 }
 
+// newClient checks the address (https defaults to port 8006) and builds the client with the
+// certificate setting (pinned by default).
 func newClient(t hv.Target, creds map[string]string) (*client, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(t.Address), "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -134,6 +140,8 @@ func newClient(t hv.Target, creds map[string]string) (*client, error) {
 	return c, nil
 }
 
+// login signs in with a user name and password and keeps the ticket and CSRF token; the realm
+// defaults to @pam.
 func (c *client) login(ctx context.Context, user, pass string) error {
 	if !strings.Contains(user, "@") {
 		user += "@pam"
@@ -176,6 +184,7 @@ func (c *client) login(ctx context.Context, user, pass string) error {
 	return nil
 }
 
+// get reads an API path into out.
 func (c *client) get(ctx context.Context, path string, out any) error {
 	return c.do(ctx, http.MethodGet, path, nil, out)
 }
@@ -353,6 +362,7 @@ func (Provider) Collect(ctx context.Context, t hv.Target, creds map[string]strin
 	return res, nil
 }
 
+// state maps a Proxmox status onto NCC's VM states.
 func state(s string) string {
 	switch s {
 	case "running":
@@ -510,11 +520,13 @@ func configMACs(cfg map[string]any) []string {
 var nicModel = map[string]bool{"virtio": true, "e1000": true, "e1000e": true, "rtl8139": true, "vmxnet3": true,
 	"i82551": true, "i82557b": true, "i82559er": true, "ne2k_isa": true, "ne2k_pci": true, "pcnet": true}
 
+// is403 reports whether err is a permission refusal (HTTP 403).
 func is403(err error) bool {
 	var he *httpError
 	return errors.As(err, &he) && he.code == 403
 }
 
+// agentEnabled reports whether a VM's "agent" setting turns the QEMU guest agent on.
 func agentEnabled(s string) bool {
 	for _, part := range strings.Split(s, ",") {
 		part = strings.TrimSpace(part)
@@ -525,6 +537,7 @@ func agentEnabled(s string) bool {
 	return false
 }
 
+// agentIPs asks the QEMU guest agent for a VM's addresses (needs the agent installed in the VM).
 func (c *client) agentIPs(ctx context.Context, base string) ([]string, error) {
 	var out struct {
 		Result []struct {
@@ -549,6 +562,7 @@ func (c *client) agentIPs(ctx context.Context, base string) ([]string, error) {
 	return ips, nil
 }
 
+// lxcIPs reads a container's addresses from its network interfaces.
 func (c *client) lxcIPs(ctx context.Context, base string) ([]string, error) {
 	var out []struct {
 		Name  string `json:"name"`
@@ -603,6 +617,8 @@ var osNames = map[string]string{
 	"w2k3": "Windows Server 2003", "wxp": "Windows XP", "w2k": "Windows 2000", "solaris": "Solaris", "other": "Other",
 }
 
+// osName words a guest's operating system from Proxmox's ostype: containers as "Debian container"
+// ("Linux container" when unknown), VMs by a friendly name when known, otherwise the raw ostype.
 func osName(typ, ostype string) string {
 	if typ == "lxc" {
 		if ostype == "" {

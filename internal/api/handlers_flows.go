@@ -101,6 +101,7 @@ type FlowView struct {
 	Limits []string `json:"limits"`
 }
 
+// normAddr returns the canonical form of an IP address (dropping any /prefix and IPv4-mapped form), or "" if invalid.
 func normAddr(s string) string {
 	if i := strings.IndexByte(s, '/'); i >= 0 {
 		s = s[:i]
@@ -112,6 +113,7 @@ func normAddr(s string) string {
 	return a.Unmap().String()
 }
 
+// firstLabel returns the lower-case first label of a host name ("nas.lan." gives "nas").
 func firstLabel(s string) string {
 	s = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
 	if i := strings.IndexByte(s, '.'); i > 0 {
@@ -120,6 +122,8 @@ func firstLabel(s string) string {
 	return s
 }
 
+// flows returns recent traffic between devices for ?window= (session, 1h, 24h or 7d; default 24h), with each
+// end resolved to a device name where known.
 func (s *Server) flows(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	win := r.URL.Query().Get("window")
@@ -468,6 +472,7 @@ func (view *FlowView) addLookups(g core.Graph, names []core.DNSName, local []dns
 	sort.Slice(view.Unresolved, func(i, j int) bool { return view.Unresolved[i].Count > view.Unresolved[j].Count })
 }
 
+// identityName returns the node's identified name, or "".
 func identityName(n core.Node) string {
 	if n.Identity != nil {
 		return n.Identity.Name
@@ -510,6 +515,7 @@ func (view *FlowView) addResolvers(g core.Graph, rs []core.ResolverInfo) {
 	}
 }
 
+// contains reports whether l holds s.
 func contains(l []string, s string) bool {
 	for _, x := range l {
 		if x == s {

@@ -77,6 +77,7 @@ func planQueryLog(ctx context.Context, c Conn, f *Facts, cur settings, raw []byt
 	return n, nil
 }
 
+// contains reports whether list holds s.
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {

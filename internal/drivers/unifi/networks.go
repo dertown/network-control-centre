@@ -27,6 +27,7 @@ import (
 // flexInt accepts numbers and numeric strings (UniFi sends vlan as "20" on some versions).
 type flexInt int
 
+// UnmarshalJSON reads an integer that the controller may send as a number or a quoted string; blanks and junk read as 0.
 func (f *flexInt) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 	if s == "" || s == "null" {
@@ -189,6 +190,7 @@ func collectSiteConfig(ctx context.Context, c *client) *siteConfig {
 	return cfg
 }
 
+// v2Path builds the path of a v2 API call for the site, with or without the UniFi OS proxy prefix.
 func (c *client) v2Path(p string) string {
 	if c.classic {
 		return "/v2/api/site/" + url.PathEscape(c.site) + "/" + p
@@ -231,6 +233,8 @@ type netIndex struct {
 	switched []string
 }
 
+// buildNetIndex turns the controller's site configuration into NCC networks, indexed by id, name and VLAN, joined with
+// firewall zones, port profiles and the SSIDs on each network.
 func buildNetIndex(target string, cfg *siteConfig, gatewayDNS []string) *netIndex {
 	ix := &netIndex{byID: map[string]*inv.Network{}, byName: map[string]*inv.Network{}, byVLAN: map[int]*inv.Network{},
 		profiles: map[string]rawPortConf{}, ssidNet: map[string]string{}}

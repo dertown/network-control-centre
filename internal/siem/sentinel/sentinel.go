@@ -36,6 +36,7 @@ const (
 	scope         = "https://monitor.azure.com//.default"
 )
 
+// init registers the Microsoft Sentinel provider and its setup form.
 func init() {
 	siem.Register(Provider{}, catalog.Vendor{
 		Label: "Microsoft Sentinel", Order: 20,
@@ -70,6 +71,7 @@ type conn struct {
 	dce, authority, tenant, clientID, secret, dcr, stream string
 }
 
+// newConn reads the ingestion endpoint, sign-in details, data collection rule and stream from the target, filling in defaults.
 func newConn(t siem.Target, creds map[string]string) (*conn, error) {
 	dce, err := siem.BaseURL(product, t.Address)
 	if err != nil {
@@ -108,6 +110,7 @@ var (
 	tokens = map[string]cachedToken{}
 )
 
+// token returns an Entra ID access token for the Logs Ingestion API (client-credentials flow), cached process-wide until it nears expiry.
 func (c *conn) token(ctx context.Context) (string, error) {
 	h := sha256.Sum256([]byte(c.authority + "|" + c.tenant + "|" + c.clientID + "|" + c.secret))
 	key := hex.EncodeToString(h[:])
@@ -156,6 +159,7 @@ func (c *conn) token(ctx context.Context) (string, error) {
 	return tr.AccessToken, nil
 }
 
+// post sends a batch of event rows to the data collection rule's stream and returns the HTTP status and body.
 func (c *conn) post(ctx context.Context, rows []map[string]any) (int, []byte, error) {
 	tok, err := c.token(ctx)
 	if err != nil {
@@ -181,6 +185,7 @@ func (c *conn) post(ctx context.Context, rows []map[string]any) (int, []byte, er
 	return resp.StatusCode, body, nil
 }
 
+// explain turns an ingestion API failure into advice: missing role (401/403), unknown rule or stream (404), too large a batch (413).
 func explain(code int, body []byte) error {
 	switch code {
 	case 401, 403:

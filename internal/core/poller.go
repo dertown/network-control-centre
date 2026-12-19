@@ -216,6 +216,7 @@ func (p *Poller) finish(ctx context.Context, t *Target, err error, kind string, 
 	p.Hub.Publish(kind, ev)
 }
 
+// checkDNS tests the connection to a DNS server target with its provider (20 second limit).
 func (p *Poller) checkDNS(ctx context.Context, t *Target) error {
 	prov, err := dns.Get(t.Kind)
 	if err != nil {
@@ -234,6 +235,7 @@ func (p *Poller) checkDNS(ctx context.Context, t *Target) error {
 	return err
 }
 
+// collect reads a device target with its driver (60 second limit) and returns the snapshot.
 func (p *Poller) collect(ctx context.Context, t *Target) (*inventory.Snapshot, error) {
 	d, err := drivers.Get(t.Kind)
 	if err != nil {
@@ -357,6 +359,7 @@ var (
 	snapCaches   = map[*sql.DB]*snapCache{}
 )
 
+// snapCacheFor returns the latest-snapshot cache for a database, creating it on first use.
 func snapCacheFor(db *sql.DB) *snapCache {
 	snapCachesMu.Lock()
 	defer snapCachesMu.Unlock()

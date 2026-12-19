@@ -89,11 +89,14 @@ func (p *planner) opt(key string) string {
 	return strings.TrimSpace(v)
 }
 
+// bool reads a yes/no setting (true, yes, 1 or on).
 func (p *planner) bool(key string) bool {
 	v := strings.ToLower(p.opt(key))
 	return v == "true" || v == "yes" || v == "1" || v == "on"
 }
 
+// path reads a path setting and checks it: it must be set, have no line breaks and, for SSH
+// targets, be absolute.
 func (p *planner) path(key string) (string, error) {
 	v := p.opt(key)
 	if v == "" {
@@ -108,6 +111,7 @@ func (p *planner) path(key string) (string, error) {
 	return v, nil
 }
 
+// write adds a step that writes a file (with its mode and owner) and describes it.
 func (p *planner) write(title, path string, data []byte, mode, owner, detail string) {
 	if detail == "" {
 		detail = fmt.Sprintf("%d bytes, mode %s", len(data), mode)
@@ -121,10 +125,12 @@ func (p *planner) write(title, path string, data []byte, mode, owner, detail str
 	p.steps = append(p.steps, Step{Op: "write", Title: title, Path: path, Detail: detail, data: data, mode: mode, owner: owner})
 }
 
+// edit adds a step that changes an existing file by applying fn to its content.
 func (p *planner) edit(title, path, detail string, fn func([]byte) ([]byte, error)) {
 	p.steps = append(p.steps, Step{Op: "edit", Title: title, Path: path, Detail: detail, edit: fn})
 }
 
+// run adds a step that runs a command on the server; an empty command adds nothing.
 func (p *planner) run(title, cmd string) {
 	if strings.TrimSpace(cmd) == "" {
 		return
@@ -168,6 +174,8 @@ func (p *planner) runAs(cmd string) string {
 	return "su -s /bin/sh " + shQuote(u) + " -c " + shQuote(cmd)
 }
 
+// safeName turns a certificate name into a file-name-safe one: letters, digits, dash, dot and
+// underscore are kept, "*" becomes "wildcard", other characters become "_".
 func safeName(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -183,6 +191,7 @@ func safeName(s string) string {
 	return strings.Trim(b.String(), ".")
 }
 
+// kvDetail describes settings written to a config file as "[section] key = value, ...".
 func kvDetail(section string, kvs []KV) string {
 	var parts []string
 	for _, kv := range kvs {
@@ -201,6 +210,7 @@ var sshFields = []Field{
 	{Key: "host_key", Label: "SSH host key", Help: "Pinned SHA256 host key fingerprint. Leave empty: NCC shows the key on the first preview for you to confirm, then pins it."},
 }
 
+// checkField is the settings form field for a post-deploy check.
 func checkField(key, label, def, help string) Field {
 	return Field{Key: key, Label: label, Default: def, Help: help}
 }
@@ -655,6 +665,7 @@ var trustKinds = []*Kind{
 	},
 }
 
+// trustNames lists the common names of the CA certificates to be trusted.
 func trustNames(m *Material) string {
 	var n []string
 	for _, c := range m.Trust {
@@ -703,11 +714,13 @@ func pemLine(c *x509.Certificate) string {
 	return body[len(body)/2]
 }
 
+// init adds the trust-store kinds to the list of server types.
 func init() { kinds = append(kinds, trustKinds...) }
 
 // Kinds lists the server types.
 func Kinds() []*Kind { return kinds }
 
+// kindByID returns the server type with this id, or nil.
 func kindByID(id string) *Kind {
 	for _, k := range kinds {
 		if k.ID == id {

@@ -340,6 +340,8 @@ func Baseline(p *Picture) Answer {
 	return a
 }
 
+// freeSubnet returns the gateway (x.1/24) of 192.168.<third>.0/24 when no existing network overlaps
+// it, or "" when the third octet is out of range or the subnet is taken.
 func freeSubnet(existing []inventory.Network, third int) string {
 	if third < 1 || third > 254 {
 		return ""
@@ -353,6 +355,8 @@ func freeSubnet(existing []inventory.Network, third int) string {
 	return netip.PrefixFrom(p.Addr().Next(), 24).String()
 }
 
+// prefixOf returns the network of a gateway address with prefix (192.168.30.1/24 gives
+// 192.168.30.0/24); "" when it does not parse.
 func prefixOf(gw string) string {
 	if p, err := netip.ParsePrefix(gw); err == nil {
 		return p.Masked().String()
@@ -360,6 +364,7 @@ func prefixOf(gw string) string {
 	return ""
 }
 
+// countTypes words a count per device type, most common first: "3 cameras, 1 printer".
 func countTypes(types map[string]int) string {
 	keys := make([]string, 0, len(types))
 	for k := range types {
@@ -389,6 +394,7 @@ var typeNouns = map[string][2]string{
 	iot.TypeSpeaker: {"speaker", "speakers"}, iot.TypeOther: {"other IoT device", "other IoT devices"},
 }
 
+// typeNoun is the singular or plural noun for a device type.
 func typeNoun(t string, n int) string {
 	w, ok := typeNouns[t]
 	if !ok {
@@ -400,6 +406,7 @@ func typeNoun(t string, n int) string {
 	return w[1]
 }
 
+// isAre is "is" for one and "are" otherwise.
 func isAre(n int) string {
 	if n == 1 {
 		return "is"
@@ -407,6 +414,7 @@ func isAre(n int) string {
 	return "are"
 }
 
+// plural is "s" unless n is 1.
 func plural(n int) string {
 	if n == 1 {
 		return ""
@@ -470,6 +478,8 @@ func ParseAnswer(text string) (Answer, error) {
 
 var zoneLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// validZone checks a DNS zone name: at least two labels, each a valid DNS label, at most 253
+// characters.
 func validZone(z string) error {
 	z = strings.TrimSuffix(dns.FQDN(z), ".")
 	if z == "" || len(z) > 253 {
@@ -911,6 +921,7 @@ func checkPolicy(r *Router, as AnswerStep, st *Step) {
 	}
 }
 
+// zoneName is the name of a firewall zone by id, or the id itself when it is unknown.
 func zoneName(fw *inventory.Firewall, id string) string {
 	for _, z := range fw.Zones {
 		if z.ID == id {
@@ -920,6 +931,7 @@ func zoneName(fw *inventory.Firewall, id string) string {
 	return id
 }
 
+// zoneKnown reports whether any DNS server in the picture already has this zone.
 func zoneKnown(p *Picture, z string) bool {
 	for _, s := range p.DNS {
 		for _, ez := range s.Zones {
@@ -931,6 +943,7 @@ func zoneKnown(p *Picture, z string) bool {
 	return false
 }
 
+// parentZone returns the longest existing zone that contains z (other than z itself), or "".
 func parentZone(zones []string, z string) string {
 	best := ""
 	for _, ez := range zones {

@@ -67,6 +67,8 @@ type rawSiteDPI struct {
 	ByApp []rawDPIEntry `json:"by_app"`
 }
 
+// postList POSTs body to the controller path p and returns the typed rows from the standard
+// {meta, data} envelope. A non-ok meta.rc is reported as an error carrying the controller's message.
 func postList[T any](ctx context.Context, c *client, p string, body any) ([]T, error) {
 	var env envelope[T]
 	if err := c.req(ctx, http.MethodPost, c.apiPath(p), body, &env); err != nil {
@@ -78,6 +80,8 @@ func postList[T any](ctx context.Context, c *client, p string, body any) ([]T, e
 	return env.Data, nil
 }
 
+// usage converts one raw DPI row into an AppUsage. The controller counts from the client's side,
+// so its tx is the device's download. Category-only rows (no app id) are named after the category.
 func usage(e rawDPIEntry) inv.AppUsage {
 	u := inv.AppUsage{Cat: e.Cat, App: -1, Category: CategoryName(e.Cat), DownBytes: e.TxBytes, UpBytes: e.RxBytes}
 	if e.App != nil {
@@ -88,6 +92,7 @@ func usage(e rawDPIEntry) inv.AppUsage {
 	return u
 }
 
+// sortUsage orders usage rows busiest first (download plus upload), keeping equal rows in input order.
 func sortUsage(us []inv.AppUsage) {
 	sort.SliceStable(us, func(i, j int) bool { return us[i].Total() > us[j].Total() })
 }
@@ -95,14 +100,21 @@ func sortUsage(us []inv.AppUsage) {
 // down and up read a client's byte counters. Like DPI, UniFi counts from the
 // network's side: tx is sent to the client. Wired clients may only fill the wired- fields.
 func (r rawClient) down() int64 { return firstNonZero(r.TxBytes, r.WiredTxBytes) }
-func (r rawClient) up() int64   { return firstNonZero(r.RxBytes, r.WiredRxBytes) }
+
+// up is the bytes the client uploaded, taken from the wireless counter or, failing that, the wired one.
+func (r rawClient) up() int64 { return firstNonZero(r.RxBytes, r.WiredRxBytes) }
+
+// downRate is the client's current download rate, from the wireless counter or else the wired one.
 func (r rawClient) downRate() int64 {
 	return int64(firstNonZeroF(float64(r.TxRate), float64(r.WiredTxRate)))
 }
+
+// upRate is the client's current upload rate, from the wireless counter or else the wired one.
 func (r rawClient) upRate() int64 {
 	return int64(firstNonZeroF(float64(r.RxRate), float64(r.WiredRxRate)))
 }
 
+// firstNonZero returns the first non-zero value, or 0 if all are zero.
 func firstNonZero(v ...int64) int64 {
 	for _, x := range v {
 		if x != 0 {
@@ -112,6 +124,7 @@ func firstNonZero(v ...int64) int64 {
 	return 0
 }
 
+// firstNonZeroF is firstNonZero for floats.
 func firstNonZeroF(v ...float64) float64 {
 	for _, x := range v {
 		if x != 0 {
@@ -232,6 +245,7 @@ func categoriesFrom(sta []rawStaDPI) []rawSiteDPI {
 	return []rawSiteDPI{site}
 }
 
+// hasRows reports whether any client in sta has recorded application traffic.
 func hasRows(sta []rawStaDPI) bool {
 	for _, s := range sta {
 		for _, e := range s.ByApp {

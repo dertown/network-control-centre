@@ -137,11 +137,13 @@ func Encode(q Query) []byte {
 	return b
 }
 
+// appendVarintField appends a protobuf varint field (tag and value) to b.
 func appendVarintField(b []byte, field int, v uint64) []byte {
 	b = binary.AppendUvarint(b, uint64(field)<<3)
 	return binary.AppendUvarint(b, v)
 }
 
+// appendBytesField appends a protobuf length-delimited field (tag, length and data) to b.
 func appendBytesField(b []byte, field int, data []byte) []byte {
 	b = binary.AppendUvarint(b, uint64(field)<<3|2)
 	b = binary.AppendUvarint(b, uint64(len(data)))

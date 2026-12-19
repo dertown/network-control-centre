@@ -30,6 +30,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/vault"
 )
 
+// init registers the UniFi driver and its Settings wizard entry.
 func init() {
 	drivers.Register(Driver{}, catalog.Vendor{
 		Label: "Ubiquiti UniFi", Groups: []string{catalog.GroupRouter, catalog.GroupFirewall, catalog.GroupSwitch},
@@ -74,6 +75,8 @@ type authError struct {
 	apiKey       bool
 }
 
+// Error explains a refused request in the person's terms: a refused login (and why UI.com or
+// two-factor accounts cannot be used), a refused API key, or a logged-in session without the right role or site.
 func (e *authError) Error() string {
 	switch {
 	case e.login:
@@ -87,6 +90,7 @@ func (e *authError) Error() string {
 	}
 }
 
+// Is makes errors.Is(err, ErrUnauthorized) true for every authError.
 func (e *authError) Is(target error) bool { return target == ErrUnauthorized }
 
 type client struct {
@@ -104,6 +108,8 @@ type client struct {
 	targetID    int64
 }
 
+// newClient checks the console address and builds an HTTP client with a cookie jar and the
+// certificate setting (pinned by default) of the target.
 func newClient(t drivers.Target) (*client, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(t.Address), "/"))
 	if err != nil || u.Host == "" {
@@ -126,6 +132,8 @@ func newClient(t drivers.Target) (*client, error) {
 	return &client{base: u.String(), site: site, classic: t.Options[OptController] == "classic", http: hc, pin: pin}, nil
 }
 
+// req sends one JSON request to the console and decodes the answer into out. A 401 or 403 comes
+// back as an authError.
 func (c *client) req(ctx context.Context, method, path string, body any, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -172,6 +180,8 @@ func (c *client) req(ctx context.Context, method, path string, body any, out any
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// login signs in with the API key (nothing to send) or with the local user name and password,
+// using the classic or the UniFi OS login path.
 func (c *client) login(ctx context.Context, creds vault.Secret) error {
 	if k := creds["api_key"]; k != "" {
 		c.apiKey = k
@@ -193,6 +203,7 @@ func (c *client) login(ctx context.Context, creds vault.Secret) error {
 	return err
 }
 
+// logout ends a password session; API keys have none.
 func (c *client) logout(ctx context.Context) {
 	if c.apiKey != "" {
 		return
@@ -204,6 +215,8 @@ func (c *client) logout(ctx context.Context) {
 	_ = c.req(ctx, http.MethodPost, path, nil, nil)
 }
 
+// apiPath is the path of a site resource, which differs between classic controllers and UniFi OS
+// (which proxies the Network application under /proxy/network).
 func (c *client) apiPath(p string) string {
 	if c.classic {
 		return "/api/s/" + url.PathEscape(c.site) + "/" + p
@@ -219,6 +232,7 @@ type envelope[T any] struct {
 	Data []T `json:"data"`
 }
 
+// getList reads a site resource that answers in UniFi's {meta, data} envelope and returns its data.
 func getList[T any](ctx context.Context, c *client, p string) ([]T, error) {
 	var env envelope[T]
 	if err := c.req(ctx, http.MethodGet, c.apiPath(p), nil, &env); err != nil {
@@ -235,6 +249,8 @@ func getList[T any](ctx context.Context, c *client, p string) ([]T, error) {
 // flexFloat accepts numbers and numeric strings (UniFi sends poe_power as "2.34").
 type flexFloat float64
 
+// UnmarshalJSON accepts a number sent as a number or as a string; anything unreadable is left as
+// zero so one odd value does not fail the whole poll.
 func (f *flexFloat) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 	if s == "" || s == "null" {
@@ -298,7 +314,9 @@ type rawLLDP struct {
 	IsWired       *bool  `json:"is_wired"`
 }
 
+// name is the neighbour's system name, from whichever field the firmware filled.
 func (l rawLLDP) name() string  { return firstNonEmpty(l.SysName, l.SysName2) }
+// descr is the neighbour's description, from whichever field the firmware filled.
 func (l rawLLDP) descr() string { return firstNonEmpty(l.SysDescr, l.SysDescr2, l.ChassisDescr) }
 
 type rawDevice struct {
@@ -360,6 +378,7 @@ type rawClient struct {
 	WiredTxRate  flexFloat `json:"wired-tx_bytes-r"`
 }
 
+// firstNonEmpty returns the first value that is not blank, trimmed, or an empty string.
 func firstNonEmpty(s ...string) string {
 	for _, v := range s {
 		if strings.TrimSpace(v) != "" {
@@ -371,6 +390,8 @@ func firstNonEmpty(s ...string) string {
 
 // ---- driver entry points ----
 
+// open builds a client for the target and signs in; a failed sign-in still returns the client so
+// the caller can read the certificate it saw.
 func (d Driver) open(ctx context.Context, t drivers.Target, creds vault.Secret) (*client, error) {
 	c, err := newClient(t)
 	if err != nil {
@@ -382,6 +403,8 @@ func (d Driver) open(ctx context.Context, t drivers.Target, creds vault.Secret) 
 	return c, nil
 }
 
+// optionUpdates are the settings to save back on the target: the certificate fingerprint seen on
+// first connection and a site name that had to be corrected.
 func (c *client) optionUpdates(t drivers.Target) map[string]string {
 	up := map[string]string{}
 	mode := t.Options[OptTLS]
@@ -461,6 +484,8 @@ var (
 	sessions = map[string]*client{}
 )
 
+// sessionKey identifies a cached session: a hash of the target's address, settings and credentials,
+// so a changed password or address starts a fresh session.
 func sessionKey(t drivers.Target, creds vault.Secret) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%d|%s|%s|%s|%s|%s|%s|%s", t.ID, t.Address, t.Options[OptSite], t.Options[OptController],
@@ -508,12 +533,16 @@ func (d Driver) Collect(ctx context.Context, t drivers.Target, creds vault.Secre
 	return res, nil
 }
 
+// forget drops a cached session.
 func (Driver) forget(key string) {
 	sessMu.Lock()
 	delete(sessions, key)
 	sessMu.Unlock()
 }
 
+// collectWith reads devices, clients, networks and the rest from an open client and builds the
+// snapshot and traffic report. With an API key on firmware that refuses the classic API it falls
+// back to the official Integration API, which has no traffic data.
 func (d Driver) collectWith(ctx context.Context, c *client, t drivers.Target) (*drivers.Result, error) {
 	c.resolveSite(ctx)
 	devs, err := getList[rawDevice](ctx, c, "stat/device")

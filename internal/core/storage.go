@@ -12,6 +12,7 @@ import (
 // sampleKeep is how long hourly volume use is kept for the capacity trend.
 const sampleKeep = 90 * 24 * time.Hour
 
+// collectStorage reads a storage target with its provider and returns the inventory.
 func (p *Poller) collectStorage(ctx context.Context, t *Target) (*storage.Inventory, error) {
 	prov, err := storage.Get(t.Kind)
 	if err != nil {

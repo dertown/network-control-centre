@@ -108,6 +108,7 @@ func Install(root *CA, base string) []Platform {
 	}
 }
 
+// colonHex formats hex text as upper-case pairs separated by colons ("AB:CD:EF").
 func colonHex(h string) string {
 	h = strings.ToUpper(h)
 	var parts []string

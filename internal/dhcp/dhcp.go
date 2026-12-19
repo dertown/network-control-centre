@@ -233,10 +233,12 @@ func Free(sc Scope, leases []Lease, seen map[string]bool, limit int) ([]string, 
 	return out, u
 }
 
+// expired reports whether the lease has an expiry time that has passed.
 func expired(l Lease) bool { return l.Expires != nil && l.Expires.Before(time.Now()) }
 
 type rng struct{ start, end netip.Addr }
 
+// parseRange parses an IPv4 range; it fails if either end is not IPv4 or the end is before the start.
 func parseRange(r Range) (rng, bool) {
 	a, err1 := netip.ParseAddr(strings.TrimSpace(r.Start))
 	b, err2 := netip.ParseAddr(strings.TrimSpace(r.End))
@@ -246,6 +248,7 @@ func parseRange(r Range) (rng, bool) {
 	return rng{a, b}, true
 }
 
+// inAny reports whether a lies in any of the ranges.
 func inAny(a netip.Addr, rs []rng) bool {
 	for _, r := range rs {
 		if a.Compare(r.start) >= 0 && a.Compare(r.end) <= 0 {

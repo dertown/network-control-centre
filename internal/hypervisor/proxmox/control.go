@@ -15,6 +15,7 @@ import (
 // Write access: power actions need VM.PowerMgmt, settings need VM.Config.* and
 // deleting needs VM.Allocate. A token with privilege separation off inherits its user's rights.
 
+// open signs in with username and password unless an API token is already in use.
 func (c *client) open(ctx context.Context, creds map[string]string) error {
 	if c.token == "" {
 		return c.login(ctx, creds["username"], creds["password"])
@@ -44,6 +45,7 @@ func (c *client) locate(ctx context.Context, vmID string) (*resource, error) {
 	return nil, fmt.Errorf("proxmox: %s %s no longer exists", typ, id)
 }
 
+// base is the API path of a VM or container: /nodes/<node>/<type>/<vmid>.
 func base(r *resource) string {
 	return fmt.Sprintf("/nodes/%s/%s/%d", url.PathEscape(r.Node), r.Type, int64(r.VMID))
 }
@@ -78,6 +80,7 @@ func (c *client) wait(ctx context.Context, node, upid string, limit time.Duratio
 	return nil
 }
 
+// writeErr adds advice about the token's rights to a 403 error; other errors pass through.
 func writeErr(err error) error {
 	if is403(err) {
 		return fmt.Errorf("%w. The NCC token needs write rights for this: for example the PVEVMAdmin role, or turn privilege separation off for a token of an admin user", err)

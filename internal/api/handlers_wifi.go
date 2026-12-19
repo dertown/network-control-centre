@@ -64,10 +64,14 @@ type wifiTarget struct {
 	Neighbors int `json:"neighbors"`
 }
 
+// wifiSecretPath is the vault path where a router's SSID passphrase copy is kept.
 func wifiSecretPath(t *core.Target, ssidID string) string {
 	return "wifi/" + t.Name + "/" + ssidID
 }
 
+// listWiFi returns, per enabled router connection, its SSIDs, radios, wireless clients, usable networks,
+// findings, channel suggestions and which SSIDs have a saved passphrase, built from the latest snapshot.
+// Routers with no Wi-Fi data are left out unless they are failing, so the error is visible.
 func (s *Server) listWiFi(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.Targets.List(r.Context(), core.CategoryDevice)
 	if err != nil {
@@ -156,11 +160,14 @@ type wifiIn struct {
 	Bands      []string `json:"bands,omitempty"`
 }
 
+// change converts the request into the driver's WLAN change.
 func (in wifiIn) change() *drivers.WLANChange {
 	return &drivers.WLANChange{Name: in.Name, Enabled: in.Enabled, Hidden: in.Hidden, NetworkID: in.NetworkID,
 		Security: in.Security, Passphrase: in.Passphrase, Bands: in.Bands}
 }
 
+// wifiPlanFor loads the target and its latest snapshot and works out what applying the request would
+// change. On failure it has already written the error response and returns false.
 func (s *Server) wifiPlanFor(w http.ResponseWriter, r *http.Request, in wifiIn) (*core.Target, *core.WiFiPlan, *drivers.WLANChange, bool) {
 	t, err := s.Targets.Get(r.Context(), in.TargetID)
 	if err != nil {
@@ -185,6 +192,7 @@ func (s *Server) wifiPlanFor(w http.ResponseWriter, r *http.Request, in wifiIn) 
 	return t, plan, ch, true
 }
 
+// planWiFi previews an SSID change (what would change and any warnings) without applying it.
 func (s *Server) planWiFi(w http.ResponseWriter, r *http.Request) {
 	var in wifiIn
 	if !readJSON(w, r, &in) {
@@ -218,6 +226,8 @@ func (s *Server) wifiWriter(r *http.Request, t *core.Target) (drivers.WiFiWriter
 	return ww, creds, 0, nil
 }
 
+// applyWiFi applies an SSID change on the router, records it in the audit log, and saves a new
+// passphrase to the vault. Then it schedules a refresh of the target.
 func (s *Server) applyWiFi(w http.ResponseWriter, r *http.Request) {
 	var in wifiIn
 	if !readJSON(w, r, &in) {
@@ -328,6 +338,7 @@ func (s *Server) selfIPs() []string {
 	return interfaceIPs()
 }
 
+// interfaceIPs lists this server's non-loopback interface addresses.
 func interfaceIPs() []string {
 	var out []string
 	addrs, err := net.InterfaceAddrs()
@@ -342,6 +353,8 @@ func interfaceIPs() []string {
 	return out
 }
 
+// apPlanFor loads the target and its latest snapshot and works out the access point radio change.
+// On failure it has already written the error response and returns false.
 func (s *Server) apPlanFor(w http.ResponseWriter, r *http.Request, in apIn) (*core.Target, *core.APPlan, bool) {
 	t, err := s.Targets.Get(r.Context(), in.TargetID)
 	if err != nil {
@@ -365,6 +378,7 @@ func (s *Server) apPlanFor(w http.ResponseWriter, r *http.Request, in apIn) (*co
 	return t, plan, true
 }
 
+// planAP previews an access point radio change without applying it.
 func (s *Server) planAP(w http.ResponseWriter, r *http.Request) {
 	var in apIn
 	if !readJSON(w, r, &in) {
@@ -375,6 +389,8 @@ func (s *Server) planAP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// applyAP applies an access point radio change through the router's driver, if it supports radio
+// changes, and records the result in the audit log.
 func (s *Server) applyAP(w http.ResponseWriter, r *http.Request) {
 	var in apIn
 	if !readJSON(w, r, &in) {

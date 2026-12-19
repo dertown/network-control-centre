@@ -45,6 +45,7 @@ type SSHOptions struct {
 // ErrHostKeyUnknown means the server's host key has not been pinned yet.
 type ErrHostKeyUnknown struct{ Seen string }
 
+// Error asks the user to confirm the server's SSH host key fingerprint.
 func (e *ErrHostKeyUnknown) Error() string {
 	return "this server's SSH host key is not trusted yet (" + e.Seen + "); confirm it in the preview"
 }
@@ -130,6 +131,7 @@ func DialSSH(ctx context.Context, o SSHOptions) (Conn, string, error) {
 	return &sshConn{c: ssh.NewClient(cc, chans, reqs), opts: o}, seen, nil
 }
 
+// Close closes the SSH connection.
 func (s *sshConn) Close() error { return s.c.Close() }
 
 // exec runs one command with optional stdin and returns stdout; stderr goes into the error.
@@ -183,11 +185,13 @@ func (s *sshConn) privileged(ctx context.Context, script string) (string, int, e
 	return s.exec(ctx, "sudo -S -p '' sh -c "+shQuote(script), []byte(s.opts.SudoPassword+"\n"))
 }
 
+// Run runs a command (with sudo when configured) and returns its output.
 func (s *sshConn) Run(ctx context.Context, cmd string) (string, error) {
 	out, _, err := s.privileged(ctx, cmd)
 	return out, err
 }
 
+// ReadFile reads a file on the server. A missing file returns fs.ErrNotExist.
 func (s *sshConn) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	p := shQuote(path)
 	out, code, err := s.privileged(ctx, "if [ -e "+p+" ]; then cat "+p+"; else exit 44; fi")

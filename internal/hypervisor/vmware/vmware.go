@@ -28,6 +28,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
+// init registers the VMware provider and its setup form.
 func init() {
 	up := catalog.UserPassword("ncc@vsphere.local", nil)
 	up[0].Default = "ncc@vsphere.local"
@@ -57,6 +58,8 @@ const (
 // ErrUnauthorized means the credentials were refused.
 var ErrUnauthorized = errors.New("vmware: credentials refused")
 
+// sdkURL turns the configured address into the vSphere SDK URL, adding /sdk when no path is given.
+// It rejects anything that is not an http(s) URL with a host.
 func sdkURL(addr string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(addr), "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -76,6 +79,7 @@ type conn struct {
 	pinned bool // a fingerprint was already pinned or verification is on
 }
 
+// Close logs out of the vSphere session, waiting at most 5 seconds.
 func (c *conn) Close() {
 	lctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -90,6 +94,8 @@ func (c *conn) newPin() map[string]string {
 	return map[string]string{OptFingerprint: c.pin.Seen()}
 }
 
+// connect opens a vSphere session with the given credentials, applying the TLS mode (certificate pinned on
+// first use by default) and turning a rejected login into a clear error.
 func connect(ctx context.Context, t hv.Target, creds map[string]string) (*conn, error) {
 	u, err := sdkURL(t.Address)
 	if err != nil {
@@ -187,6 +193,8 @@ func (Provider) Collect(ctx context.Context, t hv.Target, creds map[string]strin
 	return res, nil
 }
 
+// convert maps a vSphere VM and its quick stats to NCC's hypervisor VM, resolving the host name and CPU speed
+// from the supplied lookups.
 func convert(target string, v mo.VirtualMachine, hostName map[string]string, hostMHz map[string]int32) hv.VM {
 	s := v.Summary
 	out := hv.VM{
@@ -251,6 +259,8 @@ func convert(target string, v mo.VirtualMachine, hostName map[string]string, hos
 	return out
 }
 
+// appendIP adds s to ips if it is a usable address (valid, not loopback or link-local, not already present).
+// IPv4 addresses are kept ahead of IPv6 ones.
 func appendIP(ips []string, s string) []string {
 	ip := net.ParseIP(strings.TrimSpace(s))
 	if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
@@ -271,6 +281,7 @@ func appendIP(ips []string, s string) []string {
 	return append(ips, ip.String())
 }
 
+// invalidLogin reports whether err means the username or password was wrong, by SOAP fault type or message.
 func invalidLogin(err error) bool {
 	if soap.IsSoapFault(err) {
 		switch soap.ToSoapFault(err).VimFault().(type) {

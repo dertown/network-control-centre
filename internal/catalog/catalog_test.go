@@ -105,3 +105,24 @@ func TestCheckOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestForTarget checks which entry a stored connection resolves to.
+func TestForTarget(t *testing.T) {
+	// a vendor entry that names the kind wins over the kind's main entry
+	catalog.Register("fortarget-kind", "dns",
+		catalog.Vendor{Label: "Main"},
+		catalog.Vendor{ID: "fortarget-alt", Label: "Alt"})
+	if v, ok := catalog.ForTarget("fortarget-kind", map[string]string{"vendor": "fortarget-alt"}); !ok || v.Label != "Alt" {
+		t.Errorf("vendor option = %+v %v", v, ok)
+	}
+	if v, ok := catalog.ForTarget("fortarget-kind", nil); !ok || v.Label != "Main" {
+		t.Errorf("no option = %+v %v", v, ok)
+	}
+	// a vendor of another kind is ignored
+	if v, ok := catalog.ForTarget("fortarget-kind", map[string]string{"vendor": "powerdns"}); !ok || v.Label != "Main" {
+		t.Errorf("foreign vendor = %+v %v", v, ok)
+	}
+	if _, ok := catalog.ForTarget("no-such-kind", nil); ok {
+		t.Error("unknown kind must not resolve")
+	}
+}

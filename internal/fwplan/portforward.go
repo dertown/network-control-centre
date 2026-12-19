@@ -19,6 +19,7 @@ var ifaceNames = map[string]string{"wan": "WAN", "wan2": "WAN2", "both": "Both W
 // riskyPorts are services that should rarely face the internet.
 var riskyPorts = map[int]string{21: "FTP", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "SMB", 3389: "Remote Desktop", 5900: "VNC"}
 
+// portBounds parses "80" or "8000-8100" into its lowest and highest port and checks 1-65535.
 func portBounds(p string) (lo, hi int, err error) {
 	a, b, isRange := strings.Cut(p, "-")
 	if lo, err = strconv.Atoi(a); err != nil {
@@ -45,6 +46,8 @@ func validForwardPort(p string) (int, error) {
 	return hi - lo + 1, err
 }
 
+// planPortForward checks creating, changing or deleting a port forward (ports, target address,
+// WAN interface) and warns about services that rarely belong on the internet.
 func planPortForward(fw *inventory.Firewall, in Request) (*Plan, error) {
 	var old *inventory.PortForward
 	if in.ForwardID != "" {
@@ -168,6 +171,7 @@ func planPortForward(fw *inventory.Firewall, in Request) (*Plan, error) {
 	return p, nil
 }
 
+// joinAddr joins ip and port as ip:port, or "" when there is no ip.
 func joinAddr(ip, port string) string {
 	if ip == "" {
 		return ""
@@ -175,6 +179,7 @@ func joinAddr(ip, port string) string {
 	return ip + ":" + port
 }
 
+// onOffIf describes b as on or off, or "" when the setting is not present (have is false).
 func onOffIf(have bool, b bool) string {
 	if !have {
 		return ""

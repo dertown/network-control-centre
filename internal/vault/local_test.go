@@ -84,3 +84,36 @@ func containsBytes(b []byte, s string) bool {
 	}
 	return false
 }
+
+// TestLocalStatusAndBackend follows the status through the vault's life: not initialised,
+// unsealed after initialising, sealed after Seal, unsealed again with the passphrase.
+func TestLocalStatusAndBackend(t *testing.T) {
+	st, err := store.OpenPath(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	v := vault.NewLocal(st.DB)
+	if v.Backend() != "local" {
+		t.Errorf("Backend = %q", v.Backend())
+	}
+	if s := v.Status(ctx); s.Backend != "local" || s.Initialized || !s.Sealed {
+		t.Errorf("fresh status = %+v", s)
+	}
+	if err := v.Initialize(ctx, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	if s := v.Status(ctx); !s.Initialized || s.Sealed {
+		t.Errorf("after initialise = %+v", s)
+	}
+	v.Seal()
+	if s := v.Status(ctx); !s.Initialized || !s.Sealed {
+		t.Errorf("after seal = %+v", s)
+	}
+	if err := v.Unseal(ctx, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	if s := v.Status(ctx); s.Sealed {
+		t.Errorf("after unseal = %+v", s)
+	}
+}

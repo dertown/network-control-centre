@@ -24,6 +24,8 @@ import (
 // certificates, DNS-based suggestions, downloads and install instructions. The /pki/ paths are
 // public (no login) so devices and people can fetch the root certificate and the CRL.
 
+// caSvc returns the certificate authority service, built on first use from the store, vault
+// and certificate inventory unless the server was given one (tests).
 func (s *Server) caSvc() *ca.Service {
 	s.caOnce.Do(func() {
 		if s.CA == nil {
@@ -33,6 +35,7 @@ func (s *Server) caSvc() *ca.Service {
 	return s.CA
 }
 
+// caFail answers unknown CA ids with 404 and everything else through the general error path.
 func (s *Server) caFail(w http.ResponseWriter, err error) {
 	if errors.Is(err, ca.ErrNotFound) {
 		writeErr(w, 404, "not found")
@@ -52,6 +55,8 @@ func (s *Server) publicBase(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
+// fromTrustedProxy reports whether the request came straight from one of the configured
+// reverse proxies, the only peers whose X-Forwarded-* headers are believed.
 func (s *Server) fromTrustedProxy(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -69,6 +74,7 @@ func (s *Server) fromTrustedProxy(r *http.Request) bool {
 	return false
 }
 
+// listCAs returns the root and intermediate CAs with their counts of issued certificates.
 func (s *Server) listCAs(w http.ResponseWriter, r *http.Request) {
 	cas, err := s.caSvc().List(r.Context())
 	if err != nil {
@@ -80,6 +86,7 @@ func (s *Server) listCAs(w http.ResponseWriter, r *http.Request) {
 }
 
 // createCA makes a root CA and, when asked, an intermediate under it in one go (the wizard).
+// The key goes to the vault, and with publish_crl each CA gets NCC's own CRL address.
 func (s *Server) createCA(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ca.RootRequest
@@ -137,6 +144,7 @@ func (s *Server) caError(w http.ResponseWriter, err error) {
 	}
 }
 
+// createIntermediate creates an intermediate CA signed by the root named in the path.
 func (s *Server) createIntermediate(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -157,6 +165,7 @@ func (s *Server) createIntermediate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, sub)
 }
 
+// updateCA changes a CA's CRL address, written into certificates it signs from then on.
 func (s *Server) updateCA(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -178,6 +187,7 @@ func (s *Server) updateCA(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, c)
 }
 
+// deleteCA removes a CA and its key; refused while it has intermediates or valid certificates.
 func (s *Server) deleteCA(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -193,6 +203,7 @@ func (s *Server) deleteCA(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// listIssued returns issued certificates, for one CA when ?ca= is given.
 func (s *Server) listIssued(w http.ResponseWriter, r *http.Request) {
 	caID, _ := strconv.ParseInt(r.URL.Query().Get("ca"), 10, 64)
 	out, err := s.caSvc().ListIssued(r.Context(), caID)
@@ -203,6 +214,8 @@ func (s *Server) listIssued(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// issueCert signs a new certificate (names, addresses, usage, lifetime) with the chosen CA (the
+// issuing CA when none is named); its key goes to the vault and the certificate to the inventory.
 func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ca.IssueRequest
@@ -221,6 +234,8 @@ func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, res)
 }
 
+// renewIssued signs a fresh certificate with the same names, usage and inventory name as an
+// issued one, optionally revoking the old one.
 func (s *Server) renewIssued(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -243,6 +258,7 @@ func (s *Server) renewIssued(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, res)
 }
 
+// revokeIssued revokes a certificate with an RFC 5280 reason code and refreshes the CRL.
 func (s *Server) revokeIssued(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -330,6 +346,8 @@ func (s *Server) caSuggestions(w http.ResponseWriter, r *http.Request) {
 }
 
 // dnsHostRecords lists host records of every forward zone on every enabled DNS connection.
+// dnsHostRecords reads the A, AAAA and CNAME records of every DNS server connection and
+// returns them with a list of connections that could not be read.
 func (s *Server) dnsHostRecords(ctx context.Context) ([]ca.HostRecord, []string) {
 	ts, err := s.Targets.List(ctx, core.CategoryDNS)
 	if err != nil {
@@ -392,6 +410,7 @@ func (s *Server) dnsHostRecords(ctx context.Context) ([]ca.HostRecord, []string)
 	return out, problems
 }
 
+// hostRecord wraps a record set with the zone and server it came from.
 func hostRecord(rr dns.RRSet, zone, server string) ca.HostRecord {
 	return ca.HostRecord{Name: rr.Name, Type: rr.Type, Values: rr.Records, Zone: zone, Server: server}
 }

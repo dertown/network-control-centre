@@ -128,6 +128,7 @@ func Checked(n inventory.Network) bool {
 	return n.Purpose != "wan" && !strings.Contains(n.Purpose, "vpn")
 }
 
+// isGuest reports whether a network is a guest or hotspot network.
 func isGuest(n inventory.Network) bool { return n.Purpose == "guest" || n.Zone == "hotspot" }
 
 // Label is how a network is named in messages: "IoT (VLAN 30)" or "Default (untagged)".
@@ -437,6 +438,7 @@ func reverseName(z string) string {
 	return strings.Join(l, ".")
 }
 
+// finish sets a row's status to pass, or to the worst severity among its issues, unless it already has one.
 func finish(r *Row) {
 	if r.Status != "" {
 		return
@@ -449,6 +451,7 @@ func finish(r *Row) {
 	}
 }
 
+// summary writes the one-line headline for the report, or tells the user what to add first when there are no routers or DNS servers.
 func summary(rep Report, counts map[string]int) string {
 	if len(rep.Rows) == 0 {
 		return "No router networks yet. Add a router in Settings and NCC will list its VLANs here."

@@ -24,6 +24,7 @@ type smartHomeSource struct {
 	Inventory *smarthome.Inventory `json:"inventory,omitempty"`
 }
 
+// listSmartHome returns each smart home connection with its latest read of devices and entities.
 func (s *Server) listSmartHome(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.Targets.List(r.Context(), core.CategorySmartHome)
 	if err != nil {
@@ -95,6 +96,8 @@ type smartHomePlanOut struct {
 	Call        smarthome.Call `json:"call"`
 }
 
+// planSmartHome checks a device command against the latest read and returns what would be sent. It answers
+// 404 if the device is unknown and 400 if the command is not valid for it.
 func planSmartHome(inv *smarthome.Inventory, c smarthome.Command) (*smartHomePlanOut, *smarthome.Entity, int, error) {
 	e := inv.Entity(c.Entity)
 	if e == nil {
@@ -180,6 +183,8 @@ func (s *Server) smartHomeControl(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "description": plan.Description, "entity": inv.Entity(plan.Entity)})
 }
 
+// refreshSmartHome re-reads a smart home connection in the background after a delay, retrying a few times
+// while another poll is still running.
 func (s *Server) refreshSmartHome(id int64, after time.Duration) {
 	go func() {
 		time.Sleep(after)
@@ -271,4 +276,5 @@ func (s *Server) matterPair(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// num formats a number without trailing zeros or an exponent.
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }

@@ -51,6 +51,7 @@ var ErrNoTarget = errors.New("target not found")
 
 const targetCols = `id, kind, category, name, address, options, secret_path, enabled, last_poll, last_error`
 
+// scanTarget reads one target row from a database row or rows scanner.
 func scanTarget(sc interface{ Scan(...any) error }) (*Target, error) {
 	var t Target
 	var opts string

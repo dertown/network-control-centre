@@ -441,6 +441,8 @@ func Inspect(ctx context.Context, c Conn, o Options) (*Plan, error) {
 	return p, nil
 }
 
+// planInstall plans the install route: add the pdns-recursor package with apt or dnf. Other
+// package managers get a blocked plan telling the person to install it themselves.
 func planInstall(p *Plan, o Options) (*Plan, error) {
 	f := p.Facts
 	p.Mode = ModeInstall
@@ -655,6 +657,7 @@ var versionRe = regexp.MustCompile(`\d+\.\d+(\.\d+)?[\w.-]*`)
 
 var configDirRe = regexp.MustCompile(`--config-dir[= ]([^\s;]+)`)
 
+// sections splits the output of the probe script into its "@name" sections.
 func sections(out string) map[string]string {
 	m := map[string]string{}
 	cur := ""
@@ -670,6 +673,7 @@ func sections(out string) map[string]string {
 	return m
 }
 
+// firstLine returns the first non-blank line, trimmed.
 func firstLine(s string) string {
 	for _, l := range strings.Split(s, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
@@ -679,6 +683,7 @@ func firstLine(s string) string {
 	return ""
 }
 
+// pickUnit returns prefer when it is among the units, otherwise the first unit, or "".
 func pickUnit(units []string, prefer string) string {
 	for _, u := range units {
 		if u == prefer {
@@ -713,6 +718,7 @@ func pickConfig(files []string, dir string) string {
 	return ""
 }
 
+// isRecursorProc reports whether a listening process name is PowerDNS Recursor.
 func isRecursorProc(p string) bool {
 	return p == "pdns_recursor" || p == "pdns-recursor" || strings.HasPrefix(p, "pdns_recursor")
 }
@@ -778,6 +784,9 @@ type want struct {
 
 type kv struct{ k, v string }
 
+// desired works out the settings the Recursor should have for NCC to use its API: the web
+// server's address, port (moved to a free one when another program, such as the authoritative
+// server's API, holds it), allowed clients and an API key.
 func desired(cur settings, listen []listener, o Options) want {
 	w := want{}
 	v := cur.values
@@ -826,6 +835,7 @@ func desired(cur settings, listen []listener, o Options) want {
 	return w
 }
 
+// apiValues are the web server settings that switch the Recursor's API on.
 func (w want) apiValues() []kv {
 	return []kv{{"webserver", "yes"}, {"webserver-address", w.address}, {"webserver-port", w.port},
 		{"webserver-allow-from", w.allowFrom}, {"api-key", w.key}}
@@ -875,6 +885,7 @@ func parseForwardZones(s string) map[string][]string {
 	return m
 }
 
+// formatForwardZones writes forward zones as the Recursor setting does: zone=ip;ip, sorted by zone.
 func formatForwardZones(m map[string][]string) string {
 	zs := make([]string, 0, len(m))
 	for z := range m {
@@ -888,6 +899,7 @@ func formatForwardZones(m map[string][]string) string {
 	return strings.Join(parts, ", ")
 }
 
+// shortestZone returns the shortest zone name that is not a reverse (.arpa) zone, without the dot.
 func shortestZone(zs []string) string {
 	best := ""
 	for _, z := range zs {
@@ -902,6 +914,7 @@ func shortestZone(zs []string) string {
 	return best
 }
 
+// allowed reports whether ip falls inside one of the addresses or networks in list.
 func allowed(list []string, ip string) bool {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -918,6 +931,7 @@ func allowed(list []string, ip string) bool {
 	return false
 }
 
+// splitList splits a setting value on commas, spaces and tabs.
 func splitList(s string) []string {
 	var out []string
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
@@ -948,6 +962,8 @@ func readConf(b []byte) settings {
 	return s
 }
 
+// confLine reads one line of a Recursor config file into its key and value, noting a += (add) and
+// ignoring comments, blank lines and trailing " #" comments.
 func confLine(l string) (key, val string, add, ok bool) {
 	t := strings.TrimSpace(l)
 	if t == "" || strings.HasPrefix(t, "#") {
@@ -994,6 +1010,7 @@ func editConf(b []byte, vals []kv, now time.Time, heading string) ([]byte, []str
 	return []byte(strings.Join(append(lines, block...), "\n") + "\n"), diff
 }
 
+// maskLine hides the API key when a config line is shown to the person.
 func maskLine(l string) string {
 	if k, _, _, ok := confLine(l); ok && k == "api-key" {
 		return "api-key=••••"
@@ -1009,6 +1026,8 @@ var yamlPaths = map[string][2]string{
 	"forward-zones": {"recursor", "forward_zones"}, "forward-zones-recurse": {"recursor", "forward_zones_recurse"},
 }
 
+// readYAML reads a recursor.yml (version 5 and later) into the same settings the old
+// recursor.conf gives, and the include directory it names.
 func readYAML(b []byte) (settings, error) {
 	s := settings{values: map[string]string{}}
 	var doc map[string]any
@@ -1182,12 +1201,14 @@ func checkYAML(b []byte) error {
 	return nil
 }
 
+// randomKey makes a random API key (48 hex characters).
 func randomKey() string {
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
+// nonEmpty returns a unless it is blank, then b.
 func nonEmpty(a, b string) string {
 	if strings.TrimSpace(a) != "" {
 		return a
@@ -1195,4 +1216,5 @@ func nonEmpty(a, b string) string {
 	return b
 }
 
+// shQuote quotes a string for a POSIX shell.
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

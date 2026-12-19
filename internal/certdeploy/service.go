@@ -40,6 +40,7 @@ type Target struct {
 	Last        *Deployment     `json:"last_deploy,omitempty"`
 }
 
+// kind returns the server type of the target; an unknown one gives a bare Kind with that id.
 func (t *Target) kind() *Kind {
 	if k := kindByID(t.Kind); k != nil {
 		return k
@@ -134,6 +135,7 @@ var credentialKeys = []string{"username", "password", "ssh_private_key", "ssh_pa
 
 const targetCols = `id, name, kind, host, port, options, secret_path, cert_id`
 
+// scanTarget reads one deployment target row.
 func scanTarget(sc interface{ Scan(...any) error }) (*Target, error) {
 	var t Target
 	var opts string
@@ -147,6 +149,8 @@ func scanTarget(sc interface{ Scan(...any) error }) (*Target, error) {
 	return &t, nil
 }
 
+// validate checks a deployment target's name, server type, host and port (defaulting the port
+// to the type's), and keeps only the options the type knows, trimmed.
 func (s *Service) validate(t *Target) error {
 	if !nameRe.MatchString(t.Name) {
 		return errors.New("name may use letters, digits, dot, dash and underscore (max 63)")
@@ -261,6 +265,8 @@ func (s *Service) List(ctx context.Context) ([]Target, error) {
 	return out, nil
 }
 
+// credentialFlags says which credentials (password, key...) are stored in the vault for a target,
+// without revealing them.
 func (s *Service) credentialFlags(ctx context.Context, path string) map[string]bool {
 	flags := map[string]bool{}
 	sec, err := s.Vault.Get(ctx, path)
@@ -323,6 +329,7 @@ func (s *Service) SetCredentials(ctx context.Context, id int64, values map[strin
 
 // ---- plan ----
 
+// secrets reads a target's credentials from the vault; none stored is an empty set, not an error.
 func (s *Service) secrets(ctx context.Context, t *Target) (map[string]string, error) {
 	sec, err := s.Vault.Get(ctx, t.SecretPath)
 	if errors.Is(err, vault.ErrNotFound) {
@@ -331,6 +338,8 @@ func (s *Service) secrets(ctx context.Context, t *Target) (map[string]string, er
 	return sec, err
 }
 
+// effectiveOptions are the target's settings with the server type's defaults filled in; a setting
+// that is present wins even when empty (an empty check port skips the check).
 func effectiveOptions(t *Target) map[string]string {
 	opts := map[string]string{}
 	for _, f := range t.kind().Fields {
@@ -441,6 +450,7 @@ func (s *Service) buildTrust(ctx context.Context, t *Target, k *Kind, cert *pki.
 	return plan, p, nil
 }
 
+// firstOf returns the first certificate of a PEM chain, or nil.
 func firstOf(certPEM string) *x509.Certificate {
 	c, err := pki.ParseChain(certPEM)
 	if err != nil {
@@ -534,6 +544,8 @@ func (s *Service) Test(ctx context.Context, t *Target, accept string) *ConnCheck
 	return cc
 }
 
+// connect opens a connection to the target: WinRM for Windows types, otherwise SSH. accept is a
+// host key or certificate fingerprint the person has confirmed. It returns the fingerprint seen.
 func (s *Service) connect(ctx context.Context, t *Target, accept string) (Conn, string, error) {
 	sec, err := s.secrets(ctx, t)
 	if err != nil {
@@ -601,6 +613,9 @@ func (s *Service) Deploy(ctx context.Context, id, certID int64, accept, actor st
 // Wait blocks until background deployments finish (tests, shutdown).
 func (s *Service) Wait() { s.wg.Wait() }
 
+// execute runs a deployment plan on the target step by step and records the outcome. A newly
+// confirmed host key or certificate fingerprint is saved on the target. It stops at the first
+// failing step (the rest are marked skipped); after success it verifies what the server serves.
 func (s *Service) execute(ctx context.Context, t *Target, plan *Plan, p *planner, d *Deployment, accept string) {
 	fail := func(msg string) {
 		d.Status, d.Error = "failed", msg
@@ -653,6 +668,8 @@ func (s *Service) execute(ctx context.Context, t *Target, plan *Plan, p *planner
 	s.finish(ctx, t, d)
 }
 
+// runStep runs one step (write a file, edit a file, or run a command) and returns its output and
+// a short result.
 func runStep(ctx context.Context, conn Conn, st Step) (string, string, error) {
 	switch st.Op {
 	case "write":
@@ -684,6 +701,7 @@ func runStep(ctx context.Context, conn Conn, st Step) (string, string, error) {
 	return "", "", fmt.Errorf("unknown step %q", st.Op)
 }
 
+// trimOutput trims command output to 2000 characters for storage.
 func trimOutput(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) > 2000 {
@@ -770,6 +788,7 @@ func Probe(ctx context.Context, host, port, serverName string) (*Served, error) 
 	return servedFrom(certs[0], port), nil
 }
 
+// servedFrom describes the certificate a server presents on a port, for comparing with the one deployed.
 func servedFrom(c *x509.Certificate, port string) *Served {
 	sans := append([]string{}, c.DNSNames...)
 	for _, ip := range c.IPAddresses {
@@ -812,6 +831,7 @@ func (s *Service) ServedBy(ctx context.Context, id int64) (*Served, error) {
 
 // ---- history ----
 
+// insert stores a new deployment record.
 func (s *Service) insert(ctx context.Context, d *Deployment) error {
 	steps, _ := json.Marshal(d.Steps)
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO cert_deployments (target_id, target_name, cert_id, cert_name, fingerprint, actor, started, status, steps)
@@ -823,6 +843,7 @@ func (s *Service) insert(ctx context.Context, d *Deployment) error {
 	return nil
 }
 
+// save writes a deployment's status, verification, steps and error to its record.
 func (s *Service) save(ctx context.Context, d *Deployment) {
 	steps, _ := json.Marshal(d.Steps)
 	var fin any
@@ -833,6 +854,7 @@ func (s *Service) save(ctx context.Context, d *Deployment) {
 		d.Status, d.Verified, string(steps), d.Error, fin, d.ID)
 }
 
+// finish stamps the end time, saves the deployment and writes it to the audit log.
 func (s *Service) finish(ctx context.Context, t *Target, d *Deployment) {
 	now := time.Now().UTC()
 	d.Finished = &now
@@ -855,6 +877,7 @@ func (s *Service) finish(ctx context.Context, t *Target, d *Deployment) {
 
 const deployCols = `id, target_id, target_name, cert_id, cert_name, fingerprint, actor, started, finished, status, verified, steps, error`
 
+// scanDeployment reads one deployment record.
 func scanDeployment(sc interface{ Scan(...any) error }) (*Deployment, error) {
 	var d Deployment
 	var started string
@@ -907,6 +930,7 @@ func (s *Service) History(ctx context.Context, targetID int64, limit int) ([]Dep
 	return out, rows.Err()
 }
 
+// lastByTarget returns the newest deployment of each target.
 func (s *Service) lastByTarget(ctx context.Context) (map[int64]*Deployment, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+deployCols+` FROM cert_deployments WHERE id IN (SELECT MAX(id) FROM cert_deployments GROUP BY target_id)`)
 	if err != nil {

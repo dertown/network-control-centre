@@ -23,6 +23,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/storage"
 )
 
+// init registers the SNMP storage provider and its Settings wizard entry.
 func init() {
 	storage.Register(Provider{}, catalog.Vendor{
 		Label: "Storage over SNMP", Groups: []string{catalog.GroupStorage}, Order: 50,
@@ -63,6 +64,7 @@ func FromCreds(address string, creds map[string]string) (Config, bool) {
 	return cfg, cfg.Host != "" && (cfg.Community != "" || cfg.User != "")
 }
 
+// hostOf returns the host from an address given as a bare host, host:port or a URL.
 func hostOf(address string) string {
 	a := strings.TrimSpace(address)
 	if strings.Contains(a, "://") {
@@ -85,6 +87,8 @@ type Session interface {
 
 type live struct{ g *gosnmp.GoSNMP }
 
+// Get reads OIDs from the device, 20 per request, and skips values the device does not have
+// (noSuchObject, noSuchInstance, null). Keys have no leading dot.
 func (l live) Get(oids []string) (map[string]gosnmp.SnmpPDU, error) {
 	out := map[string]gosnmp.SnmpPDU{}
 	for i := 0; i < len(oids); i += 20 {
@@ -103,6 +107,7 @@ func (l live) Get(oids []string) (map[string]gosnmp.SnmpPDU, error) {
 	return out, nil
 }
 
+// Walk reads a whole subtree with GETBULK.
 func (l live) Walk(root string) ([]gosnmp.SnmpPDU, error) { return l.g.BulkWalkAll(root) }
 
 // Dial opens an SNMP session.
@@ -225,6 +230,8 @@ func ReadSession(s Session) (*storage.Inventory, error) {
 	return inv, nil
 }
 
+// readQNAP fills the inventory from QNAP's own MIB: model, name, serial, CPU and memory use,
+// temperatures, and the state and SMART data of each disk.
 func readQNAP(s Session, inv *storage.Inventory) {
 	v, _ := s.Get([]string{qnapModel, qnapHost, qnapCPU, qnapMemT, qnapMemF, qnapCPUT, qnapSysT, qnapSerial})
 	sys := &inv.System
@@ -272,6 +279,7 @@ func readQNAP(s Session, inv *storage.Inventory) {
 	}
 }
 
+// qnapDiskStatus words QNAP's disk status code; an empty string means nothing worth saying.
 func qnapDiskStatus(s int) string {
 	switch s {
 	case 0:
@@ -297,6 +305,8 @@ var synoRAIDStatus = map[int]string{
 	19: "RAID convert SHR to pool", 20: "RAID migrate SHR1 to SHR2", 21: "RAID unknown status",
 }
 
+// readSynology fills the inventory from Synology's own MIB: model, DSM version, temperature,
+// fan, power supply and update state, and each disk.
 func readSynology(s Session, inv *storage.Inventory) {
 	v, _ := s.Get([]string{synoStatus, synoTemp, synoPower, synoModel, synoSerial, synoVer, synoUpdate, synoFanSys, synoFanCPU})
 	sys := &inv.System
@@ -375,6 +385,8 @@ func readHostResources(s Session, inv *storage.Inventory) {
 	}
 }
 
+// skipMount reports whether a file system is system plumbing (/proc, tmpfs, swap, QNAP's
+// internal volumes...) that is not worth showing as storage.
 func skipMount(d string) bool {
 	for _, p := range []string{"/proc", "/sys", "/dev", "/run", "/boot", "/tmp", "/mnt/boot_config", "/mnt/HDA_ROOT", "/mnt/ext", "/share/CACHEDEV1_DATA/.", "/var", "/snap/"} {
 		if strings.HasPrefix(d, p) {
@@ -409,6 +421,7 @@ func table(s Session, base string) map[string]map[int]gosnmp.SnmpPDU {
 	return out
 }
 
+// str reads an SNMP value as trimmed text, whatever type the device sent.
 func str(p gosnmp.SnmpPDU) string {
 	switch v := p.Value.(type) {
 	case []byte:
@@ -421,6 +434,7 @@ func str(p gosnmp.SnmpPDU) string {
 	return fmt.Sprint(p.Value)
 }
 
+// oidStr reads an OID value, which gosnmp gives as a string.
 func oidStr(p gosnmp.SnmpPDU) string {
 	if s, ok := p.Value.(string); ok {
 		return s
@@ -428,6 +442,7 @@ func oidStr(p gosnmp.SnmpPDU) string {
 	return str(p)
 }
 
+// num reads an SNMP value as a number; text values use their leading number ("41 C" is 41).
 func num(p gosnmp.SnmpPDU) float64 {
 	if p.Value == nil {
 		return 0
@@ -443,6 +458,7 @@ func num(p gosnmp.SnmpPDU) float64 {
 	return f
 }
 
+// leadingFloat parses the number at the start of s, ignoring trailing units; zero when there is none.
 func leadingFloat(s string) float64 {
 	s = strings.TrimSpace(s)
 	i := 0
@@ -453,11 +469,13 @@ func leadingFloat(s string) float64 {
 	return f
 }
 
+// firstLine returns the first line of s, trimmed.
 func firstLine(s string) string {
 	s, _, _ = strings.Cut(s, "\n")
 	return strings.TrimSpace(s)
 }
 
+// firstNonEmpty returns the first value that is not blank, trimmed, or "".
 func firstNonEmpty(s ...string) string {
 	for _, x := range s {
 		if strings.TrimSpace(x) != "" {
@@ -467,6 +485,7 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
+// vendorFromDescr guesses the system from sysDescr (TrueNAS, Unraid, Windows, ASUSTOR, Linux).
 func vendorFromDescr(d string) string {
 	l := strings.ToLower(d)
 	switch {

@@ -64,6 +64,7 @@ type FirewallChange struct {
 	Route    string `json:"route_type,omitempty"` // nexthop | blackhole
 }
 
+// findNamed returns the single item whose name matches (ignoring case and spaces); none or several is an error.
 func findNamed[T any](items []T, name string, nameOf func(T) string) (*T, error) {
 	var hit *T
 	for i := range items {
@@ -80,6 +81,7 @@ func findNamed[T any](items []T, name string, nameOf func(T) string) (*T, error)
 	return hit, nil
 }
 
+// zoneByName returns the id of the firewall zone with this name.
 func zoneByName(fw *inventory.Firewall, name string) (string, error) {
 	for _, z := range fw.Zones {
 		if strings.EqualFold(z.Name, strings.TrimSpace(name)) {
@@ -89,6 +91,7 @@ func zoneByName(fw *inventory.Firewall, name string) (string, error) {
 	return "", fmt.Errorf("there is no firewall zone called %q", name)
 }
 
+// groupByName returns the id of the address or port group with this name, checking it is of the type wanted.
 func groupByName(fw *inventory.Firewall, name, typ string) (string, error) {
 	g, err := findNamed(fw.Groups, name, func(g inventory.FirewallGroup) string { return g.Name })
 	if err != nil {
@@ -142,6 +145,7 @@ func endpointChange(fw *inventory.Firewall, zone string, addrs []string, ports s
 	return ec, nil
 }
 
+// strp returns a pointer to s.
 func strp(s string) *string { return &s }
 
 // buildFirewallRequest finds what a change names on the router and builds the request the
@@ -281,6 +285,8 @@ func buildFirewallRequest(fw *inventory.Firewall, c FirewallChange) (fwplan.Requ
 	return req, nil
 }
 
+// capabilityFor says whether the router's driver can perform the operation (firewall rules, port forwards,
+// objects or static routes) and names that kind of change for messages.
 func capabilityFor(r *Router, op string) (bool, string) {
 	switch {
 	case strings.HasPrefix(op, "port_forward"):

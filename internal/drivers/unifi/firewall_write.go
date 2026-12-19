@@ -72,6 +72,7 @@ func (d Driver) CreateFirewallPolicy(ctx context.Context, t drivers.Target, cred
 	})
 }
 
+// findPolicy returns the raw zone-based firewall policy with this id. The console's own predefined policies are refused.
 func findPolicy(ctx context.Context, c *client, id string) (map[string]any, error) {
 	var pols []map[string]any
 	if err := c.req(ctx, http.MethodGet, c.v2Path("firewall-policies"), nil, &pols); err != nil {
@@ -88,6 +89,7 @@ func findPolicy(ctx context.Context, c *client, id string) (map[string]any, erro
 	return nil, fmt.Errorf("unifi: the firewall policy %s no longer exists", id)
 }
 
+// applyPolicyChange edits a raw zone-based policy in place with only the fields the change sets.
 func applyPolicyChange(p map[string]any, ch drivers.FirewallRuleChange) {
 	if ch.Name != nil {
 		p["name"] = *ch.Name
@@ -160,6 +162,7 @@ func applyEndpointChange(p map[string]any, key string, ch *drivers.EndpointChang
 	p[key] = e
 }
 
+// applyRuleChange edits a raw legacy firewall rule in place with only the fields the change sets.
 func applyRuleChange(r map[string]any, ch drivers.FirewallRuleChange) {
 	if ch.Protocol != nil {
 		r["protocol"] = strings.ToLower(*ch.Protocol)
@@ -199,7 +202,7 @@ func newPolicyBody(p drivers.NewFirewallPolicy) map[string]any {
 		"create_allow_respond": false, "match_ip_sec": false, "match_opposite_protocol": false,
 		"icmp_typename": "ANY", "icmp_v6_typename": "ANY",
 		"schedule": map[string]any{"mode": "ALWAYS"},
-		"source": end(p.SourceZone, ""), "destination": end(p.DestZone, p.DestPort),
+		"source":   end(p.SourceZone, ""), "destination": end(p.DestZone, p.DestPort),
 	}
 }
 

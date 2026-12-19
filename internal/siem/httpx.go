@@ -128,6 +128,7 @@ func BaseURL(product, raw string) (string, error) {
 	return u, nil
 }
 
+// hostOf returns the host (and port) of a URL, or the input itself when it does not parse.
 func hostOf(u string) string {
 	p, err := url.Parse(u)
 	if err != nil {

@@ -38,6 +38,7 @@ type File struct {
 
 const out = "third_party_licenses.json"
 
+// main collects the licences of the Go modules and npm packages NCC depends on and writes them, sorted, as JSON.
 func main() {
 	var pkgs []Package
 	goPkgs, err := goModules()
@@ -69,6 +70,7 @@ func main() {
 	fmt.Printf("wrote %s: %d packages\n", out, len(pkgs))
 }
 
+// fail prints the error and exits with status 1.
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "ncc-licenses:", err)
 	os.Exit(1)

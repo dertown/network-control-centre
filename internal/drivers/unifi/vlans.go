@@ -47,6 +47,8 @@ var ErrReadOnly = errors.New("unifi: the account NCC uses may only view settings
 
 type permError struct{ err error }
 
+// Error explains that the console refused the change because the NCC account is read-only,
+// and how to grant it a UniFi Network role that can change settings.
 func (e *permError) Error() string {
 	what := "the change"
 	var ae *authError
@@ -59,8 +61,12 @@ func (e *permError) Error() string {
 		"In UniFi OS open Admins & Users, edit that account and give it a UniFi Network role that can change settings " +
 		"(Site Admin or Full Management), then try again"
 }
+
+// Is makes a permError match ErrReadOnly and ErrUnauthorized in errors.Is checks.
 func (e *permError) Is(t error) bool { return t == ErrReadOnly || t == ErrUnauthorized }
-func (e *permError) Unwrap() error   { return e.err }
+
+// Unwrap returns the underlying controller error.
+func (e *permError) Unwrap() error { return e.err }
 
 // writeSession logs in afresh for a change and logs out after. Changes are rare, and a
 // separate session keeps them apart from the polling session.
@@ -441,6 +447,7 @@ func applyNative(o map[string]any, p rawPort, networkID string, profiles map[str
 	return notes
 }
 
+// withoutID returns ids with every occurrence of id removed.
 func withoutID(ids []string, id string) []string {
 	var out []string
 	for _, x := range ids {
@@ -451,6 +458,7 @@ func withoutID(ids []string, id string) []string {
 	return out
 }
 
+// portIdxOf reads the port number from a decoded port override, whatever numeric type JSON gave it (0 if absent).
 func portIdxOf(o map[string]any) int {
 	switch v := o["port_idx"].(type) {
 	case float64:
@@ -464,6 +472,7 @@ func portIdxOf(o map[string]any) int {
 	return 0
 }
 
+// cloneMap returns a shallow copy of m, so a copy can be edited without touching the original.
 func cloneMap(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
@@ -505,6 +514,8 @@ type fixedIPs struct {
 	taken  map[netip.Addr]bool
 }
 
+// newFixedIPs prepares fixed-IP allocation on the target network, noting the gateway and every
+// address already reserved. A network with no IPv4 subnet (VLAN only) yields an allocator that is not ok.
 func newFixedIPs(ctx context.Context, c *client, target *rawNetwork) *fixedIPs {
 	f := &fixedIPs{net: target, taken: map[netip.Addr]bool{}}
 	gw, err := netip.ParsePrefix(strings.TrimSpace(target.IPSubnet))
@@ -612,6 +623,7 @@ var (
 	verifyEvery   = 2 * time.Second
 )
 
+// wait sleeps for d or until ctx is cancelled, whichever comes first.
 func wait(ctx context.Context, d time.Duration) {
 	if d <= 0 {
 		return

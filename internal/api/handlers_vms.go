@@ -105,6 +105,7 @@ func (s *Server) vmTarget(r *http.Request, id string) (*core.Target, hv.Controll
 	return t, ctl, creds, vm, 0, nil
 }
 
+// vmFail writes err with the given HTTP status, or through the general error mapping when code is 0.
 func (s *Server) vmFail(w http.ResponseWriter, code int, err error) {
 	if code != 0 {
 		writeErr(w, code, err.Error())
@@ -126,6 +127,7 @@ func (s *Server) refreshVMs(id int64) {
 	}()
 }
 
+// vmLabel names a VM for the audit log: vm/<connection>/<name>, or vm/<id> when it is not known.
 func vmLabel(id string, vm *hv.VM) string {
 	if vm != nil {
 		return "vm/" + vm.Target + "/" + vm.Name
@@ -133,6 +135,7 @@ func vmLabel(id string, vm *hv.VM) string {
 	return "vm/" + id
 }
 
+// vmPower starts, shuts down, stops or reboots a VM through its hypervisor connection and audits the action.
 func (s *Server) vmPower(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID     string `json:"id"`
@@ -162,6 +165,7 @@ func (s *Server) vmPower(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// vmSettings changes a VM's settings (see hv.Settings) after validating them, and audits the change.
 func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID string `json:"id"`
@@ -191,6 +195,7 @@ func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// vmDelete deletes a VM, but only when the request repeats the VM's exact name as confirmation. It is audited.
 func (s *Server) vmDelete(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID      string `json:"id"`
@@ -224,10 +229,12 @@ func (s *Server) vmDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// hvTarget converts a stored connection to the hypervisor package's target type.
 func hvTarget(t *core.Target) hv.Target {
 	return hv.Target{ID: t.ID, Name: t.Name, Kind: t.Kind, Address: t.Address, Options: t.Options}
 }
 
+// errText gives "ok" or "failed: <error>" for an audit record's result field.
 func errText(err error) string {
 	if err != nil {
 		return "failed: " + err.Error()

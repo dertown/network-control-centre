@@ -29,11 +29,14 @@ const (
 	SecretAPI    = "api_token" // QRadar only: authorised service token (SEC header)
 )
 
+// formatField is the setup-form choice of event format (CEF, LEEF or JSON) with def preselected.
 func formatField(def string) catalog.Field {
 	return catalog.Field{Key: OptFormat, Label: "Format", Type: catalog.Select, Store: catalog.StoreOption, Default: def, Choices: []catalog.Choice{
 		{Value: "cef", Label: "CEF (ArcSight Common Event Format)"}, {Value: "leef", Label: "LEEF (QRadar)"}, {Value: "json", Label: "JSON"}}}
 }
 
+// transportFields returns the setup-form fields shared by syslog receivers: transport, framing (stream
+// transports only), certificate handling (TLS only) and facility.
 func transportFields(defTransport string) []catalog.Field {
 	stream := map[string]string{OptTransport: "tcp"}
 	secure := map[string]string{OptTransport: "tls"}
@@ -51,6 +54,7 @@ func transportFields(defTransport string) []catalog.Field {
 	}
 }
 
+// init registers the syslog-based SIEM providers (QRadar, ArcSight and generic syslog) and their setup forms.
 func init() {
 	siem.Register(Provider{},
 		catalog.Vendor{
@@ -98,6 +102,8 @@ type dest struct {
 	facility                         int
 }
 
+// destOf works out where and how to send events from the target's options: TLS by default, CEF by default,
+// facility 20 unless valid, and port 514 (6514 for TLS) when none is given.
 func destOf(t siem.Target) (dest, error) {
 	o := t.Options
 	d := dest{transport: o[OptTransport], framing: o[OptFraming], format: o[OptFormat]}
@@ -177,6 +183,8 @@ func Line(e siem.Event, format string, facility int) string {
 	return siem.Syslog(e, facility, msg)
 }
 
+// frame prepares one event for sending: line breaks are flattened; UDP is truncated to 8000 bytes; octet-counting
+// framing prefixes the length (RFC 6587); otherwise a newline ends the event.
 func frame(line, transport, framing string) []byte {
 	line = strings.NewReplacer("\r", " ", "\n", " ").Replace(line)
 	if transport == "udp" {
@@ -220,6 +228,7 @@ func (Provider) Test(ctx context.Context, t siem.Target, creds map[string]string
 	return res, nil
 }
 
+// qradarVersion asks the QRadar API for its version using the service token, recording the check in res.
 func qradarVersion(ctx context.Context, t siem.Target, raw, token string, res *siem.Result) (string, error) {
 	base, err := siem.BaseURL("QRadar API", raw)
 	if err != nil {

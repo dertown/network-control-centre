@@ -50,6 +50,7 @@ type portBrief struct {
 	Clients int    `json:"clients"`
 }
 
+// snapshotFor returns the latest inventory snapshot taken for the target, or nil if it has not been read yet.
 func (s *Server) snapshotFor(ctx context.Context, t *core.Target) (*inventory.Snapshot, error) {
 	snaps, err := core.LatestSnapshots(ctx, s.Store.DB)
 	if err != nil {
@@ -63,6 +64,8 @@ func (s *Server) snapshotFor(ctx context.Context, t *core.Target) (*inventory.Sn
 	return nil, nil
 }
 
+// listVLANs returns, per router connection, its networks and VLANs, the clients on each, and whether the
+// driver can make changes.
 func (s *Server) listVLANs(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.Targets.List(r.Context(), core.CategoryDevice)
 	if err != nil {
@@ -145,6 +148,7 @@ func (s *Server) vlanWriter(r *http.Request, id int64) (*core.Target, drivers.Ne
 	return t, nw, creds, 0, nil
 }
 
+// devTarget converts a stored connection to the drivers package's target type.
 func devTarget(t *core.Target) drivers.Target {
 	return drivers.Target{ID: t.ID, Name: t.Name, Kind: t.Kind, Address: t.Address, Options: t.Options}
 }
@@ -165,6 +169,7 @@ func (s *Server) refreshTarget(id int64, delays ...time.Duration) {
 	}()
 }
 
+// createVLAN creates a network or VLAN on the router through its driver and audits it.
 func (s *Server) createVLAN(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		TargetID int64 `json:"target_id"`
@@ -212,6 +217,8 @@ type moveIn struct {
 	Reconnect bool     `json:"reconnect"`
 }
 
+// planFor works out what moving the requested clients to another network would change, from the latest snapshot.
+// On failure it has already written the error response and returns false.
 func (s *Server) planFor(w http.ResponseWriter, r *http.Request, in moveIn) (*core.Target, *core.MovePlan, bool) {
 	t, err := s.Targets.Get(r.Context(), in.TargetID)
 	if err != nil {
@@ -239,6 +246,7 @@ func (s *Server) planFor(w http.ResponseWriter, r *http.Request, in moveIn) (*co
 	return t, plan, true
 }
 
+// planVLANMove previews a client move without changing anything.
 func (s *Server) planVLANMove(w http.ResponseWriter, r *http.Request) {
 	var in moveIn
 	if !readJSON(w, r, &in) {
@@ -249,6 +257,7 @@ func (s *Server) planVLANMove(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// moveVLANClients applies a previewed client move through the router's driver, audits it, and schedules a refresh.
 func (s *Server) moveVLANClients(w http.ResponseWriter, r *http.Request) {
 	var in moveIn
 	if !readJSON(w, r, &in) {

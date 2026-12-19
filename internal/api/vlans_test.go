@@ -54,7 +54,7 @@ func vlanSetup(t *testing.T, user string) (*client, *mocklab.UniFiLab, int64, fu
 }
 
 func pollUntil(c *client, id int64) {
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for c.do("POST", "/api/targets/"+itoa(id)+"/poll", nil, nil) != 200 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}

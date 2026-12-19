@@ -21,6 +21,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
+// init registers the Kea provider and its setup form.
 func init() {
 	dhcp.Register(Provider{}, catalog.Vendor{
 		Label: "ISC Kea", Groups: []string{catalog.GroupDHCP}, Order: 30,
@@ -43,6 +44,7 @@ type Provider struct{}
 // Kind implements dhcp.Provider.
 func (Provider) Kind() string { return "kea" }
 
+// answer is one entry of Kea's reply: a result code, a message and the command's arguments.
 type answer struct {
 	Result    int             `json:"result"`
 	Text      string          `json:"text"`
@@ -55,6 +57,9 @@ const (
 	resultEmpty = 3 // command succeeded, nothing found
 )
 
+// call sends one command to the Kea control API (POST /) and returns the arguments of the
+// answer. It accepts both the Control Agent's list reply and the DHCPv4 socket's single object,
+// and turns Kea's error codes and a missing lease_cmds hook into readable errors.
 func call(ctx context.Context, s dhcp.Server, creds map[string]string, command string, args any) (json.RawMessage, error) {
 	body := map[string]any{"command": command, "service": []string{"dhcp4"}}
 	if args != nil {
@@ -110,6 +115,7 @@ func call(ctx context.Context, s dhcp.Server, creds map[string]string, command s
 	return nil, fmt.Errorf("kea: %s: %s", command, a.Text)
 }
 
+// rawSubnet is a subnet4 entry of Kea's config as config-get returns it.
 type rawSubnet struct {
 	ID       int    `json:"id"`
 	Subnet   string `json:"subnet"`
@@ -128,11 +134,13 @@ type rawSubnet struct {
 	} `json:"reservations"`
 }
 
+// rawOption is one DHCP option (name and data) set on a subnet.
 type rawOption struct {
 	Name string `json:"name"`
 	Data string `json:"data"`
 }
 
+// rawConfig is the part of config-get that NCC reads: subnets, directly and in shared networks.
 type rawConfig struct {
 	Dhcp4 struct {
 		ValidLft      int         `json:"valid-lifetime"`
@@ -234,6 +242,7 @@ func (Provider) Read(ctx context.Context, s dhcp.Server, creds map[string]string
 	return inv, nil
 }
 
+// stateWord names a Kea lease state code (0 active, 1 declined, 2 expired, 3 released).
 func stateWord(s int) string {
 	switch s {
 	case 0:
@@ -278,6 +287,7 @@ func (Provider) Renew(ctx context.Context, s dhcp.Server, creds map[string]strin
 	return out
 }
 
+// renewOne renews one active lease: fetch it, stamp it with the current time and write it back.
 func renewOne(ctx context.Context, s dhcp.Server, creds map[string]string, ip string) error {
 	raw, err := call(ctx, s, creds, "lease4-get", map[string]any{"ip-address": ip})
 	if err != nil {

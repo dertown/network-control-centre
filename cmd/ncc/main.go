@@ -59,6 +59,7 @@ import (
 
 var version = "dev"
 
+// main handles the version and healthcheck commands, otherwise loads the configuration, starts logging and runs the server.
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "version" {
 		fmt.Println(version)
@@ -137,6 +138,7 @@ func healthcheck(cfgPath string) int {
 	return 0
 }
 
+// buildVault creates the secret store selected in the configuration: the built-in encrypted store or HashiCorp Vault.
 func buildVault(cfg config.Config, st *store.Store) (vault.Store, error) {
 	switch cfg.Vault.Backend {
 	case "local":
@@ -152,6 +154,8 @@ func buildVault(cfg config.Config, st *store.Store) (vault.Store, error) {
 	}
 }
 
+// run starts everything NCC needs: the database, vault, poller, DNS log collector, SIEM forwarder and the HTTP(S) server,
+// and shuts them down cleanly on SIGINT or SIGTERM.
 func run(log *slog.Logger, cfg config.Config) error {
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {

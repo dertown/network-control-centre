@@ -95,6 +95,7 @@ var (
 	vInv = [10]int{0, 4, 3, 2, 1, 5, 6, 7, 8, 9}
 )
 
+// verhoeffValid checks a string of digits against the Verhoeff checksum (as used by Matter setup codes).
 func verhoeffValid(digits string) bool {
 	c := 0
 	for i := 0; i < len(digits); i++ {

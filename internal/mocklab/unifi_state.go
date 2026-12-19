@@ -38,6 +38,7 @@ type uState struct {
 	writes []string
 }
 
+// dataOf reads the "data" list of a UniFi answer from its JSON; the embedded samples must be valid.
 func dataOf(b []byte) []map[string]any {
 	var env struct {
 		Data []map[string]any `json:"data"`
@@ -48,6 +49,9 @@ func dataOf(b []byte) []map[string]any {
 	return env.Data
 }
 
+// newUState builds the mock console's state from the embedded sample data (networks, Wi-Fi
+// networks, firewall policies and zones, port forwards, objects, routes, devices and clients).
+// Devices without an id get one made from their MAC.
 func newUState(devices []byte) *uState {
 	s := &uState{networks: dataOf(RestNetworkConf), wlans: dataOf(RestWLANConf), policies: policiesOf(), zones: zonesOf(), forwards: dataOf(RestPortForward), groups: dataOf(RestFirewallGroup), routes: dataOf(RestRouting), devices: dataOf(devices), clients: dataOf(StatSta), users: map[string]map[string]any{}, down: map[string]bool{}}
 	for _, d := range s.devices {
@@ -58,11 +62,13 @@ func newUState(devices []byte) *uState {
 	return s
 }
 
+// envelope wraps data in UniFi's {meta: {rc: ok}, data} answer.
 func envelope(data any) []byte {
 	b, _ := json.Marshal(map[string]any{"meta": map[string]string{"rc": "ok"}, "data": data})
 	return b
 }
 
+// apiErr answers like UniFi does for a failed call: the status code and an error envelope.
 func apiErr(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -70,14 +76,17 @@ func apiErr(w http.ResponseWriter, code int, msg string) {
 	_, _ = w.Write(b)
 }
 
+// list answers with one of the state's lists, read under the lock.
 func (s *uState) list(sel func(*uState) []map[string]any) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return envelope(sel(s))
 }
 
+// str returns v as a string, or "" when it is not one.
 func str(v any) string { x, _ := v.(string); return x }
 
+// vlanOf reads a network's VLAN id, which UniFi sends as a number or as text; 0 when absent.
 func vlanOf(n map[string]any) int {
 	switch v := n["vlan"].(type) {
 	case float64:
@@ -90,6 +99,7 @@ func vlanOf(n map[string]any) int {
 	return 0
 }
 
+// network finds a network by its _id, or nil.
 func (s *uState) network(id string) map[string]any {
 	for _, n := range s.networks {
 		if str(n["_id"]) == id {
@@ -135,6 +145,8 @@ func (s *uState) renew(c map[string]any) {
 	c["ip"] = netip.AddrFrom4(a).String()
 }
 
+// createNetwork handles POST rest/networkconf: it records the write, refuses a duplicate name and
+// adds the network to the state.
 func (s *uState) createNetwork(w http.ResponseWriter, r *http.Request) {
 	var in map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -245,6 +257,7 @@ func (s *uState) updateWLAN(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(envelope([]any{wl}))
 }
 
+// sortStrings sorts a short list in place (insertion sort).
 func sortStrings(a []string) {
 	for i := 1; i < len(a); i++ {
 		for j := i; j > 0 && a[j] < a[j-1]; j-- {
@@ -253,6 +266,8 @@ func sortStrings(a []string) {
 	}
 }
 
+// updateDevice handles a device update: switch port overrides (port profiles) or access point
+// radio and Wi-Fi settings. It records the write.
 func (s *uState) updateDevice(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PortOverrides []map[string]any `json:"port_overrides"`
@@ -306,6 +321,8 @@ func (s *uState) updateDevice(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(envelope([]any{}))
 }
 
+// user returns the known-client record for a MAC, creating it for a client the mock has (the NAS
+// starts with a fixed IP); nil for an unknown MAC.
 func (s *uState) user(mac string) map[string]any {
 	mac = strings.ToLower(mac)
 	if u, ok := s.users[mac]; ok {
@@ -324,6 +341,7 @@ func (s *uState) user(mac string) map[string]any {
 	return nil
 }
 
+// getUser answers GET for one known client's record.
 func (s *uState) getUser(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -335,6 +353,9 @@ func (s *uState) getUser(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(envelope([]any{u}))
 }
 
+// updateUser handles PUT rest/user/{id}: it records the write, merges the fields into the client's
+// record, copies the fixed IP onto the client and, for a network override on a Wi-Fi client, moves
+// it to that network's address range.
 func (s *uState) updateUser(w http.ResponseWriter, r *http.Request) {
 	raw, _ := readAll(r)
 	var in map[string]any
@@ -373,6 +394,7 @@ func (s *uState) updateUser(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(envelope([]any{u}))
 }
 
+// portClients lists the wired clients seen on a switch's port.
 func (s *uState) portClients(swMAC string, idx int) []map[string]any {
 	var out []map[string]any
 	for _, c := range s.clients {
@@ -384,6 +406,8 @@ func (s *uState) portClients(swMAC string, idx int) []map[string]any {
 	return out
 }
 
+// command handles device manager commands (such as kick-sta, which makes a client rejoin and ask
+// for an address) and records them.
 func (s *uState) command(w http.ResponseWriter, r *http.Request) {
 	raw, _ := readAll(r)
 	var in map[string]any
@@ -414,6 +438,7 @@ func (s *uState) command(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(envelope([]any{}))
 }
 
+// readAll reads a request body, at most 1 MiB.
 func readAll(r *http.Request) ([]byte, error) {
 	defer r.Body.Close()
 	return io.ReadAll(io.LimitReader(r.Body, 1<<20))
@@ -506,6 +531,7 @@ func (s *uState) updateRadios(w http.ResponseWriter, r *http.Request, raw []byte
 	_, _ = w.Write(envelope([]any{}))
 }
 
+// policiesOf loads the embedded sample zone policies.
 func policiesOf() []map[string]any {
 	var out []map[string]any
 	if err := json.Unmarshal(FirewallPolicies, &out); err != nil {
@@ -514,6 +540,7 @@ func policiesOf() []map[string]any {
 	return out
 }
 
+// listPolicies answers with the firewall policies.
 func (s *uState) listPolicies(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -570,6 +597,7 @@ func (s *uState) changePolicy(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
 }
 
+// zonesOf loads the embedded sample firewall zones.
 func zonesOf() []map[string]any {
 	var out []map[string]any
 	if err := json.Unmarshal(FirewallZones, &out); err != nil {
@@ -578,6 +606,7 @@ func zonesOf() []map[string]any {
 	return out
 }
 
+// listZones answers with the firewall zones.
 func (s *uState) listZones(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

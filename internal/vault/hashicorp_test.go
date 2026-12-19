@@ -115,3 +115,12 @@ func TestHashiCorpAppRole(t *testing.T) {
 		t.Fatalf("status: %+v", st)
 	}
 }
+
+func TestHashiCorpFullPath(t *testing.T) {
+	if (&HashiCorp{}).full("a/b") != "a/b" || (&HashiCorp{prefix: "ncc"}).full("") != "ncc" || (&HashiCorp{prefix: "ncc"}).full("a") != "ncc/a" {
+		t.Fatal("full")
+	}
+	if (statusErr{code: 503}).Error() != "vault returned HTTP 503" {
+		t.Fatal("statusErr")
+	}
+}

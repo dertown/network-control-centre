@@ -178,6 +178,7 @@ func (s *Server) iotState(ctx context.Context) (*iotView, []inventory.Snapshot, 
 	return view, snaps, nil
 }
 
+// netName returns the network's name, or "" for nil.
 func netName(n *inventory.Network) string {
 	if n == nil {
 		return ""
@@ -185,6 +186,7 @@ func netName(n *inventory.Network) string {
 	return n.Name
 }
 
+// listIoT returns the IoT devices view, built by iotState.
 func (s *Server) listIoT(w http.ResponseWriter, r *http.Request) {
 	view, _, err := s.iotState(r.Context())
 	if err != nil {

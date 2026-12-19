@@ -54,10 +54,12 @@ func CEF(e Event) string {
 	return b.String()
 }
 
+// cefHeader escapes a value for a CEF header field (backslash and pipe), flattening line breaks.
 func cefHeader(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `|`, `\|`, "\r", " ", "\n", " ").Replace(s)
 }
 
+// cefExt escapes a value for a CEF extension (backslash and equals), writing line breaks as \r and \n.
 func cefExt(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `=`, `\=`, "\r", `\r`, "\n", `\n`).Replace(s)
 }
@@ -159,6 +161,7 @@ func ECS(e Event) map[string]any {
 	return d
 }
 
+// ecsCategory maps the event's category to the Elastic Common Schema event.category list.
 func ecsCategory(e Event) []string {
 	switch e.Category() {
 	case "authentication":
@@ -171,6 +174,8 @@ func ecsCategory(e Event) []string {
 	return []string{"configuration"}
 }
 
+// ecsType maps the event to the Elastic Common Schema event.type list: start for logins, creation, deletion,
+// connection for network events, otherwise change.
 func ecsType(e Event) []string {
 	t := strings.ToLower(e.Type)
 	switch {
@@ -271,6 +276,7 @@ func (e Event) ClientIP() string {
 	return s
 }
 
+// clampSev limits a severity to 0 through 10.
 func clampSev(s int) int {
 	if s < 0 {
 		return 0

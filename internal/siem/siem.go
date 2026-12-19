@@ -276,5 +276,8 @@ type PartialError struct {
 	Err  error
 }
 
+// Error returns the underlying error's text.
 func (e *PartialError) Error() string { return e.Err.Error() }
+
+// Unwrap lets errors.Is and errors.As see the underlying error.
 func (e *PartialError) Unwrap() error { return e.Err }

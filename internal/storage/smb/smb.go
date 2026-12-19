@@ -19,6 +19,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/storage"
 )
 
+// init registers the SMB provider and its setup form.
 func init() {
 	storage.Register(Provider{}, catalog.Vendor{
 		Label: "SMB file server", Groups: []string{catalog.GroupStorage}, Order: 30,
@@ -62,11 +63,13 @@ func HostPort(address string) (string, error) {
 	return net.JoinHostPort(a, "445"), nil
 }
 
+// conn is an open SMB session over one TCP connection.
 type conn struct {
 	tcp  net.Conn
 	sess *smb2.Session
 }
 
+// close logs off the session and closes the connection.
 func (c *conn) close() {
 	if c.sess != nil {
 		_ = c.sess.Logoff()
@@ -74,6 +77,7 @@ func (c *conn) close() {
 	_ = c.tcp.Close()
 }
 
+// dial opens a TCP connection to the server and signs in over SMB 2/3 with NTLM.
 func dial(ctx context.Context, address string, creds map[string]string) (*conn, error) {
 	hp, err := HostPort(address)
 	if err != nil {
@@ -171,6 +175,7 @@ func (Provider) Collect(ctx context.Context, t storage.Target, creds map[string]
 	return &storage.Result{Inventory: inv}, nil
 }
 
+// plural is "s" unless n is 1.
 func plural(n int) string {
 	if n == 1 {
 		return ""
@@ -178,6 +183,7 @@ func plural(n int) string {
 	return "s"
 }
 
+// shortErr keeps only the last part of a wrapped error ("a: b: c" becomes "c") for the status line.
 func shortErr(err error) string {
 	s := err.Error()
 	if i := strings.LastIndex(s, ": "); i >= 0 {

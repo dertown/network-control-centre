@@ -115,6 +115,7 @@ func SetJSON(content []byte, kvs []KV) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// keyOrder returns the keys of a JSON document in the order they appear, so an edited file can keep its original order.
 func keyOrder(content []byte) []string {
 	dec := json.NewDecoder(bytes.NewReader(content))
 	var keys []string

@@ -123,3 +123,37 @@ func TestFirewallNotes(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+func TestProtocolAndActionWords(t *testing.T) {
+	for _, tc := range []struct {
+		in       string
+		excepted bool
+		want     string
+	}{{"", false, "Any"}, {"all", false, "Any"}, {"tcp_udp", false, "TCP/UDP"}, {" tcp ", false, "TCP"}, {"icmp", true, "not ICMP"}, {"all", true, "Any"}} {
+		if got := protocol(tc.in, tc.excepted); got != tc.want {
+			t.Errorf("protocol(%q,%v) = %q, want %q", tc.in, tc.excepted, got, tc.want)
+		}
+	}
+	for in, want := range map[string]string{"ALLOW": "allow", "accept": "allow", "drop": "block", "BLOCK": "block", "reject": "reject"} {
+		if got := action(in); got != want {
+			t.Errorf("action(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFwNamesLookups(t *testing.T) {
+	nm := &fwNames{nets: map[string]string{"n1": "IoT"}, groups: map[string]rawFirewallGroup{"g1": {Name: "Servers"}},
+		byMAC: map[string]string{"aa:bb:cc:dd:ee:ff": "printer"}}
+	if nm.network("n1") != "IoT" || nm.network("zz") != "network zz" {
+		t.Error("network")
+	}
+	if nm.group("g1") != "Servers" || nm.group("g2") != "group g2" || nm.group("") != "" {
+		t.Error("group")
+	}
+	if nm.mac("AA-BB-CC-DD-EE-FF") != "printer" || nm.mac("00:00:00:00:00:01") != "00:00:00:00:00:01" {
+		t.Error("mac")
+	}
+	if got := list([]string{" a ", "", "b"}, func(s string) string { return s + "!" }); got != "a!, b!" {
+		t.Errorf("list = %q", got)
+	}
+}

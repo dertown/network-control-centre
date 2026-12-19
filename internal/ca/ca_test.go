@@ -362,3 +362,26 @@ func TestSuggest(t *testing.T) {
 		t.Fatal("TXT record suggested")
 	}
 }
+
+// TestPEMAndCRLURL covers the CA's PEM accessor and changing the CRL address.
+func TestPEMAndCRLURL(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	root, _ := makeCA(t, e)
+	if !strings.Contains(root.PEM(), "BEGIN CERTIFICATE") {
+		t.Error("PEM should hold the CA certificate")
+	}
+	got, err := e.svc.SetCRLURL(ctx, root.ID, " http://ncc.lan/crl ")
+	if err != nil || got.CRLURL != "http://ncc.lan/crl" {
+		t.Fatalf("SetCRLURL = %+v %v", got, err)
+	}
+	if got, err := e.svc.SetCRLURL(ctx, root.ID, ""); err != nil || got.CRLURL != "" {
+		t.Errorf("clearing the URL: %+v %v", got, err)
+	}
+	if _, err := e.svc.SetCRLURL(ctx, root.ID, "ftp://x"); err == nil {
+		t.Error("non-http URL must be refused")
+	}
+	if _, err := e.svc.SetCRLURL(ctx, 9999, "http://x.lan/crl"); !errors.Is(err, ca.ErrNotFound) {
+		t.Errorf("unknown id = %v, want ErrNotFound", err)
+	}
+}

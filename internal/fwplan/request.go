@@ -43,12 +43,15 @@ type Request struct {
 	RouteID string                     `json:"route_id,omitempty"`
 }
 
+// Change is one line of a plan: a setting, what it is now and what it will become.
 type Change struct {
 	Setting string `json:"setting"`
 	From    string `json:"from"`
 	To      string `json:"to"`
 }
 
+// Plan is what a Request will do, written for the person to confirm: a one-line summary, the
+// kind of change, the field-level changes and any warnings about side effects.
 type Plan struct {
 	Summary  string   `json:"summary"`
 	Kind     string   `json:"kind"` // edit | delete | create
@@ -56,8 +59,10 @@ type Plan struct {
 	Warnings []string `json:"warnings"`
 }
 
+// portList matches a port list such as 443 or 80,443,8000-8100.
 var portList = regexp.MustCompile(`^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$`)
 
+// onOff renders a boolean as "on" or "off" for the change list.
 func onOff(b bool) string {
 	if b {
 		return "on"
@@ -65,6 +70,7 @@ func onOff(b bool) string {
 	return "off"
 }
 
+// validAction reports whether a is a firewall action the router understands.
 func validAction(a string) bool { return a == "allow" || a == "block" || a == "reject" }
 
 // Make checks a requested change against the router's firewall and says what it will do.
@@ -151,6 +157,8 @@ func Make(fw *inventory.Firewall, in Request) (*Plan, error) {
 	return p, nil
 }
 
+// NewPolicy checks a new zone policy (name, action, zones, protocol and ports) and returns the
+// plan to create it. Only routers with the zone-based firewall can take new policies.
 func NewPolicy(fw *inventory.Firewall, n drivers.NewFirewallPolicy) (*Plan, error) {
 	if fw.Mode != inventory.FirewallZones {
 		return nil, errors.New("NCC can add rules only on a router with the zone-based firewall")
