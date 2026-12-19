@@ -50,3 +50,29 @@ func TestUnsupportedControls(t *testing.T) {
 		t.Error("unsupported operations must return an error")
 	}
 }
+
+func TestDialAndCollectErrors(t *testing.T) {
+	ctx := context.Background()
+	// no username
+	if _, err := dial(ctx, "127.0.0.1:1", map[string]string{}); err == nil {
+		t.Fatal("a missing username must fail before connecting")
+	}
+	// nothing listening on that port
+	creds := map[string]string{"username": `CORP\ncc`, "password": "x"}
+	if _, err := dial(ctx, "127.0.0.1:1", creds); err == nil {
+		t.Fatal("a closed port must fail")
+	}
+	if _, err := dial(ctx, "", creds); err == nil {
+		t.Fatal("an empty address must fail")
+	}
+	var p Provider
+	if _, err := p.Collect(ctx, storage.Target{Address: "127.0.0.1:1"}, creds); err == nil {
+		t.Fatal("Collect should report the failed connection")
+	}
+	if err := p.CreateFolder(ctx, storage.Target{Address: "127.0.0.1:1"}, creds, "share", "../escape"); err == nil {
+		t.Fatal("an invalid folder name is refused")
+	}
+	if err := p.CreateFolder(ctx, storage.Target{Address: "127.0.0.1:1"}, creds, "share", "ok"); err == nil {
+		t.Fatal("CreateFolder should report the failed connection")
+	}
+}

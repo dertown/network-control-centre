@@ -7,6 +7,9 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/dertown/network-control-centre/internal/storage"
 )
 
 func xstr(b []byte, s string) []byte {
@@ -132,5 +135,18 @@ func TestRPCCall(t *testing.T) {
 		if _, err := fakeRPC(t, tc.build).call(1, 1, 1, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
+	}
+}
+
+func TestCollectErrors(t *testing.T) {
+	var p Provider
+	if _, err := p.Collect(context.Background(), storage.Target{Address: ""}, nil); err == nil {
+		t.Fatal("a missing address must fail")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	// nothing answers on the loopback portmapper port in the test environment
+	if _, err := p.Collect(ctx, storage.Target{Address: "nfs://127.0.0.1"}, nil); err == nil {
+		t.Skip("a portmapper is running here")
 	}
 }
