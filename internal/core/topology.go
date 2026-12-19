@@ -189,6 +189,7 @@ func BuildGraph(snaps []inventory.Snapshot, withClients bool) Graph {
 	return g
 }
 
+// rank orders node kinds for layout: gateway first, then switches, unmanaged and unknown devices, access points, then everything else.
 func rank(kind string) int {
 	switch kind {
 	case inventory.KindGateway:

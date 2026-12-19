@@ -16,6 +16,7 @@ import (
 
 var _ drivers.PortForwardWriter = Driver{}
 
+// applyForward fills o with the controller's fields for a port forward, defaulting the interface to wan and keeping source limits consistent.
 func applyForward(o map[string]any, f drivers.PortForwardSpec) {
 	iface := f.Interface
 	if iface == "" {

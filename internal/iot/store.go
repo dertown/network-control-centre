@@ -173,6 +173,7 @@ type set struct {
 	val any
 }
 
+// sets lists the columns a patch changes: text fields are trimmed and cut to their column limits, and fields left nil are not touched.
 func (p Patch) sets() []set {
 	var out []set
 	str := func(col string, v *string, limit int) {

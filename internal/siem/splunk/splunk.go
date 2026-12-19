@@ -33,6 +33,7 @@ const (
 	defaultSourceType = "ncc:"
 )
 
+// init registers the Splunk provider and its setup form.
 func init() {
 	siem.Register(Provider{}, catalog.Vendor{
 		Label: "Splunk Enterprise Security", Order: 10,

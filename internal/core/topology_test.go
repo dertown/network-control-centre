@@ -84,3 +84,10 @@ func TestBuildGraphMarksLoops(t *testing.T) {
 		}
 	}
 }
+
+func TestRank(t *testing.T) {
+	if !(rank(inventory.KindGateway) < rank(inventory.KindSwitch) && rank(inventory.KindSwitch) < rank(inventory.KindUnknown) &&
+		rank(inventory.KindUnknown) < rank(inventory.KindAP) && rank(inventory.KindAP) < rank("client")) {
+		t.Fatal("rank order")
+	}
+}

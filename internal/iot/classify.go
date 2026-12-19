@@ -109,6 +109,7 @@ func Classify(vendor, name string) (typ string, ok bool) {
 	return "", false
 }
 
+// match returns the type of the first rule with a keyword in s; keywords of 4 or more letters also match as a prefix of a word. It returns "" when none match.
 func match(rules []rule, s string) string {
 	if s == "" {
 		return ""

@@ -36,6 +36,7 @@ var readBuild = sync.OnceValue(func() buildInfo {
 	return b
 })
 
+// health reports that NCC is up, with its version and build details (commit, commit time, whether the tree was modified, Go version).
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	b := readBuild()
 	writeJSON(w, 200, map[string]any{

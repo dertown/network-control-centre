@@ -122,6 +122,7 @@ const lookupTTL = 10 * time.Minute
 
 var hostLookups = &lookupCache{entries: map[string]lookupEntry{}}
 
+// get returns the addresses a host name resolved to, or nothing yet. A missing or stale entry starts a background lookup (2 second limit), so callers never wait.
 func (c *lookupCache) get(host string) []string {
 	host = strings.ToLower(host)
 	c.mu.Lock()

@@ -451,6 +451,7 @@ func mergeSNMP(si *storage.Inventory, inv *storage.Inventory) {
 
 // ---- control ----
 
+// open signs in to the QNAP device.
 func (c *client) open(ctx context.Context, creds map[string]string) error { return c.login(ctx, creds) }
 
 // Power implements storage.Controller. QTS restarts or shuts down a few seconds after answering.

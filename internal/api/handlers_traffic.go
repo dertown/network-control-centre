@@ -47,6 +47,7 @@ type TrafficView struct {
 	DNSLog         dnslog.Status `json:"dns_log"`
 }
 
+// traffic returns per-client and per-application usage for ?window= (session, 1h, 24h or 7d; default 24h) from the traffic samples.
 func (s *Server) traffic(w http.ResponseWriter, r *http.Request) {
 	win := r.URL.Query().Get("window")
 	if win == "" {

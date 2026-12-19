@@ -19,6 +19,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/storage"
 )
 
+// init registers the SMB provider and its setup form.
 func init() {
 	storage.Register(Provider{}, catalog.Vendor{
 		Label: "SMB file server", Groups: []string{catalog.GroupStorage}, Order: 30,

@@ -20,6 +20,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
+// init registers the Pi-hole provider and its setup form.
 func init() {
 	dhcp.Register(Provider{}, catalog.Vendor{
 		Label: "Pi-hole", Groups: []string{catalog.GroupDHCP}, Order: 20,

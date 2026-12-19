@@ -21,6 +21,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
+// init registers the Kea provider and its setup form.
 func init() {
 	dhcp.Register(Provider{}, catalog.Vendor{
 		Label: "ISC Kea", Groups: []string{catalog.GroupDHCP}, Order: 30,

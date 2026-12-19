@@ -9,6 +9,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/smarthome"
 )
 
+// collectSmartHome reads a smart home target with its provider and returns the inventory.
 func (p *Poller) collectSmartHome(ctx context.Context, t *Target) (*smarthome.Inventory, error) {
 	prov, err := smarthome.Get(t.Kind)
 	if err != nil {

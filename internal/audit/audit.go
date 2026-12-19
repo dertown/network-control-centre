@@ -36,6 +36,7 @@ type Log struct {
 // New returns a Log on db (tables come from the store migrations).
 func New(db *sql.DB) *Log { return &Log{db: db} }
 
+// hashOf chains an audit entry to the one before it: the SHA-256 of the previous hash and this entry's time, actor, action, target and detail, each length-prefixed so fields cannot run together.
 func hashOf(prev string, ts time.Time, actor, action, target, detail string) string {
 	h := sha256.New()
 	for _, s := range []string{prev, ts.UTC().Format(time.RFC3339Nano), actor, action, target, detail} {

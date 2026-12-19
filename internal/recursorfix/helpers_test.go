@@ -24,3 +24,9 @@ func TestShortErr(t *testing.T) {
 		}
 	}
 }
+
+func TestContains(t *testing.T) {
+	if !contains([]string{"a", "b"}, "b") || contains([]string{"a"}, "c") || contains(nil, "a") {
+		t.Fatal("contains")
+	}
+}

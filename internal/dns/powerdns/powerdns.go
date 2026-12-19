@@ -19,6 +19,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/netutil"
 )
 
+// init registers the PowerDNS provider and its setup form.
 func init() {
 	dns.Register(Provider{}, catalog.Vendor{
 		Label: "PowerDNS", Groups: []string{catalog.GroupDNS}, Order: 10,

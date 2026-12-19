@@ -9,6 +9,7 @@ import (
 	hv "github.com/dertown/network-control-centre/internal/hypervisor"
 )
 
+// collectVMs reads a hypervisor target with its provider and returns the hosts and VMs.
 func (p *Poller) collectVMs(ctx context.Context, t *Target) (*hv.Inventory, error) {
 	prov, err := hv.Get(t.Kind)
 	if err != nil {

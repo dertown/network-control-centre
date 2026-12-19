@@ -24,6 +24,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/storage"
 )
 
+// init registers the NFS provider and its setup form.
 func init() {
 	storage.Register(Provider{}, catalog.Vendor{
 		Label: "NFS server", Groups: []string{catalog.GroupStorage}, Order: 40,
