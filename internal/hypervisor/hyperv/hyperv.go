@@ -18,6 +18,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/winps"
 )
 
+// init registers the Hyper-V provider and its setup form.
 func init() {
 	hv.Register(Provider{}, catalog.Vendor{
 		Label: "Microsoft Hyper-V", Groups: []string{catalog.GroupVirtualization}, Order: 30,
@@ -75,6 +76,7 @@ type vmOut struct {
 	IC    string   `json:"ic"`
 }
 
+// state maps a Hyper-V VM state name to NCC's VM state (Running, Off, Saved/Paused; anything else is unknown).
 func state(s string) string {
 	switch s {
 	case "Running":
@@ -156,6 +158,7 @@ func vmRef(vmID string) (string, error) {
 	return "$vm=Get-VM -Id " + winps.Quote(id) + "\n", nil
 }
 
+// run opens a WinRM PowerShell session to the host and runs script, closing the session afterwards.
 func run(ctx context.Context, t hv.Target, creds map[string]string, script string) error {
 	sh, err := winps.Dial(ctx, t.Address, t.Options, creds)
 	if err != nil {

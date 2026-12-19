@@ -248,6 +248,8 @@ func (s *Service) ResetPassword(ctx context.Context, userID int64, next string) 
 	return s.setPassword(ctx, userID, next, "")
 }
 
+// setPassword stores the new password hash for the user and ends their other sessions, keeping the one
+// identified by keepToken, in one transaction.
 func (s *Service) setPassword(ctx context.Context, userID int64, next, keepToken string) error {
 	h, err := HashPassword(next)
 	if err != nil {
@@ -330,11 +332,13 @@ func (s *Service) Authenticate(ctx context.Context, username, password, code str
 
 // ---- sessions ----
 
+// tokenHash is the SHA-256 hex digest of a session token. Only the digest is stored.
 func tokenHash(tok string) string {
 	h := sha256.Sum256([]byte(tok))
 	return hex.EncodeToString(h[:])
 }
 
+// randToken returns 32 random bytes encoded as URL-safe base64.
 func randToken() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)

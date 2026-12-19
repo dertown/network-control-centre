@@ -53,6 +53,7 @@ type rawChannel struct {
 	Auto bool
 }
 
+// UnmarshalJSON reads a channel that the controller may send as a number, a quoted number or "auto".
 func (c *rawChannel) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 	if strings.EqualFold(s, "auto") {
@@ -143,6 +144,7 @@ func wlanSecurity(w rawWLAN) string {
 	return inv.SecWPA2
 }
 
+// wlanBands lists the bands (2.4, 5, 6) an SSID broadcasts on, from the controller's band settings.
 func wlanBands(w rawWLAN) []string {
 	var out []string
 	for _, b := range w.WLANBands {
@@ -444,6 +446,7 @@ func (d Driver) WLANPassphrase(ctx context.Context, t drivers.Target, creds vaul
 	return pass, err
 }
 
+// findWLAN returns the raw wireless network record with this id, so changes keep fields NCC does not manage.
 func findWLAN(ctx context.Context, c *client, id string) (map[string]any, error) {
 	ws, err := getList[map[string]any](ctx, c, "rest/wlanconf")
 	if err != nil {

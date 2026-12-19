@@ -476,6 +476,7 @@ func (nm *fwNames) policy(target string, p rawPolicy) inv.FirewallRule {
 	return r
 }
 
+// rule converts a legacy firewall rule to NCC's rule, resolving networks and groups to names.
 func (nm *fwNames) rule(target string, raw rawFirewallRule) inv.FirewallRule {
 	r := inv.FirewallRule{ID: raw.ID, Name: firstNonEmpty(raw.Name, "(unnamed)"), Enabled: raw.Enabled, Action: action(raw.Action),
 		Index: int(raw.RuleIndex), Ruleset: raw.Ruleset, Protocol: protocol(raw.Protocol, raw.ProtoExcepted),
@@ -491,6 +492,7 @@ func (nm *fwNames) rule(target string, raw rawFirewallRule) inv.FirewallRule {
 	return r
 }
 
+// legacyEndpoint describes one side of a legacy rule (network, address, MAC, groups, ports) as an NCC endpoint.
 func (nm *fwNames) legacyEndpoint(netID, addr, mac string, groups []string, port string) inv.FirewallEndpoint {
 	var parts, ports []string
 	if netID != "" {
@@ -519,6 +521,7 @@ func (nm *fwNames) legacyEndpoint(netID, addr, mac string, groups []string, port
 	return e
 }
 
+// forward converts a port forward to NCC's form, defaulting the forwarded port to the external one.
 func (nm *fwNames) forward(target string, f rawPortForward) inv.PortForward {
 	pf := inv.PortForward{ID: f.ID, Name: firstNonEmpty(f.Name, "(unnamed)"), Enabled: f.Enabled == nil || *f.Enabled,
 		Protocol: protocol(f.Proto, false), ExternalPort: strings.TrimSpace(f.DstPort), ForwardIP: strings.TrimSpace(f.Fwd),

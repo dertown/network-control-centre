@@ -4,6 +4,7 @@ import (
 	"net/http"
 )
 
+// listCerts returns every certificate in the inventory (an empty list when there are none).
 func (s *Server) listCerts(w http.ResponseWriter, r *http.Request) {
 	cs, err := s.Certs.List(r.Context())
 	if err != nil {
@@ -17,6 +18,8 @@ func (s *Server) listCerts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, cs)
 }
 
+// importCert adds a certificate (and optionally its private key and CA bundle) to the inventory and audits it.
+// Invalid PEM is a 400.
 func (s *Server) importCert(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name    string `json:"name"`
@@ -37,6 +40,7 @@ func (s *Server) importCert(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, c)
 }
 
+// certPEM returns the PEM text of a stored certificate; the private key is never included.
 func (s *Server) certPEM(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -52,6 +56,7 @@ func (s *Server) certPEM(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(p))
 }
 
+// deleteCert removes a certificate from the inventory.
 func (s *Server) deleteCert(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

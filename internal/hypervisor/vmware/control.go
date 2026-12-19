@@ -17,6 +17,7 @@ import (
 // Write access needs a role with Virtual machine > Interaction (power), Configuration
 // (settings) and Inventory > Remove (delete); the Read-only role cannot change anything.
 
+// findVM looks up a VM by its NCC id (the trailing part is the vSphere reference) and reads the properties actions need.
 func findVM(ctx context.Context, c *conn, vmID string) (*object.VirtualMachine, *mo.VirtualMachine, error) {
 	ref := vmID[strings.LastIndex(vmID, "/")+1:]
 	if ref == "" {
@@ -30,6 +31,7 @@ func findVM(ctx context.Context, c *conn, vmID string) (*object.VirtualMachine, 
 	return vm, &m, nil
 }
 
+// permErr rewrites a vSphere "no permission" fault into advice about the role the NCC user needs; other errors pass through.
 func permErr(err error) error {
 	if soap.IsSoapFault(err) {
 		if _, ok := soap.ToSoapFault(err).VimFault().(types.NoPermission); ok {
@@ -42,6 +44,7 @@ func permErr(err error) error {
 	return fmt.Errorf("vmware: %w", err)
 }
 
+// run waits for a vSphere task to finish, mapping permission faults with permErr.
 func run(ctx context.Context, task *object.Task, err error) error {
 	if err != nil {
 		return permErr(err)

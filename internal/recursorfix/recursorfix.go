@@ -119,6 +119,7 @@ func Discover(ctx context.Context, hosts []string, keys []string, client *http.C
 	return d
 }
 
+// hostForURL brackets an IPv6 address so it can be used in a URL.
 func hostForURL(h string) string {
 	if strings.Contains(h, ":") {
 		return "[" + h + "]"
@@ -126,6 +127,8 @@ func hostForURL(h string) string {
 	return h
 }
 
+// probe asks the PowerDNS Recursor API at base for its server info, trying each API key in turn, and reports
+// whether it answered, was refused or needs a key.
 func probe(ctx context.Context, c *http.Client, base string, keys []string) Probe {
 	p := Probe{URL: base}
 	try := func(key string) (int, []byte, error) {
@@ -201,6 +204,7 @@ func probe(ctx context.Context, c *http.Client, base string, keys []string) Prob
 	return p
 }
 
+// shortErr boils a network error down to a short phrase for the user (refused, timeout, no route, or its last clause).
 func shortErr(err error) string {
 	s := err.Error()
 	switch {

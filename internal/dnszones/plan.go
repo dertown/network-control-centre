@@ -100,6 +100,7 @@ type planner struct {
 	plan    *Plan
 }
 
+// server loads and caches the DNS server with this id and its provider and credentials.
 func (pl *planner) server(id int64) (*serverInfo, error) {
 	if id == 0 {
 		return nil, errors.New("choose a DNS server")
@@ -164,6 +165,8 @@ func (pl *planner) nameservers(s *serverInfo, zone string) ([]string, error) {
 	return nil, nil
 }
 
+// createZone adds a zone-creation step for the server, if its provider supports creating zones and a name server is
+// given, and records the zone as planned so later steps can rely on it.
 func (pl *planner) createZone(s *serverInfo, kind, zone string, ns []string, title string) error {
 	if _, ok := s.p.(dns.ZoneManager); !ok {
 		return fmt.Errorf("%s (%s) can't create zones from NCC", s.srv.Name, s.srv.Kind)
@@ -367,6 +370,8 @@ func Apply(ctx context.Context, env Env, db *sql.DB, actor string, p *Plan, reco
 	return out, nil
 }
 
+// applyStep carries out one planned step: creating a zone or reverse zone, delegating, assigning a network to a zone,
+// or setting a DHCP domain.
 func applyStep(ctx context.Context, env Env, db *sql.DB, actor string, st Step) error {
 	switch st.Kind {
 	case StepCreateZone, StepCreateReverse:

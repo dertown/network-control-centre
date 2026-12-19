@@ -57,3 +57,17 @@ func TestUsageSinceFreshInstall(t *testing.T) {
 		t.Errorf("with no history, counters since connect must not be read as last-hour usage: %+v", u["a"])
 	}
 }
+
+func TestTrafficDeltaAndDefaults(t *testing.T) {
+	if delta(10, 15) != 5 || delta(10, 3) != 3 || delta(0, 0) != 0 {
+		t.Fatal("delta")
+	}
+	var tr Traffic
+	if tr.sampleEvery() != 5*time.Minute || tr.Retain != 8*24*time.Hour {
+		t.Fatalf("defaults: %v %v", tr.sampleEvery(), tr.Retain)
+	}
+	tr2 := Traffic{SampleEvery: time.Minute}
+	if tr2.sampleEvery() != time.Minute {
+		t.Fatal("explicit interval kept")
+	}
+}

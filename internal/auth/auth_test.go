@@ -194,3 +194,13 @@ func TestPurgeExpired(t *testing.T) {
 		t.Errorf("live session purged: %v", err)
 	}
 }
+
+func TestTokenHelpers(t *testing.T) {
+	a, b := randToken(), randToken()
+	if len(a) != 43 || a == b {
+		t.Fatalf("randToken %q %q", a, b)
+	}
+	if h := tokenHash("x"); len(h) != 64 || h != tokenHash("x") || h == tokenHash("y") {
+		t.Fatal("tokenHash")
+	}
+}
