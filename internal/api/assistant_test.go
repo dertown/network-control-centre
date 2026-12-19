@@ -446,6 +446,7 @@ func TestAssistantFirewallPolicyStep(t *testing.T) {
 	if w := strings.Join(lab.Writes(), "\n"); !strings.Contains(w, "firewall-policies") {
 		t.Fatalf("console writes: %s", w)
 	}
+	pollUntil(c, id) // the refresh after a deploy runs in the background: read the console afresh
 	var found bool
 	for _, r := range firewallOf(t, c).Rules {
 		if r.Name == "Block IoT telnet to LAN" && r.Action == "block" {
@@ -535,6 +536,7 @@ func TestAssistantNetworkZoneStep(t *testing.T) {
 	if rev.Status != assistant.PlanDeployed || rev.Steps[0].Result == nil || rev.Steps[0].Result.State != "ok" {
 		t.Fatalf("deployed: %s %+v", rev.Status, rev.Steps[0].Result)
 	}
+	pollUntil(c, id) // the refresh after a deploy runs in the background: read the console afresh
 	if zoneOf("IoT") != "Dmz" || zoneOf("DMZ") != "Dmz" {
 		t.Fatalf("after the move IoT is in %q and DMZ in %q", zoneOf("IoT"), zoneOf("DMZ"))
 	}
