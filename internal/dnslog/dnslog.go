@@ -246,6 +246,7 @@ func (c *Collector) Allows(ip string) bool {
 	return err == nil && c.allowed(a)
 }
 
+// allowed reports whether queries may be received from address a; with no allow list every sender is accepted.
 func (c *Collector) allowed(a netip.Addr) bool {
 	if len(c.Allow) == 0 {
 		return true
@@ -300,6 +301,8 @@ func (c *Collector) Serve(ctx context.Context, addr string) error {
 	}
 }
 
+// handle reads DNS query log messages (each prefixed by a 2-byte length) from one connection until it closes or ctx
+// ends, decoding and storing them. Senders that are not in the allow list are refused.
 func (c *Collector) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	ap, err := netip.ParseAddrPort(conn.RemoteAddr().String())

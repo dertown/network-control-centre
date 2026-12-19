@@ -45,6 +45,7 @@ type hostsView struct {
 	Sources int `json:"sources"` // router, switch and DHCP connections that feed the list
 }
 
+// listHosts returns the network's hosts view (devices, who is online, approvals and findings).
 func (s *Server) listHosts(w http.ResponseWriter, r *http.Request) {
 	view, err := s.hostsView(r.Context())
 	if err != nil {
@@ -288,6 +289,8 @@ func (s *Server) scanSubnet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"subnet": p.String(), "addresses": 1 << (32 - p.Bits()), "results": results})
 }
 
+// sweep probes every usable address in the prefix (not the network or broadcast address) for a set of common open ports
+// (up to 64 hosts at a time) and returns the hosts that answered and the ports that were open. It stops early if ctx is cancelled.
 func sweep(ctx context.Context, p netip.Prefix) ([]scanResult, error) {
 	var addrs []netip.Addr
 	a := p.Addr()
@@ -354,6 +357,7 @@ func sweep(ctx context.Context, p netip.Prefix) ([]scanResult, error) {
 	return out, nil
 }
 
+// isRefused reports whether err is a "connection refused" error, which still proves a host is there.
 func isRefused(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "connection refused")
 }

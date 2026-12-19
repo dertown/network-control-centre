@@ -393,6 +393,7 @@ func Plan(e *Entity, c Command) (Call, string, error) {
 	return Call{}, "", fmt.Errorf("unknown action %q", c.Action)
 }
 
+// num formats a number without trailing zeros or an exponent.
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // Battery thresholds for alerts, in percent.
@@ -498,6 +499,7 @@ func (inv *Inventory) Finish() {
 	})
 }
 
+// hasEntities reports whether the inventory has any entity belonging to the device.
 func hasEntities(inv *Inventory, device string) bool {
 	for _, e := range inv.Entities {
 		if e.Device == device {

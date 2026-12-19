@@ -495,6 +495,7 @@ func (r *Router) client(mac string) *Client {
 	return nil
 }
 
+// network finds a router's network by id, or else by name (ignoring case). It returns nil when there is none.
 func (r *Router) network(ref string) *Net {
 	for i := range r.Networks {
 		if r.Networks[i].ID == ref {
@@ -522,6 +523,7 @@ func (p *Picture) Size() string {
 	return fmt.Sprintf("%d networks, %d devices, %d DNS zones", nets, clients, zones)
 }
 
+// nonEmpty returns the strings that are not blank.
 func nonEmpty(ss ...string) []string {
 	var out []string
 	for _, s := range ss {

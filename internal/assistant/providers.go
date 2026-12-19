@@ -174,6 +174,7 @@ func KindByID(id string) (*Kind, error) {
 	return nil, fmt.Errorf("no AI provider %q", id)
 }
 
+// plainText returns a tool's output without colour codes; an empty reply is an error.
 func plainText(out []byte) (string, error) {
 	s := strings.TrimSpace(stripANSI(string(out)))
 	if s == "" {
@@ -182,6 +183,7 @@ func plainText(out []byte) (string, error) {
 	return s, nil
 }
 
+// geminiJSON reads the Gemini CLI's JSON output (ignoring log lines before it), returning its response text or its error message.
 func geminiJSON(out []byte) (string, error) {
 	var r struct {
 		Response string `json:"response"`

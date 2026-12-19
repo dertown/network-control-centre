@@ -171,6 +171,7 @@ func planPortForward(fw *inventory.Firewall, in Request) (*Plan, error) {
 	return p, nil
 }
 
+// joinAddr joins ip and port as ip:port, or "" when there is no ip.
 func joinAddr(ip, port string) string {
 	if ip == "" {
 		return ""
@@ -178,6 +179,7 @@ func joinAddr(ip, port string) string {
 	return ip + ":" + port
 }
 
+// onOffIf describes b as on or off, or "" when the setting is not present (have is false).
 func onOffIf(have bool, b bool) string {
 	if !have {
 		return ""

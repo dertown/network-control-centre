@@ -58,6 +58,7 @@ type metricsReg struct {
 
 var regOnce sync.Map // *Server -> *metricsReg
 
+// metrics returns this server's metrics registry, creating it on first use.
 func (s *Server) metrics() *metricsReg {
 	if m, ok := regOnce.Load(s); ok {
 		return m.(*metricsReg)
@@ -67,6 +68,8 @@ func (s *Server) metrics() *metricsReg {
 	return m.(*metricsReg)
 }
 
+// request counts one HTTP request by method and status code and adds its duration. Unusual methods share one
+// label so the set of labels stays bounded.
 func (m *metricsReg) request(method string, code int, d time.Duration) {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:

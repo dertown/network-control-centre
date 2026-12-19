@@ -45,3 +45,9 @@ func TestApplyRuleChange(t *testing.T) {
 		t.Fatalf("%v", r)
 	}
 }
+
+func TestFirstLine(t *testing.T) {
+	if firstLine("  one\r\ntwo ") != "one" || len(firstLine(string(make([]byte, 200))+"x")) > 80 {
+		t.Fatal("firstLine")
+	}
+}

@@ -344,6 +344,7 @@ func HomeAssistant(token string) http.Handler {
 	return mux
 }
 
+// nilIfEmpty returns nil for an empty string, so it encodes as JSON null.
 func nilIfEmpty(s string) any {
 	if s == "" {
 		return nil
@@ -351,6 +352,7 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
+// writeJSON writes v as a JSON response.
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)

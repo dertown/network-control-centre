@@ -173,6 +173,7 @@ func (m *SignIns) gc() {
 	}
 }
 
+// snapshot returns the sign-in's current state, with ANSI codes and tokens removed from the output, which is trimmed to its last 16 KiB.
 func (si *signIn) snapshot() SignInView {
 	si.mu.Lock()
 	defer si.mu.Unlock()
@@ -194,6 +195,7 @@ func redactTokens(s string) string {
 	return s
 }
 
+// get returns the sign-in with this id, or an error saying it has ended.
 func (m *SignIns) get(id string) (*signIn, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

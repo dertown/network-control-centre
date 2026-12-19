@@ -93,6 +93,7 @@ func NewMaterial(name, certPEM, keyPEM string) (*Material, error) {
 	return m, nil
 }
 
+// encodeCerts returns the certificates as concatenated PEM blocks.
 func encodeCerts(cs []*x509.Certificate) string {
 	var b strings.Builder
 	for _, c := range cs {
@@ -101,6 +102,7 @@ func encodeCerts(cs []*x509.Certificate) string {
 	return b.String()
 }
 
+// parseKey reads a PKCS#8, PKCS#1 RSA or SEC1 EC private key from PEM.
 func parseKey(keyPEM string) (crypto.Signer, error) {
 	b, _ := pem.Decode([]byte(keyPEM))
 	if b == nil {

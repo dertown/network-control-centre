@@ -42,6 +42,7 @@ type Suggestion struct {
 	Outside bool `json:"outside,omitempty"`
 }
 
+// isReverseZone reports whether z is a reverse lookup zone (in-addr.arpa or ip6.arpa).
 func isReverseZone(z string) bool {
 	z = strings.TrimSuffix(strings.ToLower(z), ".")
 	return strings.HasSuffix(z, "in-addr.arpa") || strings.HasSuffix(z, "ip6.arpa")
@@ -144,6 +145,7 @@ func Suggest(records []HostRecord, holders []Holder, permitted []string, now tim
 	return out
 }
 
+// hasName reports whether the certificate lists n among its DNS names (ignoring case).
 func hasName(c *x509.Certificate, n string) bool {
 	for _, d := range c.DNSNames {
 		if strings.EqualFold(d, n) {

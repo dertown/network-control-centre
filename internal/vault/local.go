@@ -75,6 +75,7 @@ func seal(key, plain, aad []byte) (nonce, ct []byte, err error) {
 	return nonce, gcm.Seal(nil, nonce, plain, aad), nil
 }
 
+// open decrypts and authenticates AES-GCM ciphertext with the key, nonce and additional data; any tampering is an error.
 func open(key, nonce, ct, aad []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {

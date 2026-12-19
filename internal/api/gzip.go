@@ -55,12 +55,14 @@ type gzipWriter struct {
 	gz      *gzip.Writer
 }
 
+// WriteHeader records the status code; the headers are sent later, once it is known whether to compress.
 func (g *gzipWriter) WriteHeader(code int) {
 	if g.code == 0 {
 		g.code = code
 	}
 }
 
+// Write buffers output until there is enough to decide on compression, then streams it (compressed or not).
 func (g *gzipWriter) Write(b []byte) (int, error) {
 	if g.code == 0 {
 		g.code = http.StatusOK
@@ -103,6 +105,7 @@ func (g *gzipWriter) decide() error {
 	return err
 }
 
+// close finishes the response: it sends anything still buffered and flushes the compressor.
 func (g *gzipWriter) close() {
 	if !g.decided {
 		if g.code == 0 {

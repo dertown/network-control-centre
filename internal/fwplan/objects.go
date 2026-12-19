@@ -168,6 +168,7 @@ func planRuleEndpoints(fw *inventory.Firewall, rule *inventory.FirewallRule, in 
 	return nil
 }
 
+// orAny returns s, or "any" when it is empty.
 func orAny(s string) string {
 	if s == "" {
 		return "any"
@@ -356,6 +357,7 @@ func planRoute(fw *inventory.Firewall, in Request) (*Plan, error) {
 	return p, nil
 }
 
+// routeText describes a static route in words: "net blackhole (drop)" or "net via next-hop".
 func routeText(r inventory.StaticRoute) string {
 	if r.Type == "blackhole" {
 		return r.Network + " blackhole (drop)"

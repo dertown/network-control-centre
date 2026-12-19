@@ -140,6 +140,7 @@ func SaveResolverStatus(ctx context.Context, db *sql.DB, targetID int64, st Reso
 	return err
 }
 
+// resolverStatuses loads the saved health of each DNS resolver, by target id.
 func resolverStatuses(ctx context.Context, db *sql.DB) (map[int64]ResolverStatus, error) {
 	rows, err := db.QueryContext(ctx, `SELECT target_id, data FROM dns_resolver_status`)
 	if err != nil {
@@ -202,6 +203,7 @@ func DNSResolvers(ctx context.Context, db *sql.DB, targets *Targets) ([]dnscheck
 	return dnsResolvers(ctx, db, all)
 }
 
+// dnsResolvers lists the enabled DNS server targets as resolvers, with their saved status, for the DNS chain check.
 func dnsResolvers(ctx context.Context, db *sql.DB, all []Target) ([]dnscheck.Resolver, error) {
 	statuses, err := resolverStatuses(ctx, db)
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/winps"
 )
 
+// init registers the Windows DHCP provider and its setup form.
 func init() {
 	dhcp.Register(Provider{}, catalog.Vendor{
 		Label: "Windows DHCP Server", Groups: []string{catalog.GroupDHCP}, Order: 10,
@@ -84,6 +85,7 @@ func (Provider) Read(ctx context.Context, s dhcp.Server, creds map[string]string
 	return parse(scopes), nil
 }
 
+// parse converts the scope, lease and reservation data read over PowerShell into an inventory.
 func parse(scopes []rawScope) *dhcp.Inventory {
 	inv := &dhcp.Inventory{CanRelease: true, CanReserve: true, Scopes: []dhcp.Scope{}, Leases: []dhcp.Lease{}}
 	for _, r := range scopes {

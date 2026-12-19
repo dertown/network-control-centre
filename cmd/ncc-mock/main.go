@@ -42,6 +42,8 @@ import (
 	"github.com/dertown/network-control-centre/internal/mocklab"
 )
 
+// main starts pretend network equipment (a UniFi console, PowerDNS and more) on local ports, for trying NCC
+// without real hardware. Flags add optional scenarios such as switching loops, office devices and a Proxmox homelab.
 func main() {
 	dnsTo := flag.String("dnslog", "", "send pretend DNS query logs to this NCC dns_log address, e.g. localhost:4242")
 	loops := flag.Bool("loops", false, "cable two switching loops into the pretend network, to try loop detection")
@@ -142,6 +144,7 @@ var demoLookups = map[string][]string{
 	"192.168.1.105": {"nas", "reolink.com"},
 }
 
+// sendDNS keeps sending pretend DNS query logs to NCC's DNS log address, reconnecting when the connection drops.
 func sendDNS(addr string) {
 	ips := make([]string, 0, len(demoLookups))
 	for ip := range demoLookups {
