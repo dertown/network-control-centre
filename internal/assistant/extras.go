@@ -173,6 +173,7 @@ type EventView struct {
 	Message  string    `json:"message"`
 }
 
+// capSlice returns s limited to n items plus how many were dropped; a nil slice becomes empty so it encodes as [].
 func capSlice[T any](s []T, n int) ([]T, int) {
 	if len(s) > n {
 		return s[:n], len(s) - n
@@ -180,6 +181,7 @@ func capSlice[T any](s []T, n int) ([]T, int) {
 	return nonNil(s), 0
 }
 
+// buildDHCP turns the DHCP sources into assistant views, capping the leases listed per source.
 func buildDHCP(in []DHCPSource) []DHCPView {
 	out := []DHCPView{}
 	for _, d := range in {
@@ -194,11 +196,13 @@ func buildDHCP(in []DHCPSource) []DHCPView {
 	return out
 }
 
+// buildHosts limits the host list to what the assistant is shown.
 func buildHosts(hosts []HostView) []HostView {
 	h, _ := capSlice(hosts, maxHosts)
 	return h
 }
 
+// buildVirt turns hypervisor hosts and VMs into the assistant's virtualization view, capping the VM list.
 func buildVirt(hosts []hv.Host, vms []hv.VM) *VirtView {
 	v := &VirtView{Hosts: nonNil(hosts), VMs: []VMView{}}
 	vms, v.VMsOmitted = capSlice(vms, maxVMs)
@@ -210,6 +214,7 @@ func buildVirt(hosts []hv.Host, vms []hv.VM) *VirtView {
 	return v
 }
 
+// buildStorage turns the storage inventories into assistant views; sources not read yet are skipped.
 func buildStorage(in []StorageSource) []StorageView {
 	out := []StorageView{}
 	for _, s := range in {
@@ -238,6 +243,7 @@ func buildStorage(in []StorageSource) []StorageView {
 	return out
 }
 
+// buildCerts turns certificates into assistant views (capped), leaving out private material.
 func buildCerts(cs []pki.Cert) []CertView {
 	cs, _ = capSlice(cs, maxCerts)
 	out := []CertView{}
@@ -259,6 +265,7 @@ func buildEvents(es []siem.Event) []EventView {
 	return out
 }
 
+// buildFindings limits the findings list to what the assistant is shown.
 func buildFindings(fs []core.Finding) []core.Finding {
 	fs, _ = capSlice(fs, maxFinding)
 	return fs

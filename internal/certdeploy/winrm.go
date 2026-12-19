@@ -49,6 +49,7 @@ type tlsState = tls.ConnectionState
 // ErrTLSPinUnknown means the WinRM listener's certificate has not been pinned yet.
 type ErrTLSPinUnknown struct{ Seen string }
 
+// Error asks the user to confirm the server's WinRM certificate fingerprint.
 func (e *ErrTLSPinUnknown) Error() string {
 	return "this server's WinRM certificate is not trusted yet (SHA-256 " + e.Seen + "); confirm it in the preview"
 }
@@ -135,6 +136,7 @@ func DialWinRM(ctx context.Context, o WinRMOptions) (Conn, string, error) {
 	return c, pinner.Seen(), nil
 }
 
+// Close deletes the remote shell, if one was opened.
 func (c *winrmConn) Close() error {
 	if c.shellID == "" {
 		return nil
@@ -214,6 +216,7 @@ func (c *winrmConn) WriteFile(ctx context.Context, path string, data []byte, _, 
 	return err
 }
 
+// ReadFile reads a file on the Windows server (via base64 over PowerShell). A missing file returns fs.ErrNotExist.
 func (c *winrmConn) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	out, err := c.Run(ctx, "if(Test-Path -LiteralPath "+psQuote(path)+"){[Convert]::ToBase64String([IO.File]::ReadAllBytes("+psQuote(path)+"))}else{'__NCC_MISSING__'}")
 	if err != nil {
@@ -233,6 +236,8 @@ type wsResp struct {
 	ExitCode           int
 }
 
+// call sends one WS-Management SOAP request with basic auth and returns the parsed reply. An unpinned
+// certificate is reported as ErrTLSPinUnknown.
 func (c *winrmConn) call(ctx context.Context, action, shellID, options, body string) (*wsResp, error) {
 	env := c.envelope(action, shellID, options, body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, strings.NewReader(env))
@@ -264,6 +269,7 @@ func (c *winrmConn) call(ctx context.Context, action, shellID, options, body str
 	return out, nil
 }
 
+// envelope builds the WS-Management SOAP envelope for an action on a shell, with a fresh message id.
 func (c *winrmConn) envelope(action, shellID, options, body string) string {
 	var b strings.Builder
 	b.WriteString(`<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:w="http://schemas.dmtf.org/wbem/wsman/1/wsman.xsd" xmlns:p="http://schemas.microsoft.com/wbem/wsman/1/wsman.xsd" xmlns:rsp="http://schemas.microsoft.com/wbem/wsman/1/windows/shell"><s:Header>`)
@@ -350,6 +356,7 @@ func parseWS(raw []byte) (*wsResp, string) {
 	return out, strings.Join(fault, " ")
 }
 
+// attr returns the value of the named attribute of an XML start element, or "".
 func attr(t xml.StartElement, name string) string {
 	for _, a := range t.Attr {
 		if a.Name.Local == name {
@@ -389,6 +396,7 @@ func encodePS(s string) string {
 // psQuote quotes a string for PowerShell (single quotes, doubled inside).
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
+// newUUID returns a random version 4 UUID string.
 func newUUID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])

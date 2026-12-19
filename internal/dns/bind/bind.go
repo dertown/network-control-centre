@@ -28,6 +28,7 @@ const (
 	queryTimeout = 10 * time.Second
 )
 
+// init registers the BIND provider and its setup form.
 func init() {
 	dns.Register(Provider{}, catalog.Vendor{
 		Label: "BIND 9", Groups: []string{catalog.GroupDNS}, Order: 20,
@@ -62,6 +63,7 @@ type conn struct {
 	secret  string
 }
 
+// newConn reads the server address (defaulting the port), the zones to manage and the TSIG key from the server record.
 func newConn(s dns.Server, creds map[string]string) (*conn, error) {
 	addr := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(s.Address, "dns://"), "tcp://"))
 	if addr == "" {
@@ -89,6 +91,7 @@ func newConn(s dns.Server, creds map[string]string) (*conn, error) {
 	return c, nil
 }
 
+// client returns a TCP DNS client that signs with the TSIG key when one is set.
 func (c *conn) client() *mdns.Client {
 	cl := &mdns.Client{Net: "tcp", Timeout: queryTimeout}
 	if c.keyName != "" {
@@ -97,12 +100,14 @@ func (c *conn) client() *mdns.Client {
 	return cl
 }
 
+// sign adds the TSIG signature to m when a key is configured.
 func (c *conn) sign(m *mdns.Msg) {
 	if c.keyName != "" {
 		m.SetTsig(c.keyName, c.alg, 300, time.Now().Unix())
 	}
 }
 
+// exchange sends m and returns the reply, turning transport errors and non-success response codes into errors.
 func (c *conn) exchange(ctx context.Context, m *mdns.Msg) (*mdns.Msg, error) {
 	c.sign(m)
 	r, _, err := c.client().ExchangeContext(ctx, m, c.addr)
@@ -115,6 +120,7 @@ func (c *conn) exchange(ctx context.Context, m *mdns.Msg) (*mdns.Msg, error) {
 	return r, nil
 }
 
+// soa fetches the zone's SOA record, which gives its serial.
 func (c *conn) soa(ctx context.Context, zone string) (*mdns.SOA, error) {
 	m := new(mdns.Msg)
 	m.SetQuestion(zone, mdns.TypeSOA)

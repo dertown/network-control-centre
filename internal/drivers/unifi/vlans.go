@@ -61,10 +61,12 @@ func (e *permError) Error() string {
 		"In UniFi OS open Admins & Users, edit that account and give it a UniFi Network role that can change settings " +
 		"(Site Admin or Full Management), then try again"
 }
+
 // Is makes a permError match ErrReadOnly and ErrUnauthorized in errors.Is checks.
 func (e *permError) Is(t error) bool { return t == ErrReadOnly || t == ErrUnauthorized }
+
 // Unwrap returns the underlying controller error.
-func (e *permError) Unwrap() error   { return e.err }
+func (e *permError) Unwrap() error { return e.err }
 
 // writeSession logs in afresh for a change and logs out after. Changes are rare, and a
 // separate session keeps them apart from the polling session.
