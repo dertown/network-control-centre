@@ -72,11 +72,13 @@ type ctxKey int
 
 const sessKey ctxKey = 1
 
+// sessionFrom returns the signed-in session attached to the request, or nil.
 func sessionFrom(r *http.Request) *auth.Session {
 	s, _ := r.Context().Value(sessKey).(*auth.Session)
 	return s
 }
 
+// actor names who made the request for the audit log: the signed-in user, or "anonymous".
 func actor(r *http.Request) string {
 	if s := sessionFrom(r); s != nil {
 		return s.User.Username
@@ -274,6 +276,8 @@ func (s *Server) Handler() http.Handler {
 	return s.observe(s.secHeaders(withGzip(mux)))
 }
 
+// secHeaders adds browser security headers (no sniffing, no framing, strict content policy, no referrer) to every
+// response, and HSTS when served over TLS.
 func (s *Server) secHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -318,6 +322,9 @@ func (s *Server) authed(role string, h http.HandlerFunc) http.Handler {
 	})
 }
 
+// static serves the built web UI. Known files are served directly (hashed assets are cached for a year),
+// a missing asset is a 404, and any other path gets index.html so client-side routes work.
+// Without a built UI it serves a short page explaining how to build it.
 func (s *Server) static() http.Handler {
 	if s.UI == nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -359,16 +366,20 @@ func (s *Server) static() http.Handler {
 
 // ---- helpers ----
 
+// writeJSON writes v as a JSON response with the given status code.
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// writeErr writes {"error": msg} with the given status code.
 func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
 
+// readJSON decodes the request body (at most 1 MiB, no unknown fields) into v. On bad input it writes a
+// 400 and returns false.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	dec := json.NewDecoder(r.Body)
@@ -400,6 +411,8 @@ type loginLimiter struct {
 	hits map[string][]time.Time
 }
 
+// allow reports whether ip may attempt a login: at most 10 attempts per 5 minutes. A refused attempt is
+// not counted, and stale addresses are pruned so the map stays bounded.
 func (l *loginLimiter) allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -26,6 +26,8 @@ type storageSource struct {
 	SNMP bool `json:"snmp,omitempty"`
 }
 
+// listStorage returns every storage target, with its latest inventory (shares, volumes, snapshots)
+// for those that are enabled and have been read.
 func (s *Server) listStorage(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.Targets.List(r.Context(), core.CategoryStorage)
 	if err != nil {
@@ -56,6 +58,7 @@ func (s *Server) listStorage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// storageHistory returns a storage target's capacity history for the last N days (default 30, at most 90).
 func (s *Server) storageHistory(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -112,6 +115,7 @@ func (s *Server) storageTarget(r *http.Request, id int64, capability string) (*c
 	return t, ctl, creds, inv, 0, nil
 }
 
+// hasShare reports whether the inventory already lists a share with this name.
 func hasShare(inv *storage.Inventory, name string) bool {
 	for _, sh := range inv.Shares {
 		if sh.Name == name {
@@ -121,6 +125,8 @@ func hasShare(inv *storage.Inventory, name string) bool {
 	return false
 }
 
+// refreshStorage re-reads a storage target in the background after a delay, retrying a few times
+// while another poll is still running.
 func (s *Server) refreshStorage(id int64, after time.Duration) {
 	go func() {
 		time.Sleep(after)
@@ -171,6 +177,8 @@ func (s *Server) storagePower(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// storageCreateShare validates the request and creates a share on the storage device (refusing duplicate names and unknown
+// volumes), then audits it and schedules a refresh.
 func (s *Server) storageCreateShare(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID int64 `json:"id"`
@@ -214,6 +222,7 @@ func (s *Server) storageCreateShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// storageCreateFolder creates a folder inside an existing share, then audits it and schedules a refresh.
 func (s *Server) storageCreateFolder(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID    int64  `json:"id"`
@@ -249,6 +258,8 @@ func (s *Server) storageCreateFolder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// storageCreateSnapshot takes a snapshot of a share with an optional description, then audits it and
+// schedules a refresh.
 func (s *Server) storageCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID      int64  `json:"id"`
@@ -284,6 +295,8 @@ func (s *Server) storageCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// storageDeleteSnapshot deletes a share snapshot after checking it exists and is not locked, then audits it and
+// schedules a refresh.
 func (s *Server) storageDeleteSnapshot(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ID       int64  `json:"id"`
