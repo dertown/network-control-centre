@@ -280,3 +280,41 @@ func TestGuessDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestPictureViewHelpers(t *testing.T) {
+	if got := nonNil[int](nil); got == nil || len(got) != 0 {
+		t.Error("nonNil(nil) must be an empty slice")
+	}
+	if got := nonNil([]int{1}); len(got) != 1 {
+		t.Error("nonNil keeps values")
+	}
+	if buildWiFiView(nil) != nil || buildFirewallView(nil) != nil {
+		t.Error("nil in, nil out")
+	}
+	w := &inventory.WiFi{Neighbors: make([]inventory.Neighbor, maxNeighbors+5)}
+	v := buildWiFiView(w)
+	if len(v.Neighbors) != maxNeighbors || v.NeighborsOmitted != 5 || v.SSIDs == nil || v.Radios == nil {
+		t.Errorf("wifi view = %+v", v)
+	}
+	ds, omitted := buildDevices(make([]inventory.Device, maxDevices+3))
+	if len(ds) != maxDevices || omitted != 3 {
+		t.Errorf("devices %d omitted %d", len(ds), omitted)
+	}
+	if ds, omitted := buildDevices(nil); len(ds) != 0 || omitted != 0 {
+		t.Error("no devices")
+	}
+}
+
+func TestFWEndAndInternalTLD(t *testing.T) {
+	if got := fwEnd(inventory.FirewallEndpoint{Zone: "IoT", Match: "Any", Port: "443"}); got != "IoT Any port 443" {
+		t.Errorf("fwEnd = %q", got)
+	}
+	if got := fwEnd(inventory.FirewallEndpoint{Zone: "LAN", Match: "10.0.0.5", Negate: true}); got != "not LAN 10.0.0.5" {
+		t.Errorf("fwEnd negated = %q", got)
+	}
+	for z, want := range map[string]bool{"home.lan.": true, "lan.": true, "x.home.arpa.": true, "corp.": true, "example.com.": false, "mylan.": false} {
+		if got := internalTLD(z); got != want {
+			t.Errorf("internalTLD(%q) = %v, want %v", z, got, want)
+		}
+	}
+}
