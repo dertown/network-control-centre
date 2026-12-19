@@ -18,6 +18,7 @@ var (
 	_ drivers.RouteWriter         = Driver{}
 )
 
+// groupBody fills o with the controller's fields for a firewall group (name, address/port type, members).
 func groupBody(o map[string]any, g drivers.FirewallGroupSpec) map[string]any {
 	o["name"] = g.Name
 	o["group_type"] = map[string]string{"address": "address-group", "port": "port-group"}[g.Type]
@@ -25,6 +26,7 @@ func groupBody(o map[string]any, g drivers.FirewallGroupSpec) map[string]any {
 	return o
 }
 
+// CreateFirewallGroup creates a firewall address or port group on the controller.
 func (d Driver) CreateFirewallGroup(ctx context.Context, t drivers.Target, creds vault.Secret, g drivers.FirewallGroupSpec) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		_, err := write[map[string]any](ctx, c, http.MethodPost, "rest/firewallgroup", groupBody(map[string]any{}, g))
@@ -32,12 +34,14 @@ func (d Driver) CreateFirewallGroup(ctx context.Context, t drivers.Target, creds
 	})
 }
 
+// UpdateFirewallGroup rewrites the firewall group with the given id, keeping fields NCC does not manage.
 func (d Driver) UpdateFirewallGroup(ctx context.Context, t drivers.Target, creds vault.Secret, id string, g drivers.FirewallGroupSpec) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		return putByID(ctx, c, "rest/firewallgroup", id, "firewall group", func(o map[string]any) { groupBody(o, g) })
 	})
 }
 
+// DeleteFirewallGroup removes the firewall group with the given id.
 func (d Driver) DeleteFirewallGroup(ctx context.Context, t drivers.Target, creds vault.Secret, id string) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		_, err := write[map[string]any](ctx, c, http.MethodDelete, "rest/firewallgroup/"+url.PathEscape(id), nil)
@@ -45,6 +49,8 @@ func (d Driver) DeleteFirewallGroup(ctx context.Context, t drivers.Target, creds
 	})
 }
 
+// routeBody fills o with the controller's fields for a static route. A blackhole route drops
+// traffic and carries no next hop; any other route is a next-hop route.
 func routeBody(o map[string]any, r drivers.StaticRouteSpec) map[string]any {
 	o["name"], o["enabled"], o["type"] = r.Name, r.Enabled, "static-route"
 	o["static-route_network"], o["static-route_distance"] = r.Network, r.Distance
@@ -57,6 +63,7 @@ func routeBody(o map[string]any, r drivers.StaticRouteSpec) map[string]any {
 	return o
 }
 
+// CreateRoute creates a static route on the controller.
 func (d Driver) CreateRoute(ctx context.Context, t drivers.Target, creds vault.Secret, r drivers.StaticRouteSpec) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		_, err := write[map[string]any](ctx, c, http.MethodPost, "rest/routing", routeBody(map[string]any{}, r))
@@ -64,12 +71,14 @@ func (d Driver) CreateRoute(ctx context.Context, t drivers.Target, creds vault.S
 	})
 }
 
+// UpdateRoute rewrites the static route with the given id, keeping fields NCC does not manage.
 func (d Driver) UpdateRoute(ctx context.Context, t drivers.Target, creds vault.Secret, id string, r drivers.StaticRouteSpec) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		return putByID(ctx, c, "rest/routing", id, "static route", func(o map[string]any) { routeBody(o, r) })
 	})
 }
 
+// DeleteRoute removes the static route with the given id.
 func (d Driver) DeleteRoute(ctx context.Context, t drivers.Target, creds vault.Secret, id string) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		_, err := write[map[string]any](ctx, c, http.MethodDelete, "rest/routing/"+url.PathEscape(id), nil)

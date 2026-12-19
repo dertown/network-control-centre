@@ -42,6 +42,7 @@ const (
 	privateAPI = "2020-06-01"
 )
 
+// init registers the Azure DNS provider and its setup form with the DNS and catalog registries.
 func init() {
 	dns.Register(Provider{}, catalog.Vendor{
 		Label: "Microsoft Entra ID (Azure DNS)", Groups: []string{catalog.GroupDNS}, Order: 40,
@@ -80,6 +81,8 @@ type client struct {
 	api                      string
 }
 
+// newClient builds an Azure client from the server record and its secret, defaulting the
+// Resource Manager and sign-in endpoints to the public cloud and choosing public or private zone paths.
 func newClient(s dns.Server, creds map[string]string) (*client, error) {
 	o := s.Options
 	c := &client{
@@ -124,6 +127,8 @@ var (
 	tokens = map[string]cachedToken{}
 )
 
+// token returns an OAuth access token for the app registration (client-credentials flow),
+// sharing a process-wide cache so tokens are reused until shortly before they expire.
 func (c *client) token(ctx context.Context) (string, error) {
 	h := sha256.Sum256([]byte(c.authority + "|" + c.tenant + "|" + c.clientID + "|" + c.secret + "|" + c.arm))
 	key := hex.EncodeToString(h[:])
@@ -177,6 +182,8 @@ func (c *client) token(ctx context.Context) (string, error) {
 	return out.AccessToken, nil
 }
 
+// do sends an authenticated JSON request to the Azure API and decodes the reply into out;
+// non-2xx replies become errors carrying Azure's message.
 func (c *client) do(ctx context.Context, method, u string, body, out any) error {
 	tok, err := c.token(ctx)
 	if err != nil {
@@ -222,6 +229,7 @@ func (c *client) do(ctx context.Context, method, u string, body, out any) error 
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// url joins path to the zone base address and adds the api-version query Azure requires.
 func (c *client) url(path string) string {
 	return c.base + path + "?api-version=" + c.api
 }
@@ -324,6 +332,7 @@ type props struct {
 	} `json:"SOARecord"`
 }
 
+// fq returns n as a fully qualified name with a trailing dot.
 func fq(n string) string { return dns.FQDN(n) }
 
 // values turns an Azure record set into presentation-format values.
@@ -378,6 +387,7 @@ func (p props) values(typ string) []string {
 	return out
 }
 
+// recordType extracts the record type (A, CNAME, ...) from Azure's resource type string, such as "Microsoft.Network/dnszones/A".
 func recordType(azureType string) string {
 	return strings.ToUpper(azureType[strings.LastIndex(azureType, "/")+1:])
 }
@@ -453,6 +463,7 @@ func splitTXT(v string) []string {
 	return out
 }
 
+// host trims spaces and any trailing dot from a name.
 func host(s string) string { return strings.TrimSuffix(strings.TrimSpace(s), ".") }
 
 // body builds the PUT body for an RRset. Private zones use lower camel case property names.
