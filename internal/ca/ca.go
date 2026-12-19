@@ -44,6 +44,7 @@ type Service struct {
 	Now func() time.Time
 }
 
+// now is the current time, or the service's Now clock when one is set (tests).
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -133,6 +134,7 @@ func generateKey(kt string) (crypto.Signer, error) {
 	return nil, fmt.Errorf("unknown key type %q (use one of %s)", kt, strings.Join(KeyTypes, ", "))
 }
 
+// encodeKey writes a private key as PKCS#8 PEM, the form kept in the vault.
 func encodeKey(k crypto.Signer) (string, error) {
 	b, err := x509.MarshalPKCS8PrivateKey(k)
 	if err != nil {
@@ -141,6 +143,7 @@ func encodeKey(k crypto.Signer) (string, error) {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: b})), nil
 }
 
+// decodeKey reads a PKCS#8 PEM key from the vault back into a signer.
 func decodeKey(p string) (crypto.Signer, error) {
 	b, _ := pem.Decode([]byte(p))
 	if b == nil {
@@ -157,15 +160,18 @@ func decodeKey(p string) (crypto.Signer, error) {
 	return s, nil
 }
 
+// certPEM encodes a DER certificate as PEM.
 func certPEM(der []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
+// newSerial makes a random positive serial number of up to 127 bits.
 func newSerial() (*big.Int, error) {
 	// 127 random bits: always positive, at least 64 bits of entropy as the Baseline Requirements ask
 	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 }
 
+// subjectKeyID is the RFC 5280 key identifier (SHA-1 of the public key) used in certificates.
 func subjectKeyID(pub crypto.PublicKey) []byte {
 	b, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
@@ -207,6 +213,8 @@ func CleanDNSName(n string, wildcard bool) (string, error) {
 	return n, nil
 }
 
+// cleanDomains normalises the permitted domain list (leading "*" and "." dropped, lower case,
+// duplicates removed) and rejects invalid names.
 func cleanDomains(in []string) ([]string, error) {
 	out := []string{}
 	seen := map[string]bool{}
@@ -227,6 +235,7 @@ func cleanDomains(in []string) ([]string, error) {
 	return out, nil
 }
 
+// cleanCRLURL checks a CRL address: empty (none) or an http(s) URL.
 func cleanCRLURL(u string) (string, error) {
 	u = strings.TrimSpace(u)
 	if u == "" {
@@ -258,6 +267,8 @@ func inDomains(name string, domains []string) bool {
 
 const caCols = `id, name, parent_id, cert_pem, key_secret_path, key_type, inventory_name, crl_url, crl_number, created_by`
 
+// scan reads one CA row and works out the rest of what the page shows from its certificate:
+// subject, validity, days left, fingerprint, thumbprint, serial, path length and permitted domains.
 func (s *Service) scan(sc interface{ Scan(...any) error }) (*CA, error) {
 	var c CA
 	if err := sc.Scan(&c.ID, &c.Name, &c.ParentID, &c.certPEM, &c.keyPath, &c.KeyType, &c.InventoryName, &c.CRLURL, &c.CRLNumber, &c.CreatedBy); err != nil {
@@ -342,6 +353,8 @@ func (s *Service) List(ctx context.Context) ([]CA, error) {
 	return out, nil
 }
 
+// pickIssuing chooses the CA that signs new certificates by default: the newest unexpired
+// intermediate, or the newest unexpired root when there is none.
 func pickIssuing(all []*CA, now time.Time) *CA {
 	var best *CA
 	for _, c := range all {
@@ -437,6 +450,8 @@ type IntermediateRequest struct {
 	CRLURL       string `json:"crl_url"`
 }
 
+// checkNewName checks a new CA's name is allowed and not already used by a CA or by an entry in
+// the certificate list.
 func (s *Service) checkNewName(ctx context.Context, name string) error {
 	if !caNameRe.MatchString(name) {
 		return errors.New("the CA name may use letters, digits, spaces, dot, dash, underscore and brackets (max 63)")
@@ -453,6 +468,7 @@ func (s *Service) checkNewName(ctx context.Context, name string) error {
 	return nil
 }
 
+// keyPathFor is the vault path of a CA's private key.
 func keyPathFor(name string) string {
 	return SecretPrefix + strings.NewReplacer(" ", "_", "/", "_", "(", "", ")", "").Replace(name)
 }
@@ -589,6 +605,7 @@ func (s *Service) CreateIntermediate(ctx context.Context, parentID int64, r Inte
 	return s.store(ctx, r.Name, parent.ID, der, key, r.KeyType, crlURL, actor, chain)
 }
 
+// subject builds a certificate subject from a common name and an optional organisation.
 func subject(cn, org string) pkix.Name {
 	n := pkix.Name{CommonName: cn}
 	if org = strings.TrimSpace(org); org != "" {

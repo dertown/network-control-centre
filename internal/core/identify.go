@@ -193,6 +193,7 @@ const (
 	penaltyMAC = 45 // a VM whose MACs are known but none is this one: the address was reused
 )
 
+// confidence words a match score: high from 80, medium from 50, otherwise low.
 func confidence(score int) string {
 	switch {
 	case score >= scoreHigh:
@@ -234,6 +235,8 @@ var virtualOUIs = []struct{ prefix, platform string }{
 	{"00:05:69", "VMware"}, {"00:15:5d", "Hyper-V"}, {"00:16:3e", "Xen"}, {"02:11:32", "Synology VMM"},
 }
 
+// virtualOUI names the virtualisation platform whose reserved MAC prefix this MAC starts with,
+// or "" for a physical device.
 func virtualOUI(mac string) string {
 	for _, o := range virtualOUIs {
 		if strings.HasPrefix(mac, o.prefix) {
@@ -298,6 +301,7 @@ func hostOfAddress(a string) string {
 	return strings.Trim(a, "[]")
 }
 
+// set builds a set from the non-empty strings.
 func set(xs ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, x := range xs {
@@ -308,6 +312,8 @@ func set(xs ...string) map[string]bool {
 	return m
 }
 
+// normIP returns an address in canonical form without any /prefix or IPv4-in-IPv6 wrapping;
+// "" when it is not an address.
 func normIP(s string) string {
 	if i := strings.IndexByte(s, '/'); i >= 0 {
 		s = s[:i]
@@ -319,6 +325,9 @@ func normIP(s string) string {
 	return a.Unmap().String()
 }
 
+// newIdentifier turns what NCC knows (connections, hypervisor inventories, storage systems, IoT
+// devices, DNS names and the person's own overrides) into facts indexed by MAC, IP and name, so a
+// device on the network can be matched to what it is.
 func newIdentifier(src Sources) *identifier {
 	id := &identifier{byMAC: map[string][]*fact{}, byIP: map[string][]*fact{}, byName: map[string][]*fact{},
 		dnsByIP: map[string][]DNSName{}, dnsByName: map[string][]string{}, conns: map[string][]Target{}, hostOf: map[string]*fact{}}
@@ -579,10 +588,12 @@ func newIdentifier(src Sources) *identifier {
 	return id
 }
 
+// relVM is the short description of a VM shown among a device's related items.
 func relVM(v hv.VM) RelVM {
 	return RelVM{ID: v.ID, Name: v.Name, Type: v.Type, State: v.State, Host: v.Host, IPs: v.IPs, OS: v.OS, CPUs: v.CPUs, Mem: v.MemBytes}
 }
 
+// nonEmpty returns the strings that are not empty, in order.
 func nonEmpty(xs ...string) []string {
 	var out []string
 	for _, x := range xs {
@@ -593,6 +604,7 @@ func nonEmpty(xs ...string) []string {
 	return out
 }
 
+// add stores a fact and indexes it by each of its MACs, IPs and names.
 func (id *identifier) add(f *fact) {
 	delete(f.ips, "")
 	delete(f.names, "")
@@ -699,6 +711,8 @@ func (id *identifier) best(e endpoint) *match {
 	return best
 }
 
+// identity turns a match into the Identity shown for the device, with its score, confidence and
+// the evidence it rests on.
 func (m *match) identity() *Identity {
 	return &Identity{Role: m.f.role, Name: m.f.name, What: m.f.what, Score: m.score, Confidence: confidence(m.score),
 		Evidence: m.evidence, Source: IdentityAuto}
@@ -730,6 +744,8 @@ func detailHint(detail string) (role, what string) {
 	return "", ""
 }
 
+// switchHint says why a client looks like an unmanaged switch (its name, or its maker being a
+// network equipment vendor); empty when nothing suggests it.
 func switchHint(c inventory.Client) string {
 	var why []string
 	if n := strings.ToLower(c.Name); n != "" && switchName.MatchString(n) {
@@ -906,6 +922,7 @@ func (id *identifier) inferred(behind []inventory.Client) (*Identity, *inventory
 	return nil, nil, nil
 }
 
+// firstNonEmptyStr returns the first string that is not empty.
 func firstNonEmptyStr(xs ...string) string {
 	for _, x := range xs {
 		if x != "" {
@@ -1050,6 +1067,7 @@ func Enrich(g *Graph, snaps []inventory.Snapshot, src Sources) {
 	g.Edges = edges
 }
 
+// lldpDetail returns the description and model of a device by id, as the switches reported it.
 func lldpDetail(snaps []inventory.Snapshot, id string) string {
 	for _, s := range snaps {
 		for _, d := range s.Devices {
@@ -1091,6 +1109,7 @@ func (id *identifier) related(ip string, r *Related) {
 	}
 }
 
+// empty reports whether nothing is known to be related to the device.
 func (r *Related) empty() bool {
 	return r.Host == nil && len(r.VMs) == 0 && r.VM == nil && r.Storage == nil && len(r.DNS) == 0 && len(r.Connections) == 0 && r.IoT == nil
 }
