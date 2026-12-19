@@ -417,6 +417,7 @@ func (inv *Inventory) Finish() {
 	}
 }
 
+// rank orders health values for comparison: critical 3, warning 2, unknown 1, anything else 0.
 func rank(h string) int {
 	switch h {
 	case HealthCritical:
@@ -429,6 +430,7 @@ func rank(h string) int {
 	return 0
 }
 
+// worse returns the more severe of two health values, but never lets "unknown" replace a known one.
 func worse(a, b string) string {
 	if rank(b) > rank(a) && b != HealthUnknown {
 		return b
@@ -436,6 +438,7 @@ func worse(a, b string) string {
 	return a
 }
 
+// first returns the first argument that is not blank, or "".
 func first(s ...string) string {
 	for _, x := range s {
 		if strings.TrimSpace(x) != "" {
@@ -477,6 +480,7 @@ func natLess(a, b string) bool {
 	return len(ra)-i < len(rb)-j
 }
 
+// isDigit reports whether r is an ASCII digit.
 func isDigit(r rune) bool { return r >= '0' && r <= '9' }
 
 // HealthWord maps a vendor status word to a health value.

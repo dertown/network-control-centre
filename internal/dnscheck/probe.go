@@ -63,6 +63,8 @@ func ProbeServer(ctx context.Context, q Prober, server, zone string) Live {
 	return l
 }
 
+// outcome summarises a DNS probe: timeouts mean "no answer", a refused connection means "port 53 closed",
+// and otherwise the response code. The bool is true only for NOERROR.
 func outcome(rcode string, err error) (string, bool) {
 	if err != nil {
 		var ne net.Error
@@ -84,6 +86,7 @@ func Query(ctx context.Context, server, name string, qtype uint16) (string, erro
 	return queryPort(ctx, server, 53, name, qtype)
 }
 
+// queryPort sends one UDP DNS query for name to server:port (3 second default timeout) and returns the response code name.
 func queryPort(ctx context.Context, server string, port int, name string, qtype uint16) (string, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
@@ -119,6 +122,7 @@ func queryPort(ctx context.Context, server string, port int, name string, qtype 
 	}
 }
 
+// rcodeName returns the standard name of a DNS response code, or RCODEn when unknown.
 func rcodeName(rc int) string {
 	if s, ok := rcodes[rc]; ok {
 		return s
@@ -126,6 +130,7 @@ func rcodeName(rc int) string {
 	return fmt.Sprintf("RCODE%d", rc)
 }
 
+// buildQuery builds a minimal recursive DNS query packet for name and type with a random id, which it also returns.
 func buildQuery(name string, qtype uint16) ([]byte, uint16, error) {
 	var idb [2]byte
 	_, _ = rand.Read(idb[:])

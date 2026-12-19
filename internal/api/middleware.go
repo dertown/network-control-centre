@@ -22,6 +22,7 @@ type reqInfo struct {
 
 const infoKey ctxKey = 2
 
+// infoFrom returns the per-request info stored by the logging middleware, or nil.
 func infoFrom(r *http.Request) *reqInfo {
 	i, _ := r.Context().Value(infoKey).(*reqInfo)
 	return i
@@ -34,6 +35,7 @@ type statusWriter struct {
 	bytes int64
 }
 
+// WriteHeader records the first status code written, then passes it on.
 func (w *statusWriter) WriteHeader(code int) {
 	if w.code == 0 {
 		w.code = code
@@ -41,6 +43,7 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// Write counts the bytes sent and records a 200 status if none was written yet.
 func (w *statusWriter) Write(b []byte) (int, error) {
 	if w.code == 0 {
 		w.code = http.StatusOK
@@ -57,8 +60,10 @@ func (w *statusWriter) Flush() {
 	}
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// newRequestID returns a random 16-hex-digit id used to tie log lines to one request.
 func newRequestID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])

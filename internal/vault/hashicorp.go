@@ -70,6 +70,7 @@ func NewHashiCorp(o HashiCorpOptions) (*HashiCorp, error) {
 // Backend implements Store.
 func (h *HashiCorp) Backend() string { return "hashicorp" }
 
+// full prefixes a secret path with the configured mount prefix, if any.
 func (h *HashiCorp) full(p string) string {
 	if h.prefix == "" {
 		return p
@@ -80,6 +81,8 @@ func (h *HashiCorp) full(p string) string {
 	return h.prefix + "/" + p
 }
 
+// login returns a Vault token from an AppRole login, reusing the cached one until 90% of its lease has passed
+// (an hour is assumed when no lease is given).
 func (h *HashiCorp) login(ctx context.Context) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -107,8 +110,11 @@ func (h *HashiCorp) login(ctx context.Context) (string, error) {
 
 type statusErr struct{ code int }
 
+// Error reports the unexpected HTTP status Vault returned.
 func (e statusErr) Error() string { return fmt.Sprintf("vault returned HTTP %d", e.code) }
 
+// do sends one request to Vault with the token header when a token is given, decodes the JSON reply into out and
+// returns a statusErr for non-success statuses.
 func (h *HashiCorp) do(ctx context.Context, method, path, token string, body []byte, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -144,6 +150,7 @@ func (h *HashiCorp) do(ctx context.Context, method, path, token string, body []b
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// authed is do with a valid token, logging in first when needed.
 func (h *HashiCorp) authed(ctx context.Context, method, path string, body []byte, out any) error {
 	tok, err := h.login(ctx)
 	if err != nil {

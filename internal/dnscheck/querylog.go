@@ -58,6 +58,7 @@ func QueryLogChecks(servers []Resolver, q QueryLog) []Check {
 	return out
 }
 
+// anyIn reports whether any address in list is in the set.
 func anyIn(s set, list []string) bool {
 	for _, a := range list {
 		if s.has(a) {
@@ -67,6 +68,7 @@ func anyIn(s set, list []string) bool {
 	return false
 }
 
+// anyAllowed reports whether allows accepts any address in list.
 func anyAllowed(allows func(string) bool, list []string) bool {
 	for _, a := range list {
 		if allows(a) {
@@ -76,6 +78,7 @@ func anyAllowed(allows func(string) bool, list []string) bool {
 	return false
 }
 
+// port returns the port part of a listen address, or 4242 when it has none.
 func port(listen string) string {
 	if i := strings.LastIndex(listen, ":"); i >= 0 {
 		return listen[i+1:]
@@ -83,6 +86,7 @@ func port(listen string) string {
 	return "4242"
 }
 
+// addrsOr returns a, or b when a is empty.
 func addrsOr(a, b string) string {
 	if a != "" {
 		return a

@@ -57,6 +57,7 @@ const (
 	CriticalDays = 7
 )
 
+// status classifies a certificate by days left: expired, critical (7 or fewer), expiring (30 or fewer) or ok.
 func status(days int) string {
 	switch {
 	case days < 0:
@@ -95,6 +96,7 @@ func ParseChain(certPEM string) ([]*x509.Certificate, error) {
 	return out, nil
 }
 
+// checkKeyMatches confirms the PEM private key is usable and belongs to the certificate's public key.
 func checkKeyMatches(leaf *x509.Certificate, keyPEM string) error {
 	b, _ := pem.Decode([]byte(keyPEM))
 	if b == nil {
@@ -180,10 +182,12 @@ func BuildChain(certPEM, caPEM string) (chainPEM string, dropped []string, err e
 	return b.String(), dropped, nil
 }
 
+// isSelfSigned reports whether the certificate signed itself.
 func isSelfSigned(c *x509.Certificate) bool {
 	return c.Subject.String() == c.Issuer.String() && c.CheckSignatureFrom(c) == nil
 }
 
+// displayName returns the certificate's common name, or its full subject if it has none.
 func displayName(c *x509.Certificate) string {
 	if c.Subject.CommonName != "" {
 		return c.Subject.CommonName
