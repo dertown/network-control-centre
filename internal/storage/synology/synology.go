@@ -26,6 +26,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/storage"
 )
 
+// init registers the Synology provider and its Settings wizard entry.
 func init() {
 	storage.Register(Provider{}, catalog.Vendor{
 		Label: "Synology", Groups: []string{catalog.GroupStorage}, Order: 20,
@@ -60,6 +61,8 @@ type client struct {
 	sid  string
 }
 
+// newClient checks the address (default ports 5001 for https and 5000 for http) and builds the
+// client with the certificate setting (pinned by default).
 func newClient(t storage.Target) (*client, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(t.Address), "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -97,6 +100,7 @@ type apiError struct {
 	code int
 }
 
+// Error words a DSM API error code (or "error N" when unknown) with the API that returned it.
 func (e *apiError) Error() string {
 	msg := dsmErrors[e.code]
 	if msg == "" {
@@ -153,6 +157,7 @@ func (c *client) call(ctx context.Context, api string, version int, method strin
 	return json.Unmarshal(env.Data, out)
 }
 
+// login signs in with a DSM user name and password and keeps the session id.
 func (c *client) login(ctx context.Context, creds map[string]string) error {
 	user, pass := strings.TrimSpace(creds["username"]), creds["password"]
 	if user == "" || pass == "" {
@@ -171,6 +176,7 @@ func (c *client) login(ctx context.Context, creds map[string]string) error {
 	return nil
 }
 
+// logout ends the DSM session.
 func (c *client) logout(ctx context.Context) {
 	if c.sid != "" {
 		_ = c.call(ctx, "SYNO.API.Auth", 6, "logout", url.Values{"session": {"NCC"}}, nil)
@@ -180,6 +186,7 @@ func (c *client) logout(ctx context.Context) {
 // flex reads a JSON number that DSM sometimes sends as a string.
 type flex float64
 
+// UnmarshalJSON accepts a number sent as a number or as a string; anything else is zero.
 func (f *flex) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 	v, err := strconv.ParseFloat(s, 64)
@@ -383,6 +390,8 @@ func (Provider) Collect(ctx context.Context, t storage.Target, creds map[string]
 	return res, nil
 }
 
+// applyStorage adds the pools, volumes and disks of DSM's storage answer to the inventory, linking
+// each volume to its pool.
 func applyStorage(st *storageInfo, inv *storage.Inventory) {
 	for _, p := range st.Pools {
 		name := firstOf(p.Desc, fmt.Sprintf("Storage Pool %d", int(p.NumID)))
@@ -419,6 +428,7 @@ func applyStorage(st *storageInfo, inv *storage.Inventory) {
 	}
 }
 
+// raidName words DSM's RAID type (SHR, SHR-2, RAID n, Basic).
 func raidName(t string) string {
 	t = strings.ToLower(t)
 	switch {
@@ -436,6 +446,7 @@ func raidName(t string) string {
 	return t
 }
 
+// parseUptime reads DSM's "hours:minutes:seconds" uptime into seconds; zero when unreadable.
 func parseUptime(s string) int64 {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 {
@@ -480,6 +491,7 @@ func parseSnapTime(s string) time.Time {
 	return t.UTC()
 }
 
+// firstOf returns the first value that is not blank.
 func firstOf(s ...string) string {
 	for _, x := range s {
 		if strings.TrimSpace(x) != "" {
@@ -491,6 +503,7 @@ func firstOf(s ...string) string {
 
 // ---- control ----
 
+// session builds a client for the target and signs in.
 func (Provider) session(ctx context.Context, t storage.Target, creds map[string]string) (*client, error) {
 	c, err := newClient(t)
 	if err != nil {
