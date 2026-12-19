@@ -230,6 +230,7 @@ func PlanMove(snap *inventory.Snapshot, networkID string, macs []string) (*MoveP
 	return plan, nil
 }
 
+// portLabel is the port's name from the device, or "Port N" when it has none.
 func portLabel(d *inventory.Device, idx int) string {
 	for _, p := range d.Ports {
 		if p.Index == idx && p.Name != "" {
@@ -321,6 +322,7 @@ func ValidateNetwork(s *drivers.NetworkSpec, existing []inventory.Network) error
 	return nil
 }
 
+// lastAddr is the last address of a prefix (the broadcast address of an IPv4 subnet).
 func lastAddr(p netip.Prefix) netip.Addr {
 	a := p.Masked().Addr().As4()
 	host := uint32(1)<<(32-p.Bits()) - 1
