@@ -22,6 +22,7 @@ type firewallIn = fwplan.Request
 
 type firewallPlan = fwplan.Plan
 
+// planFirewall builds the plan for a firewall change request against the router's current rules.
 func planFirewall(fw *inventory.Firewall, in firewallIn) (*firewallPlan, error) {
 	return fwplan.Make(fw, in)
 }
@@ -40,6 +41,7 @@ type firewallView struct {
 	CanRoute   bool `json:"can_route"`
 }
 
+// firewall returns each router's firewall (zones, rules, groups) from its latest snapshot and what changes its driver supports.
 func (s *Server) firewall(w http.ResponseWriter, r *http.Request) {
 	snaps, err := core.LatestSnapshots(r.Context(), s.Store.DB)
 	if err != nil {
@@ -77,6 +79,8 @@ func (s *Server) firewall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// firewallPlanFor loads the target and its snapshot and plans the requested change. On failure it has already
+// written the error response and returns false.
 func (s *Server) firewallPlanFor(w http.ResponseWriter, r *http.Request, in firewallIn) (*core.Target, *inventory.Firewall, *firewallPlan, bool) {
 	t, err := s.Targets.Get(r.Context(), in.TargetID)
 	if err != nil {
@@ -100,6 +104,7 @@ func (s *Server) firewallPlanFor(w http.ResponseWriter, r *http.Request, in fire
 	return t, snap.Firewall, plan, true
 }
 
+// planFirewall previews a firewall change without applying it.
 func (s *Server) planFirewall(w http.ResponseWriter, r *http.Request) {
 	var in firewallIn
 	if !readJSON(w, r, &in) {
@@ -110,6 +115,7 @@ func (s *Server) planFirewall(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// applyFirewall plans and then sends a firewall change to the router, audited.
 func (s *Server) applyFirewall(w http.ResponseWriter, r *http.Request) {
 	var in firewallIn
 	if !readJSON(w, r, &in) {

@@ -475,6 +475,7 @@ func (p *Picture) router(id int64) *Router {
 	return nil
 }
 
+// dnsServer returns the DNS server with this id, or nil.
 func (p *Picture) dnsServer(id int64) *DNSServer {
 	for i := range p.DNS {
 		if p.DNS[i].ID == id {
@@ -484,6 +485,7 @@ func (p *Picture) dnsServer(id int64) *DNSServer {
 	return nil
 }
 
+// client returns the router's client with this MAC address, or nil.
 func (r *Router) client(mac string) *Client {
 	for i := range r.Clients {
 		if r.Clients[i].MAC == mac {

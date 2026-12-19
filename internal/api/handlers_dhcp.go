@@ -78,6 +78,8 @@ type onlineView struct {
 	snaps   []inventory.Snapshot
 }
 
+// onlineNow gathers who is on the network now from the latest snapshots, indexed by MAC and IP, plus which
+// addresses belong to managed devices.
 func (s *Server) onlineNow(ctx context.Context) (*onlineView, error) {
 	snaps, err := core.LatestSnapshots(ctx, s.Store.DB)
 	if err != nil {
@@ -111,6 +113,7 @@ func (s *Server) onlineNow(ctx context.Context) (*onlineView, error) {
 	return v, nil
 }
 
+// listDHCP returns every DHCP server with its scopes, leases and reservations, marking which leases are online now.
 func (s *Server) listDHCP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ts, err := s.Targets.List(ctx, core.CategoryDHCP)
@@ -222,6 +225,7 @@ func fillDHCP(src *dhcpSource, inv *dhcp.Inventory, on *onlineView, byHost map[s
 	}
 }
 
+// inPools reports whether ip falls inside any of the scope's address pools.
 func inPools(sc dhcp.Scope, ip string) bool {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -237,6 +241,7 @@ func inPools(sc dhcp.Scope, ip string) bool {
 	return false
 }
 
+// ipLess orders two address strings numerically, falling back to text order if either is not an address.
 func ipLess(a, b string) bool {
 	x, err1 := netip.ParseAddr(a)
 	y, err2 := netip.ParseAddr(b)
@@ -310,6 +315,7 @@ type releasePlan struct {
 	Warnings []string    `json:"warnings"`
 }
 
+// planRelease works out which leases a release request would remove and what is online on them, without changing anything.
 func (s *Server) planRelease(r *http.Request, in releaseIn) (*core.Target, dhcp.Releaser, map[string]string, *releasePlan, int, error) {
 	t, rel, creds, inv, code, err := s.dhcpTarget(r, in.ID)
 	if err != nil {
@@ -506,6 +512,8 @@ type reserveTarget struct {
 	creds map[string]string
 }
 
+// planReserve checks a reservation request against the scope and current leases and returns the plan with any
+// warnings, without changing anything.
 func (s *Server) planReserve(r *http.Request, in reserveIn) (*reserveTarget, *reservePlan, int, error) {
 	rt, code, err := s.reserveTarget(r, in)
 	if err != nil {

@@ -43,3 +43,9 @@ func TestEnvelope(t *testing.T) {
 		t.Fatalf("envelope is not XML: %v", err)
 	}
 }
+
+func TestErrHostKeyUnknown(t *testing.T) {
+	if !strings.Contains((&ErrHostKeyUnknown{Seen: "SHA256:abc"}).Error(), "SHA256:abc") {
+		t.Fatal("fingerprint missing")
+	}
+}

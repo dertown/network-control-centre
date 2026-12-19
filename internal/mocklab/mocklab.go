@@ -172,6 +172,7 @@ func LoopDevices() []byte {
 	return b
 }
 
+// itoa formats an int as a decimal string.
 func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }
 
 // loopEvents is a stat/event response with a loop-protection event on Rack switch port 14.
@@ -181,6 +182,7 @@ func loopEvents() []byte {
 		`"port":14,"time":` + strconv.FormatInt(ms, 10) + `,"msg":"Switch[Rack switch] detected a network loop on port 14 and disabled it"}]}`)
 }
 
+// unifi returns the mock UniFi controller handler, with loop-prone switch wiring when loops is set.
 func unifi(loops bool) http.Handler {
 	h, _ := unifiWithState(loops, false)
 	return h
@@ -212,6 +214,7 @@ var OfficeClients = []map[string]any{
 	officeClient("e0:e5:cf:10:00:0d", "airq-3f-east", "Airthings ASA", "192.168.1.163", "net_default", 0, "aa:bb:cc:00:00:02"),
 }
 
+// officeClient builds a mock "Office" client record: wireless on the given AP when ap is set, otherwise wired on the given port.
 func officeClient(mac, host, oui, ip, network string, port int, ap string) map[string]any {
 	c := map[string]any{"mac": mac, "hostname": host, "oui": oui, "ip": ip, "network_id": network, "uptime": 86000,
 		"tx_bytes": 1048576, "rx_bytes": 524288}
@@ -244,6 +247,7 @@ var HomelabClients = []map[string]any{
 	labClient("bc:24:11:00:00:c9", "unifi-backup", "", "192.168.1.62", "aa:bb:cc:00:00:05", 3),
 }
 
+// labClient builds a mock wired lab client attached to switch sw at the given port.
 func labClient(mac, host, oui, ip, sw string, port int) map[string]any {
 	c := map[string]any{"mac": mac, "hostname": host, "ip": ip, "network_id": "net_default", "uptime": 86000,
 		"tx_bytes": 1048576, "rx_bytes": 524288, "is_wired": true, "sw_mac": sw, "sw_port": port}
@@ -253,6 +257,7 @@ func labClient(mac, host, oui, ip, sw string, port int) map[string]any {
 	return c
 }
 
+// unifiWithState returns the mock UniFi handler plus its editable state, optionally adding the office clients.
 func unifiWithState(loops, office bool) (http.Handler, *uState) {
 	var extra []map[string]any
 	if office {
@@ -261,6 +266,8 @@ func unifiWithState(loops, office bool) (http.Handler, *uState) {
 	return unifiWithClients(loops, extra)
 }
 
+// unifiWithClients returns the mock UniFi handler and its state, with extra client records added to the built-in
+// device set. It answers the controller's login, stat, rest and write endpoints.
 func unifiWithClients(loops bool, extra []map[string]any) (http.Handler, *uState) {
 	devices := StatDevice
 	if loops {

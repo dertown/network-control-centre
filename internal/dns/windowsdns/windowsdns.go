@@ -20,6 +20,7 @@ import (
 // OptReplication is where new zones are stored: Domain (default), Forest, Legacy (AD) or File.
 const OptReplication = "replication"
 
+// init registers the Windows DNS provider and its setup form.
 func init() {
 	dns.Register(Provider{}, catalog.Vendor{
 		Label: "Active Directory DNS (Windows Server)", Groups: []string{catalog.GroupDNS}, Order: 30,
@@ -41,6 +42,7 @@ type Provider struct{}
 // Kind implements dns.Provider.
 func (Provider) Kind() string { return "windowsdns" }
 
+// shell opens a PowerShell session to the server over WinRM.
 func shell(ctx context.Context, s dns.Server, creds map[string]string) (winps.Shell, error) {
 	sh, err := winps.Dial(ctx, s.Address, s.Options, creds)
 	if err != nil {
@@ -188,6 +190,7 @@ func (Provider) ListRecords(ctx context.Context, s dns.Server, creds map[string]
 	return toRRSets(zone, recs), nil
 }
 
+// relName returns a record name relative to its zone: "@" for the zone apex, otherwise the name without the zone suffix.
 func relName(name, zone string) string {
 	name, zone = dns.FQDN(name), dns.FQDN(zone)
 	if name == zone {
@@ -196,6 +199,7 @@ func relName(name, zone string) string {
 	return strings.TrimSuffix(name, "."+zone)
 }
 
+// host trims spaces and any trailing dot from a name.
 func host(s string) string { return strings.TrimSuffix(strings.TrimSpace(s), ".") }
 
 // changeScript replaces or deletes one RRset: the old records go, then each new value is added.

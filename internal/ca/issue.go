@@ -73,6 +73,8 @@ var Reasons = map[int]string{
 	5: "cessation of operation",
 }
 
+// normalise cleans and checks an issue request in place: de-duplicated DNS names and valid IPs (at least one, at most
+// 100), validity in days (default applies when 0, capped), usage server/client/server+client, and the name.
 func (s *Service) normalise(r *IssueRequest) error {
 	var dns []string
 	seen := map[string]bool{}
@@ -164,6 +166,7 @@ func (s *Service) Issue(ctx context.Context, caID int64, r IssueRequest, actor s
 	return s.issue(ctx, caID, r, actor)
 }
 
+// issuingCA returns caID, or when it is 0 the CA marked as the issuing one.
 func (s *Service) issuingCA(ctx context.Context, caID int64) (int64, error) {
 	if caID != 0 {
 		return caID, nil
@@ -180,6 +183,8 @@ func (s *Service) issuingCA(ctx context.Context, caID int64) (int64, error) {
 	return 0, errors.New("create an internal CA first")
 }
 
+// issue signs a new leaf certificate from the request with the chosen CA, checks it validates up the chain, and
+// records it in the issued list.
 func (s *Service) issue(ctx context.Context, caID int64, r IssueRequest, actor string) (*IssueResult, error) {
 	caID, err := s.issuingCA(ctx, caID)
 	if err != nil {
@@ -368,6 +373,7 @@ const issuedCols = `i.id, i.ca_id, c.name, i.serial, i.cert_name, i.common_name,
 	i.not_after, i.fingerprint, i.issued_by, i.issued_at, i.replaced_by, i.revoked_at, i.revoke_reason,
 	COALESCE((SELECT k.id FROM certificates k WHERE k.name = i.cert_name AND k.fingerprint = i.fingerprint), 0)`
 
+// scanIssued reads one issued-certificate row from a database row or rows scanner.
 func (s *Service) scanIssued(sc interface{ Scan(...any) error }) (*Issued, error) {
 	var is Issued
 	var sans, nb, na, at string
