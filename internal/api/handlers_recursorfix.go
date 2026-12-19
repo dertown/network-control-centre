@@ -59,6 +59,7 @@ type fixState struct {
 	plans map[string]*pendingFix
 }
 
+// put stores a pending fix under a new random id, dropping any older than 20 minutes, and returns the id.
 func (f *fixState) put(p *pendingFix) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,6 +78,7 @@ func (f *fixState) put(p *pendingFix) string {
 	return id
 }
 
+// take removes and returns the pending fix with this id; one older than 20 minutes counts as missing.
 func (f *fixState) take(id string) *pendingFix {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -132,6 +134,7 @@ func fixHosts(t *core.Target) []string {
 	return out
 }
 
+// fixKeys lists the API keys to try against the recursor: the dedicated recursor key, then the main one.
 func fixKeys(creds map[string]string) []string {
 	return []string{creds["recursor_api_key"], creds["api_key"]}
 }
@@ -146,6 +149,8 @@ type sshView struct {
 	HasKey      bool   `json:"has_key"`
 }
 
+// savedSSH describes the SSH settings saved on the connection for the form, without secrets: only whether a
+// password or key exists. It defaults to port 22, the first candidate host, and the root user.
 func savedSSH(t *core.Target, creds map[string]string, hosts []string) sshView {
 	v := sshView{Host: t.Options[optSSHHost], User: t.Options[optSSHUser], Sudo: t.Options[optSSHSudo] == "yes",
 		HostKey: t.Options[optSSHHostKey], HasPassword: creds[secSSHPass] != "", HasKey: creds[secSSHKey] != ""}
@@ -177,6 +182,7 @@ func liveRefused(ctx context.Context, s *Server, id int64) bool {
 	return false
 }
 
+// fixDiscover looks for the recursor behind the DNS server and reports what it found, with the URL currently saved.
 func (s *Server) fixDiscover(w http.ResponseWriter, r *http.Request) {
 	t, creds, err := s.fixTarget(r)
 	if err != nil {
@@ -289,6 +295,8 @@ type fixSSHIn struct {
 	MakeResolver bool `json:"make_resolver"`
 }
 
+// fixPlan connects over SSH, works out the changes needed on the recursor, and returns them for review under a
+// plan id. Nothing is changed yet.
 func (s *Server) fixPlan(w http.ResponseWriter, r *http.Request) {
 	t, creds, err := s.fixTarget(r)
 	if err != nil {
@@ -395,6 +403,7 @@ func (s *Server) fixPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"plan_id": id, "plan": plan, "host_key": seen})
 }
 
+// fixApply carries out a plan previously returned by fixPlan, identified by its id, and audits the result.
 func (s *Server) fixApply(w http.ResponseWriter, r *http.Request) {
 	t, creds, err := s.fixTarget(r)
 	if err != nil {
