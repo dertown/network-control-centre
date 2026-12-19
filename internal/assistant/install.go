@@ -74,7 +74,10 @@ type InstallView struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func (s *Service) npmDir() string  { return filepath.Join(s.ToolsDir, "npm") }
+// npmDir is where npm packages for assistant tools are installed, under ToolsDir.
+func (s *Service) npmDir() string { return filepath.Join(s.ToolsDir, "npm") }
+
+// nodeDir is where a downloaded Node.js is unpacked, under ToolsDir.
 func (s *Service) nodeDir() string { return filepath.Join(s.ToolsDir, "node") }
 
 // ncBin is where NCC's own install of a tool puts its command.
@@ -261,6 +264,8 @@ func (s *Service) PlanInstall(kind string) (InstallPlan, error) {
 	return p, nil
 }
 
+// npmArgs builds the npm command line that installs the latest version of pkg into prefix
+// from the configured registry, without dev dependencies or funding/audit chatter.
 func npmArgs(npm, prefix, pkg string) []string {
 	return []string{npm, "install", "--prefix", prefix, "--registry=" + NPMRegistry,
 		"--no-fund", "--no-audit", "--omit=dev", pkg + "@latest"}
@@ -281,6 +286,8 @@ type installJob struct {
 	started time.Time
 }
 
+// Write captures installer output for the job log. It is capped at 512 KiB; extra output is
+// dropped but still reported as written so the command is not interrupted.
 func (j *installJob) Write(p []byte) (int, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -290,10 +297,13 @@ func (j *installJob) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// logf writes a "$ "-prefixed line to the job log, mimicking a shell transcript.
 func (j *installJob) logf(format string, a ...any) {
 	fmt.Fprintf(j, "$ "+format+"\n", a...)
 }
 
+// snapshot returns the job's current state with ANSI codes stripped from the output, which is
+// trimmed to its last 32 KiB.
 func (j *installJob) snapshot() InstallView {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -370,6 +380,8 @@ func (m *Installs) View(id string) (InstallView, error) {
 	return j.snapshot(), nil
 }
 
+// install makes the tool described by k available: it finds or downloads Node.js, then installs the
+// tool's npm package, logging progress to j. It returns the path of the installed command.
 func (s *Service) install(ctx context.Context, k *Kind, j *installJob) (string, error) {
 	if err := os.MkdirAll(s.ToolsDir, 0o750); err != nil {
 		return "", err
@@ -460,6 +472,7 @@ func (s *Service) installEnv(nodeBin string) []string {
 	return env
 }
 
+// httpClient returns the configured HTTP client, or the default one when none is set.
 func (s *Service) httpClient() *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP
@@ -467,6 +480,7 @@ func (s *Service) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
+// fetch downloads url into w, failing on a non-200 status or when the body is larger than max bytes.
 func (s *Service) fetch(ctx context.Context, url string, w io.Writer, max int64) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {

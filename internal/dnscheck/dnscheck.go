@@ -351,7 +351,7 @@ func describeOrder(handed []string, resolvers set) string {
 }
 
 // describeHanded says in words which DNS servers DHCP hands to clients on a network: the listed
-// // servers, or the router itself (with its address and the upstreams it forwards to) when none are set.
+// servers, or the router itself (with its address and the upstreams it forwards to) when none are set.
 func describeHanded(d *inv.NetworkDNS, upstream []string) string {
 	if len(d.Servers) > 0 {
 		out := make([]string, len(d.Servers))
@@ -371,7 +371,7 @@ func describeHanded(d *inv.NetworkDNS, upstream []string) string {
 }
 
 // dhcpFix returns the instruction for making resolvers the first DNS servers handed out by DHCP,
-// // plus the URL to open. UniFi routers get click-by-click steps; other routers get generic wording.
+// plus the URL to open. UniFi routers get click-by-click steps; other routers get generic wording.
 func dhcpFix(rt Router, network string, resolvers []string) (string, string) {
 	want := strings.Join(resolvers, " and ")
 	if rt.Kind == "unifi" {

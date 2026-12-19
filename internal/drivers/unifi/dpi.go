@@ -68,7 +68,7 @@ type rawSiteDPI struct {
 }
 
 // postList POSTs body to the controller path p and returns the typed rows from the standard
-// // {meta, data} envelope. A non-ok meta.rc is reported as an error carrying the controller's message.
+// {meta, data} envelope. A non-ok meta.rc is reported as an error carrying the controller's message.
 func postList[T any](ctx context.Context, c *client, p string, body any) ([]T, error) {
 	var env envelope[T]
 	if err := c.req(ctx, http.MethodPost, c.apiPath(p), body, &env); err != nil {
@@ -81,7 +81,7 @@ func postList[T any](ctx context.Context, c *client, p string, body any) ([]T, e
 }
 
 // usage converts one raw DPI row into an AppUsage. The controller counts from the client's side,
-// // so its tx is the device's download. Category-only rows (no app id) are named after the category.
+// so its tx is the device's download. Category-only rows (no app id) are named after the category.
 func usage(e rawDPIEntry) inv.AppUsage {
 	u := inv.AppUsage{Cat: e.Cat, App: -1, Category: CategoryName(e.Cat), DownBytes: e.TxBytes, UpBytes: e.RxBytes}
 	if e.App != nil {
@@ -100,12 +100,15 @@ func sortUsage(us []inv.AppUsage) {
 // down and up read a client's byte counters. Like DPI, UniFi counts from the
 // network's side: tx is sent to the client. Wired clients may only fill the wired- fields.
 func (r rawClient) down() int64 { return firstNonZero(r.TxBytes, r.WiredTxBytes) }
+
 // up is the bytes the client uploaded, taken from the wireless counter or, failing that, the wired one.
-func (r rawClient) up() int64   { return firstNonZero(r.RxBytes, r.WiredRxBytes) }
+func (r rawClient) up() int64 { return firstNonZero(r.RxBytes, r.WiredRxBytes) }
+
 // downRate is the client's current download rate, from the wireless counter or else the wired one.
 func (r rawClient) downRate() int64 {
 	return int64(firstNonZeroF(float64(r.TxRate), float64(r.WiredTxRate)))
 }
+
 // upRate is the client's current upload rate, from the wireless counter or else the wired one.
 func (r rawClient) upRate() int64 {
 	return int64(firstNonZeroF(float64(r.RxRate), float64(r.WiredRxRate)))
