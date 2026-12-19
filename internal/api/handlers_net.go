@@ -24,16 +24,20 @@ import (
 	"github.com/dertown/network-control-centre/internal/vault"
 )
 
+// bg is the context for work that must outlive the request that started it, such as the first
+// poll of a new connection.
 func (s *Server) bg() context.Context {
 	return context.Background()
 }
 
+// listDrivers lists the provider kinds compiled into this build, per category.
 func (s *Server) listDrivers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string][]string{"device": drivers.Kinds(), "dns": dns.Kinds(), "dhcp": dhcp.Kinds(), "hypervisor": hypervisor.Kinds(), "storage": storage.Kinds(), "smarthome": smarthome.Kinds(), "siem": siem.Kinds()})
 }
 
 // ---- targets ----
 
+// listTargets lists the configured connections, for one category when ?category= is given.
 func (s *Server) listTargets(w http.ResponseWriter, r *http.Request) {
 	ts, err := s.Targets.List(r.Context(), r.URL.Query().Get("category"))
 	if err != nil {
@@ -91,6 +95,8 @@ func checkAddress(v catalog.Vendor, addr string) error {
 	return nil
 }
 
+// createTarget adds a connection from the Settings wizard: it checks the catalog entry, the
+// address and the option values, keeps the secrets in the vault and starts a first poll.
 func (s *Server) createTarget(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		// Vendor is the catalog entry picked in the wizard; it sets kind and category.
@@ -166,10 +172,12 @@ func (s *Server) createTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, t)
 }
 
+// pathID reads the {id} path value as a number.
 func pathID(r *http.Request) (int64, error) {
 	return strconv.ParseInt(r.PathValue("id"), 10, 64)
 }
 
+// updateTarget changes a connection's address, options or enabled flag (only the fields sent).
 func (s *Server) updateTarget(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -226,6 +234,8 @@ func (s *Server) updateTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, t)
 }
 
+// deleteTarget removes a connection and its secrets in the vault (its stored snapshots go with
+// it) and drops its traffic history.
 func (s *Server) deleteTarget(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -252,6 +262,7 @@ func (s *Server) deleteTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// setTargetCredentials replaces the secrets stored in the vault for a connection.
 func (s *Server) setTargetCredentials(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -275,6 +286,7 @@ func (s *Server) setTargetCredentials(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// pollTarget polls (or tests) a connection now and returns the result.
 func (s *Server) pollTarget(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -295,6 +307,7 @@ func (s *Server) pollTarget(w http.ResponseWriter, r *http.Request) {
 
 // ---- inventory ----
 
+// listDevices returns the devices of every target's latest poll, grouped by kind and sorted by name.
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
 	snaps, err := core.LatestSnapshots(r.Context(), s.Store.DB)
 	if err != nil {
@@ -329,6 +342,7 @@ func (s *Server) devicePorts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// listClients returns the clients of every target's latest poll, sorted by name.
 func (s *Server) listClients(w http.ResponseWriter, r *http.Request) {
 	snaps, err := core.LatestSnapshots(r.Context(), s.Store.DB)
 	if err != nil {
@@ -387,6 +401,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 
 // ---- DNS ----
 
+// dnsServer resolves the {server} path value to a DNS connection: its provider, its settings and
+// its credentials from the vault. A connection of another category counts as not found.
 func (s *Server) dnsServer(r *http.Request) (dns.Provider, dns.Server, map[string]string, error) {
 	id, err := strconv.ParseInt(r.PathValue("server"), 10, 64)
 	if err != nil {
@@ -429,6 +445,7 @@ func (s *Server) dnsCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, rep)
 }
 
+// dnsZones lists a DNS server's zones and records the outcome as the connection's status.
 func (s *Server) dnsZones(w http.ResponseWriter, r *http.Request) {
 	p, srv, creds, err := s.dnsServer(r)
 	if err != nil {
@@ -445,6 +462,7 @@ func (s *Server) dnsZones(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, zs)
 }
 
+// dnsRecords lists the record sets of one zone.
 func (s *Server) dnsRecords(w http.ResponseWriter, r *http.Request) {
 	p, srv, creds, err := s.dnsServer(r)
 	if err != nil {
@@ -533,6 +551,8 @@ func PlanDNS(ctx context.Context, p dns.Provider, srv dns.Server, creds map[stri
 	return plans, warnings, nil
 }
 
+// dnsChanges validates record changes for a zone (adding matching PTR records on request) and
+// returns the plan; unless dry_run is set it then applies them and writes the audit log.
 func (s *Server) dnsChanges(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Changes []dns.Change `json:"changes"`

@@ -10,6 +10,8 @@ import (
 	"github.com/dertown/network-control-centre/internal/vault"
 )
 
+// setCookie sends the session cookie: HttpOnly, SameSite=Strict and Secure when NCC serves HTTPS.
+// A negative maxAge deletes it.
 func (s *Server) setCookie(w http.ResponseWriter, token string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: token, Path: "/", HttpOnly: true,
@@ -17,6 +19,8 @@ func (s *Server) setCookie(w http.ResponseWriter, token string, maxAge int) {
 	})
 }
 
+// getSetup tells the web app whether the first administrator still has to be created, and the
+// vault's status, so it can show the setup screen instead of the login.
 func (s *Server) getSetup(w http.ResponseWriter, r *http.Request) {
 	n, err := s.Auth.CountUsers(r.Context())
 	if err != nil {
@@ -61,6 +65,9 @@ func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, user)
 }
 
+// login checks the user name, password and (when MFA is on) the authenticator code, rate-limited
+// per client address, then starts a session: the cookie holds the token and the answer carries
+// the CSRF token the web app sends back on every change. Failures are written to the audit log.
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.limiter.allow(clientIP(r)) {
 		writeErr(w, 429, "too many login attempts; wait a few minutes")
@@ -90,6 +97,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"user": u, "csrf": csrf})
 }
 
+// logout ends the session and clears the cookie.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookieName); err == nil {
 		_ = s.Auth.EndSession(r.Context(), c.Value)
@@ -98,17 +106,22 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// me returns the signed-in user and the session's CSRF token (used when the page reloads).
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
 	writeJSON(w, 200, map[string]any{"user": sess.User, "csrf": sess.CSRF})
 }
 
+// mfaStart makes a new authenticator secret and its otpauth:// URI for the user to scan. Nothing
+// is saved until mfaConfirm proves a code from it works.
 func (s *Server) mfaStart(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
 	secret := auth.NewTOTPSecret()
 	writeJSON(w, 200, map[string]string{"secret": secret, "uri": auth.TOTPURI("NCC", sess.User.Username, secret)})
 }
 
+// mfaConfirm turns MFA on for the signed-in user once they enter a valid code for the secret
+// mfaStart gave them.
 func (s *Server) mfaConfirm(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Secret string `json:"secret"`
@@ -130,6 +143,7 @@ func (s *Server) mfaConfirm(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"mfa": true})
 }
 
+// listUsers returns every account (admin only).
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 	us, err := s.Auth.ListUsers(r.Context())
 	if err != nil {
@@ -139,6 +153,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, us)
 }
 
+// createUser adds an account with a role and records it in the audit log (admin only).
 func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Username string `json:"username"`
@@ -194,6 +209,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// userID reads the {id} path value; it writes the 400 itself and returns false when it is not a number.
 func userID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -243,6 +259,8 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// deleteUser removes an account (admin only). Admins cannot delete themselves, and the last
+// administrator cannot be deleted.
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	id, ok := userID(w, r)
 	if !ok {
@@ -268,6 +286,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// listAudit returns the newest audit log entries; ?limit= caps how many.
 func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	es, err := s.Audit.List(r.Context(), limit)
@@ -278,6 +297,8 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, es)
 }
 
+// verifyAudit re-computes the audit log's hash chain and reports whether it is intact and, if
+// not, the id of the first broken entry.
 func (s *Server) verifyAudit(w http.ResponseWriter, r *http.Request) {
 	bad, err := s.Audit.Verify(r.Context())
 	if err != nil {
