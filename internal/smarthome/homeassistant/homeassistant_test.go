@@ -84,3 +84,51 @@ func TestHomeAssistant(t *testing.T) {
 		t.Fatal("paired plug missing")
 	}
 }
+
+func TestJSONHelpers(t *testing.T) {
+	if f, ok := number(1.5); !ok || f != 1.5 {
+		t.Error("number of float")
+	}
+	if f, ok := number("42.5"); !ok || f != 42.5 {
+		t.Error("number of numeric string")
+	}
+	if _, ok := number("n/a"); ok {
+		t.Error("number of text")
+	}
+	if _, ok := number(true); ok {
+		t.Error("number of bool")
+	}
+	if p := ptr("3"); p == nil || *p != 3 {
+		t.Error("ptr of numeric string")
+	}
+	if ptr("unavailable") != nil || ptr(nil) != nil {
+		t.Error("ptr of non-number must be nil")
+	}
+	if str("x") != "x" || str(5) != "" || str(nil) != "" {
+		t.Error("str")
+	}
+	if got := list([]any{"a", 2, "b", nil}); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Errorf("list = %v", got)
+	}
+	if len(list("nope")) != 0 {
+		t.Error("list of non-array must be empty")
+	}
+	if firstOf("", "  ", "x", "y") != "x" || firstOf() != "" {
+		t.Error("firstOf")
+	}
+}
+
+func TestHAMessageAndCmdError(t *testing.T) {
+	if got := haMessage([]byte(`{"message":"401: Unauthorized"}`)); got != "401: Unauthorized" {
+		t.Errorf("json message = %q", got)
+	}
+	if got := haMessage([]byte("  plain text  ")); got != "plain text" {
+		t.Errorf("plain = %q", got)
+	}
+	if got := haMessage([]byte(strings.Repeat("x", 300))); len(got) != 200 {
+		t.Errorf("long body kept %d chars", len(got))
+	}
+	if (&cmdError{Message: "boom", Code: "c"}).Error() != "home assistant: boom" || (&cmdError{Code: "unknown_command"}).Error() != "home assistant: unknown_command" {
+		t.Error("cmdError text")
+	}
+}

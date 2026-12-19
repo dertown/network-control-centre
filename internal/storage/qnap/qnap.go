@@ -34,6 +34,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/storage/snmpnas"
 )
 
+// init registers the QNAP provider and its Settings wizard entry.
 func init() {
 	storage.Register(Provider{}, catalog.Vendor{
 		Label: "QNAP", Groups: []string{catalog.GroupStorage}, Order: 10,
@@ -70,6 +71,8 @@ type client struct {
 	sid  string
 }
 
+// newClient checks the address (plain HTTP defaults to port 8080) and builds the client for the
+// NAS's /cgi-bin/ interface, with the certificate setting (pinned by default).
 func newClient(t storage.Target) (*client, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(t.Address), "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -87,6 +90,8 @@ func newClient(t storage.Target) (*client, error) {
 	return &client{base: u.String(), http: hc, pin: pin}, nil
 }
 
+// login signs in as an administrator and keeps the session id. Accounts with two-step
+// verification are refused with an explanation.
 func (c *client) login(ctx context.Context, creds map[string]string) error {
 	user, pass := strings.TrimSpace(creds["username"]), creds["password"]
 	if user == "" || pass == "" {
@@ -107,6 +112,7 @@ func (c *client) login(ctx context.Context, creds map[string]string) error {
 	return nil
 }
 
+// logout ends the session.
 func (c *client) logout(ctx context.Context) {
 	if c.sid != "" {
 		_, _ = c.call(ctx, http.MethodGet, "authLogout.cgi?logout=1", nil, true)
@@ -129,6 +135,7 @@ func (c *client) call(ctx context.Context, method, path string, form url.Values,
 	return root, nil
 }
 
+// raw sends one request to a CGI, adding the session id, and returns the body.
 func (c *client) raw(ctx context.Context, method, path string, form url.Values, withSID bool) ([]byte, error) {
 	target := c.base + path
 	var body io.Reader
@@ -168,11 +175,13 @@ func (c *client) raw(ctx context.Context, method, path string, form url.Values, 
 	return raw, nil
 }
 
+// cgiName is the CGI file name of a path, without its query.
 func cgiName(path string) string {
 	p, _, _ := strings.Cut(path, "?")
 	return p
 }
 
+// atoi reads a whole number from text, accepting a trailing % and decimals; zero when unreadable.
 func atoi(s string) int {
 	s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "%"))
 	if i, err := strconv.Atoi(s); err == nil {
@@ -184,12 +193,14 @@ func atoi(s string) int {
 	return 0
 }
 
+// atof reads a decimal number from text, accepting a trailing %; zero when unreadable.
 func atof(s string) float64 {
 	s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "%"))
 	f, _ := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	return f
 }
 
+// atoi64 reads a 64-bit whole number from text; zero when unreadable.
 func atoi64(s string) int64 {
 	i, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 	return i
@@ -262,6 +273,8 @@ func (Provider) Collect(ctx context.Context, t storage.Target, creds map[string]
 	return res, nil
 }
 
+// parseSysinfo fills the system facts from the system information answer: model, firmware (QTS or
+// QuTS hero), name, serial, temperatures, CPU and memory use, uptime, fans and network adapters.
 func parseSysinfo(root *storage.Node, s *storage.System) {
 	r := root.Get("func/ownContent/root")
 	s.Model = root.S("model/displayModelName")
@@ -316,6 +329,7 @@ func parseSysinfo(root *storage.Node, s *storage.System) {
 	}
 }
 
+// parseVolumes adds the volumes, with their labels, sizes and use, from the volume answers.
 func parseVolumes(root *storage.Node, inv *storage.Inventory) {
 	labels := map[string]string{}
 	for _, v := range root.Get("volumeList").All("volume") {
@@ -347,6 +361,8 @@ func parseVolumes(root *storage.Node, inv *storage.Inventory) {
 	}
 }
 
+// parseDisks adds the disks (empty bays are skipped) with model, serial, SSD or HDD, size,
+// temperature and SMART health.
 func parseDisks(root *storage.Node, inv *storage.Inventory) {
 	for _, d := range root.Get("Disk_Info").All("entry") {
 		model := d.S("Model")
