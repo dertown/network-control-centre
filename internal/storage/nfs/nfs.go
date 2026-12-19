@@ -68,6 +68,8 @@ type rpc struct {
 	r *bufio.Reader
 }
 
+// dialRPC connects to an RPC service; the whole exchange must finish by the context deadline
+// (15 seconds when it has none).
 func dialRPC(ctx context.Context, host string, port int) (*rpc, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
@@ -82,8 +84,12 @@ func dialRPC(ctx context.Context, host string, port int) (*rpc, error) {
 	return &rpc{c: c, r: bufio.NewReader(c)}, nil
 }
 
+// close closes the connection.
 func (r *rpc) close() { _ = r.c.Close() }
 
+// call sends one RPC call (AUTH_NONE) in a single record-marked fragment, reassembles the
+// reply fragments, checks the transaction id and the accept status, and returns the result
+// body that follows the reply header.
 func (r *rpc) call(prog, vers, proc uint32, args []byte) ([]byte, error) {
 	xid := rand.Uint32()
 	var b []byte
@@ -139,6 +145,7 @@ func (r *rpc) call(prog, vers, proc uint32, args []byte) ([]byte, error) {
 	return d.b[d.p:], nil
 }
 
+// be appends the values as big-endian 32-bit words (XDR integers).
 func be(b []byte, vs ...uint32) []byte {
 	for _, v := range vs {
 		b = binary.BigEndian.AppendUint32(b, v)
@@ -146,12 +153,14 @@ func be(b []byte, vs ...uint32) []byte {
 	return b
 }
 
+// xdr reads XDR-encoded data. Reading past the end sets err and every later read returns zero.
 type xdr struct {
 	b   []byte
 	p   int
 	err error
 }
 
+// u32 reads one 32-bit integer.
 func (x *xdr) u32() uint32 {
 	if x.err != nil || x.p+4 > len(x.b) {
 		x.err = io.ErrUnexpectedEOF
@@ -162,6 +171,7 @@ func (x *xdr) u32() uint32 {
 	return v
 }
 
+// opaque reads a length-prefixed byte string and skips its padding to a multiple of four.
 func (x *xdr) opaque() []byte {
 	n := int(x.u32())
 	if x.err != nil || n < 0 || x.p+n > len(x.b) {

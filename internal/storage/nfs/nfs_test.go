@@ -1,6 +1,13 @@
 package nfs
 
-import "testing"
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"strings"
+	"testing"
+)
 
 func xstr(b []byte, s string) []byte {
 	b = be(b, uint32(len(s)))
@@ -48,6 +55,82 @@ func TestHost(t *testing.T) {
 	for in, want := range map[string]string{"nfs://nas.lan": "nas.lan", "192.168.1.5": "192.168.1.5", "nas:/volume1/x": "nas", "nas:2049": "nas"} {
 		if got := Host(in); got != want {
 			t.Errorf("Host(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestXDRReadsAndPadding(t *testing.T) {
+	b := be(nil, 7)
+	b = xstr(b, "abcde") // 5 bytes + 3 padding
+	b = be(b, 9)
+	x := &xdr{b: b}
+	if x.u32() != 7 || string(x.opaque()) != "abcde" || x.u32() != 9 || x.err != nil {
+		t.Fatalf("reads wrong: err=%v", x.err)
+	}
+	// reading past the end sets the error and returns zero from then on
+	if x.u32() != 0 || x.err == nil {
+		t.Error("expected an error after the end")
+	}
+	// an opaque longer than the data is an error, not a panic
+	y := &xdr{b: be(nil, 100, 1)}
+	if y.opaque() != nil || y.err == nil {
+		t.Error("oversized opaque must fail")
+	}
+}
+
+// fakeRPC serves one call on a local listener: it reads the request, then answers with
+// reply built from the request's xid (or a wrong one).
+func fakeRPC(t *testing.T, build func(xid uint32) []byte) *rpc {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		var hdr [4]byte
+		if _, err := io.ReadFull(c, hdr[:]); err != nil {
+			return
+		}
+		body := make([]byte, binary.BigEndian.Uint32(hdr[:])&0x7fffffff)
+		io.ReadFull(c, body)
+		reply := build(binary.BigEndian.Uint32(body))
+		c.Write(append(be(nil, 0x80000000|uint32(len(reply))), reply...))
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	r, err := dialRPC(context.Background(), "127.0.0.1", port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.close)
+	return r
+}
+
+func TestRPCCall(t *testing.T) {
+	// accepted reply (xid, REPLY, MSG_ACCEPTED, verifier none, SUCCESS) then the result
+	ok := func(xid uint32) []byte { return be(nil, xid, 1, 0, 0, 0, 0, 0xCAFE) }
+	got, err := fakeRPC(t, ok).call(100005, 3, 5, nil)
+	if err != nil || len(got) != 4 || binary.BigEndian.Uint32(got) != 0xCAFE {
+		t.Fatalf("call = %x %v", got, err)
+	}
+	for name, tc := range map[string]struct {
+		build func(uint32) []byte
+		want  string
+	}{
+		"wrong xid":    {func(xid uint32) []byte { return be(nil, xid+1, 1, 0, 0, 0, 0) }, "unexpected reply"},
+		"denied":       {func(xid uint32) []byte { return be(nil, xid, 1, 1) }, "denied"},
+		"no program":   {func(xid uint32) []byte { return be(nil, xid, 1, 0, 0, 0, 1) }, "program unavailable"},
+		"no version":   {func(xid uint32) []byte { return be(nil, xid, 1, 0, 0, 0, 2) }, "version unavailable"},
+		"no procedure": {func(xid uint32) []byte { return be(nil, xid, 1, 0, 0, 0, 3) }, "procedure unavailable"},
+		"other":        {func(xid uint32) []byte { return be(nil, xid, 1, 0, 0, 0, 9) }, "call failed"},
+	} {
+		if _, err := fakeRPC(t, tc.build).call(1, 1, 1, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
 	}
 }
