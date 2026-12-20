@@ -1,5 +1,5 @@
 [
- {"_id":"fp_iot_block","name":"Block IoT to Internal","description":"IoT devices cannot reach the main LAN","enabled":true,"action":"BLOCK","index":10000,"predefined":false,"protocol":"all","ip_version":"BOTH","logging":true,"connection_state_type":"ALL","connection_states":[],"schedule":{"mode":"ALWAYS"},
+ {"attr_no_edit":false,"_id":"fp_iot_block","name":"Block IoT to Internal","description":"IoT devices cannot reach the main LAN","enabled":true,"action":"BLOCK","index":10000,"predefined":false,"protocol":"all","ip_version":"BOTH","logging":true,"connection_state_type":"ALL","connection_states":[],"schedule":{"mode":"ALWAYS"},
   "source":{"zone_id":"z_iot","matching_target":"ANY","port_matching_type":"ANY"},
   "destination":{"zone_id":"z_internal","matching_target":"ANY","port_matching_type":"ANY"}},
  {"_id":"fp_iot_dns","name":"Allow IoT DNS","enabled":true,"action":"ALLOW","index":9990,"predefined":false,"protocol":"tcp_udp","ip_version":"IPV4","logging":false,"connection_state_type":"ALL","schedule":{"mode":"ALWAYS"},

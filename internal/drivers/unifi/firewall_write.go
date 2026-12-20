@@ -30,7 +30,7 @@ func (d Driver) UpdateFirewallRule(ctx context.Context, t drivers.Target, creds 
 				return err
 			}
 			applyPolicyChange(p, ch)
-			return c.req(ctx, http.MethodPut, c.v2Path("firewall-policies/"+url.PathEscape(id)), p, nil)
+			return c.req(ctx, http.MethodPut, c.v2Path("firewall-policies/"+url.PathEscape(id)), stripReadOnly(p), nil)
 		}
 		rules, err := getList[map[string]any](ctx, c, "rest/firewallrule")
 		if err != nil {
@@ -271,7 +271,7 @@ func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vaul
 				continue
 			}
 			z["network_ids"] = keep
-			if err := c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zid)), z, nil); err != nil {
+			if err := c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zid)), stripReadOnly(z), nil); err != nil {
 				return err
 			}
 		}
@@ -282,6 +282,17 @@ func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vaul
 			}
 		}
 		dest["network_ids"] = append(cur, networkID)
-		return c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zoneID)), dest, nil)
+		return c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zoneID)), stripReadOnly(dest), nil)
 	})
+}
+
+// stripReadOnly drops the read-only bookkeeping fields (attr_no_edit, attr_hidden_id...) that
+// the v2 API sends with an object but rejects when the object is sent back.
+func stripReadOnly(o map[string]any) map[string]any {
+	for k := range o {
+		if strings.HasPrefix(k, "attr_") {
+			delete(o, k)
+		}
+	}
+	return o
 }
