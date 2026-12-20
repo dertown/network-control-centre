@@ -558,6 +558,12 @@ func (s *uState) changePolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	for k := range in {
+		if strings.HasPrefix(k, "attr_") && r.Method == http.MethodPut {
+			http.Error(w, `{"errorCode":400,"message":"JSON parse error: Unrecognized field \"`+k+`\""}`, http.StatusBadRequest)
+			return
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id := r.PathValue("id")
@@ -622,6 +628,12 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, `{"message":"invalid payload"}`, http.StatusBadRequest)
 		return
+	}
+	for k := range in {
+		if strings.HasPrefix(k, "attr_") {
+			http.Error(w, `{"errorCode":400,"message":"JSON parse error: Unrecognized field \"`+k+`\""}`, http.StatusBadRequest)
+			return
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
