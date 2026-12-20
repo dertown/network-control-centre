@@ -271,7 +271,7 @@ func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vaul
 				continue
 			}
 			z["network_ids"] = keep
-			if err := c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zid)), stripReadOnly(z), nil); err != nil {
+			if err := c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zid)), zoneBody(z), nil); err != nil {
 				return err
 			}
 		}
@@ -282,7 +282,7 @@ func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vaul
 			}
 		}
 		dest["network_ids"] = append(cur, networkID)
-		return c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zoneID)), stripReadOnly(dest), nil)
+		return c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zoneID)), zoneBody(dest), nil)
 	})
 }
 
@@ -295,4 +295,18 @@ func stripReadOnly(o map[string]any) map[string]any {
 		}
 	}
 	return o
+}
+
+// zoneBody is what a zone update sends: only the fields the console's zone API is known to
+// take (the same ones the official Integration API documents), because the v2 endpoint
+// rejects any field it does not know, and echoing back everything it sent fails on
+// bookkeeping such as attr_no_edit and cloud_template.
+func zoneBody(z map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"_id", "name", "network_ids"} {
+		if v, ok := z[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
 }
