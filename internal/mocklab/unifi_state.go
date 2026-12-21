@@ -629,8 +629,9 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"invalid payload"}`, http.StatusBadRequest)
 		return
 	}
+	// like the console, accept only the fields the zone API knows
 	for k := range in {
-		if strings.HasPrefix(k, "attr_") {
+		if k != "_id" && k != "name" && k != "network_ids" {
 			http.Error(w, `{"errorCode":400,"message":"JSON parse error: Unrecognized field \"`+k+`\""}`, http.StatusBadRequest)
 			return
 		}
@@ -640,12 +641,13 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ids, _ := in["network_ids"].([]any)
 	s.writes = append(s.writes, fmt.Sprintf("PUT firewall/zone/%s network_ids=%v", id, ids))
-	for i, z := range s.zones {
+	for _, z := range s.zones {
 		if str(z["_id"]) == id {
-			in["_id"] = id
-			s.zones[i] = in
+			for k, v := range in { // a partial body updates the zone; other fields stay
+				z[k] = v
+			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(in)
+			_ = json.NewEncoder(w).Encode(z)
 			return
 		}
 	}
