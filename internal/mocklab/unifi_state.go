@@ -643,6 +643,37 @@ func (s *uState) changeZone(w http.ResponseWriter, r *http.Request) {
 	s.writes = append(s.writes, fmt.Sprintf("PUT firewall/zone/%s network_ids=%v", id, ids))
 	for _, z := range s.zones {
 		if str(z["_id"]) == id {
+			// like the console: a network can't be dropped from a zone without being put in
+			// another, and one put in this zone leaves the zone it was in
+			if _, ok := in["network_ids"]; ok {
+				now := map[string]bool{}
+				for _, n := range ids {
+					now[str(n)] = true
+				}
+				old, _ := z["network_ids"].([]any)
+				for _, n := range old {
+					if !now[str(n)] {
+						http.Error(w, `{"code":"api.err.NetworkCantBeRemovedFromDefaultZone","details":{"ids":["`+str(n)+`"]},"errorCode":400,"message":"Network can't be removed from default zone"}`, http.StatusBadRequest)
+						return
+					}
+				}
+				for _, other := range s.zones {
+					if str(other["_id"]) == id {
+						continue
+					}
+					var keep []any
+					cur, _ := other["network_ids"].([]any)
+					for _, n := range cur {
+						if !now[str(n)] {
+							keep = append(keep, n)
+						}
+					}
+					if keep == nil {
+						keep = []any{}
+					}
+					other["network_ids"] = keep
+				}
+			}
 			for k, v := range in { // a partial body updates the zone; other fields stay
 				z[k] = v
 			}
