@@ -546,8 +546,10 @@ func TestAssistantNetworkZoneStep(t *testing.T) {
 		}
 	}
 	w := strings.Join(lab.Writes(), "\n")
-	if strings.Index(w, "firewall/zone/z_iot") < 0 || strings.Index(w, "firewall/zone/z_dmz") < 0 || strings.Index(w, "firewall/zone/z_iot") > strings.Index(w, "firewall/zone/z_dmz") {
-		t.Fatalf("the network should leave its old zone before joining the new one:\n%s", w)
+	// only the destination zone is updated: the console takes the network out of the old zone
+	// itself, and refuses an update that drops a network from a zone (NetworkCantBeRemovedFromDefaultZone)
+	if !strings.Contains(w, "PUT firewall/zone/z_dmz") || strings.Contains(w, "firewall/zone/z_iot") {
+		t.Fatalf("the move should update only the destination zone:\n%s", w)
 	}
 	var audit []struct {
 		Action string `json:"action"`

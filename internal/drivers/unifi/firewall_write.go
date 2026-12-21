@@ -207,8 +207,8 @@ func newPolicyBody(p drivers.NewFirewallPolicy) map[string]any {
 }
 
 // SetNetworkZone implements drivers.NetworkZoneSetter: the console keeps a zone's networks on
-// the zone (v2 firewall/zone, network_ids), so the network is added to the new zone and taken
-// out of any other zone that still lists it.
+// the zone (v2 firewall/zone, network_ids), so the network is added to the new zone and the
+// console takes it out of the old one.
 func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vault.Secret, networkID, zoneID string) error {
 	return d.writeSession(ctx, t, creds, func(c *client) error {
 		var zones []map[string]any
@@ -254,27 +254,9 @@ func (d Driver) SetNetworkZone(ctx context.Context, t drivers.Target, creds vaul
 		if !found {
 			return fmt.Errorf("unifi: %s", friendlyMsg("api.err.NetworkNotFound"))
 		}
-		// leave the old zones first, so the network is never in two zones at once
-		for _, z := range zones {
-			zid, _ := z["_id"].(string)
-			if zid == zoneID {
-				continue
-			}
-			cur := ids(z)
-			keep := make([]string, 0, len(cur))
-			for _, id := range cur {
-				if id != networkID {
-					keep = append(keep, id)
-				}
-			}
-			if len(keep) == len(cur) {
-				continue
-			}
-			z["network_ids"] = keep
-			if err := c.req(ctx, http.MethodPut, c.v2Path("firewall/zone/"+url.PathEscape(zid)), zoneBody(z), nil); err != nil {
-				return err
-			}
-		}
+		// Only the destination zone is updated: the console takes the network out of the zone
+		// it was in by itself, and refuses an update that drops a network from a zone without
+		// putting it in another (api.err.NetworkCantBeRemovedFromDefaultZone).
 		cur := ids(dest)
 		for _, id := range cur {
 			if id == networkID {
