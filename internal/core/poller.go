@@ -175,6 +175,10 @@ func (p *Poller) poll(ctx context.Context, t *Target) (_ *inventory.Snapshot, er
 		err := p.checkSIEM(ctx, t)
 		p.finish(ctx, t, err, "siem_status", func() map[string]any { return map[string]any{} })
 		return nil, err
+	case CategoryIdentity:
+		info, err := p.checkIdentity(ctx, t)
+		p.finish(ctx, t, err, "identity", func() map[string]any { return map[string]any{"info": info} })
+		return nil, err
 	case CategorySmartHome:
 		inv, err := p.collectSmartHome(ctx, t)
 		p.finish(ctx, t, err, "smarthome", func() map[string]any {

@@ -38,6 +38,7 @@ database (plus the local vault, which lives in the same database, encrypted).
    | `hypervisor.Provider` | `internal/hypervisor` | `proxmox`, `vmware`, `hyperv` |
    | `storage.Provider` | `internal/storage` | `qnap`, `synology`, `smb`, `nfs`, `snmpnas` |
    | `smarthome.Provider` | `internal/smarthome` | `homeassistant` |
+   | `identity.Provider` | `internal/identity` | `ldap` (Active Directory, FreeIPA, OpenLDAP, JumpCloud), `entra`, `okta`, `keycloak`, `google` (Workspace) |
    | `siem.Provider` | `internal/siem` | `splunk`, `sentinel`, `elastic`, `graylog`, `syslog` (QRadar, ArcSight, any syslog receiver) |
 
    Each `Register` call also takes the provider's **catalog entries** (`internal/catalog`): the
@@ -61,6 +62,16 @@ database (plus the local vault, which lives in the same database, encrypted).
 5. **The API** (`internal/api`) is plain `net/http` with Go 1.22 routing patterns. `server.go`
    lists every route with the role it needs (viewer, operator, admin). Changes go through the
    audit log (`internal/audit`, hash-chained so tampering shows).
+
+## Identity providers
+
+Identity connections (`category` identity) are read-only. Each poll runs the provider's `Test`; when the
+stored read is missing or older than ten minutes (`identityReadEvery`) it runs `Read` instead and stores
+the users and groups in `identity_inventory` (capped at `identity.MaxUsers` and `MaxGroups`).
+`GET /api/identity` (admin) serves the Identity page; `?id=N` adds that connection's users and groups.
+LDAP vendors share one provider; each wizard entry presets a flavour (filters, login attribute, how a
+disabled account is marked). Cloud providers sign in with a service credential kept in the vault.
+NCC does not yet sign users in through them or map directory groups to roles.
 
 ## SIEM forwarding
 

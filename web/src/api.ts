@@ -61,7 +61,7 @@ export interface Client {
   parent_port?: string; network?: string; vlan?: number; network_id?: string; ssid?: string;
 }
 export interface Target {
-  id: number; kind: string; category: "device" | "dns" | "dhcp" | "hypervisor" | "storage" | "smarthome" | "siem"; name: string; address: string;
+  id: number; kind: string; category: "device" | "dns" | "dhcp" | "hypervisor" | "storage" | "smarthome" | "siem" | "identity"; name: string; address: string;
   options: Record<string, string>; secret_path: string; enabled: boolean; last_poll?: string; last_error: string;
 }
 /** One input of a connection form, described by the server (see internal/catalog). */
@@ -91,6 +91,14 @@ export interface SIEMStatus {
 export interface SIEMSource {
   id: number; name: string; kind: string; vendor: string; address: string; enabled: boolean; last_poll?: string;
   last_error?: string; options: Record<string, string>; status: SIEMStatus;
+}
+/** One identity connection (directory or identity provider) on the Identity page. */
+export interface IdentityUser { id: string; name: string; display_name?: string; email?: string; enabled: boolean; status?: string; groups?: string[] }
+export interface IdentityGroup { id: string; name: string; description?: string; members: number }
+export interface IdentitySource {
+  id: number; name: string; kind: string; vendor: string; address: string; enabled: boolean; last_poll?: string; last_error?: string;
+  info?: string; users: number; disabled: number; groups: number; read_at?: string; truncated?: boolean;
+  user_list?: IdentityUser[]; group_list?: IdentityGroup[];
 }
 export interface Catalog { groups: CatalogGroup[]; vendors: CatalogVendor[] }
 /** One finding of the DNS chain check (router hands out the internal DNS server, which forwards to the ISP). */

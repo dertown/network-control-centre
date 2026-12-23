@@ -175,6 +175,13 @@ var migrations = []string{
 		taken_at TIMESTAMP NOT NULL,
 		data TEXT NOT NULL
 	)`,
+	// identity_inventory holds the latest read of each directory or identity provider
+	// (Active Directory, Entra ID, FreeIPA, Okta...): users and groups.
+	`CREATE TABLE IF NOT EXISTS identity_inventory (
+		target_id INTEGER PRIMARY KEY REFERENCES targets(id) ON DELETE CASCADE,
+		taken_at TIMESTAMP NOT NULL,
+		data TEXT NOT NULL
+	)`,
 	// iot_devices is the IoT inventory: network clients NCC recognised as IoT devices (or
 	// people added), what the network last saw of each, and what people recorded about it.
 	`CREATE TABLE IF NOT EXISTS iot_devices (

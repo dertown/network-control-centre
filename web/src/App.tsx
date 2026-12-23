@@ -46,6 +46,7 @@ const CertAuthority = named(() => import("./pages/CertAuthority"), "CertAuthorit
 const CertDeploy = named(() => import("./pages/CertDeploy"), "CertDeploy");
 const Settings = named(() => import("./pages/Settings"), "Settings");
 const Audit = named(() => import("./pages/Audit"), "Audit");
+const Identity = named(() => import("./pages/Identity"), "Identity");
 const SIEM = named(() => import("./pages/SIEM"), "SIEM");
 const Assistant = named(() => import("./pages/Assistant"), "Assistant");
 const About = named(() => import("./pages/About"), "About");
@@ -74,6 +75,7 @@ const sections: Section[] = [
     { id: "dns", label: "DNS" }, { id: "dhcp", label: "DHCP" }] },
   { id: "certs", label: "Certificates", icon: "vault", group: "Services", tabs: [
     { id: "vault", label: "Vault & certificates" }, { id: "ca", label: "Certificate Authority" }, { id: "deploy", label: "Deployment" }] },
+  one("identity", "Identity", "users", "Services"),
   one("settings", "Settings", "settings", "Administration"),
   { id: "audit", label: "Audit & SIEM", icon: "audit", group: "Administration", tabs: [
     { id: "audit", label: "Audit log", admin: true }, { id: "siem", label: "SIEM forwarding", admin: true }] },
@@ -238,6 +240,7 @@ export default function App() {
           {page === "deploy" && <CertDeploy user={user} tick={tick} />}
           {page === "settings" && <Settings user={user} tick={tick} />}
           {page === "audit" && <Audit />}
+          {page === "identity" && <Identity tick={tick} user={user} />}
           {page === "siem" && <SIEM tick={tick} user={user} />}
           {page === "about" && <About />}
           </Suspense></PageBoundary>

@@ -25,6 +25,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/config"
 	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/dnslog"
+	"github.com/dertown/network-control-centre/internal/identity"
 	"github.com/dertown/network-control-centre/internal/pki"
 	"github.com/dertown/network-control-centre/internal/siem"
 	"github.com/dertown/network-control-centre/internal/store"
@@ -44,6 +45,11 @@ import (
 	_ "github.com/dertown/network-control-centre/internal/hypervisor/hyperv"
 	_ "github.com/dertown/network-control-centre/internal/hypervisor/proxmox"
 	_ "github.com/dertown/network-control-centre/internal/hypervisor/vmware"
+	_ "github.com/dertown/network-control-centre/internal/identity/entra"
+	_ "github.com/dertown/network-control-centre/internal/identity/google"
+	_ "github.com/dertown/network-control-centre/internal/identity/keycloak"
+	_ "github.com/dertown/network-control-centre/internal/identity/ldap"
+	_ "github.com/dertown/network-control-centre/internal/identity/okta"
 	_ "github.com/dertown/network-control-centre/internal/siem/elastic"
 	_ "github.com/dertown/network-control-centre/internal/siem/graylog"
 	_ "github.com/dertown/network-control-centre/internal/siem/sentinel"
@@ -240,6 +246,7 @@ func run(log *slog.Logger, cfg config.Config) error {
 	}
 	poller.Observe = srv.ObservePoll
 	siem.Version = version
+	identity.Version = version
 	srv.SIEM = &core.SIEMForwarder{DB: st.DB, Targets: targets, Vault: vs, Log: log}
 
 	go poller.Run(ctx)

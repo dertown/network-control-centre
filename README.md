@@ -57,6 +57,12 @@ This first release (the MVP) covers:
   same rules and applied only when an admin picks and confirms them. "Enabled only" is on by default and built-in policies are hidden
   unless you ask for them. Reading needs only a View Only account; changing needs a Network role
   that can change settings.
+- **Identity & directory servers** (Services → Identity): connect NCC to **Microsoft Active Directory**, **FreeIPA**,
+  **OpenLDAP** and **JumpCloud** (LDAP over LDAPS or StartTLS), **Microsoft Entra ID** (Graph, app registration),
+  **Okta** (API token), **Keycloak** (service-account client) and **Google Workspace** (service account with
+  domain-wide delegation). NCC uses a read-only account kept in the vault, checks the connection on every poll and
+  lists users (with disabled accounts) and groups, searchable. It never changes the directory. Signing NCC users in
+  through a directory is not part of this yet.
 - **DHCP** (Services → DNS & DHCP → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control
   API, with the `lease_cmds` hook) and **Pi-hole v6**, with its pools, exclusions, leases and reservations,
   and the **free addresses** in each pool (not leased, not reserved, not excluded and not used by any
