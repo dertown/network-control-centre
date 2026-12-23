@@ -25,6 +25,7 @@ var Groups = []Group{
 	{ID: GroupSwitch, Label: "Switches & Access Points", Summary: "Managed switches and Wi-Fi: ports, PoE, LLDP neighbours, clients."},
 	{ID: GroupStorage, Label: "Storage", Summary: "NAS and file servers: volumes, disks, shares."},
 	{ID: GroupSmartHome, Label: "Smart Home", Summary: "Smart home hubs: devices, rooms, Matter."},
+	{ID: GroupIdentity, Label: "Identity & Directory", Summary: "Directory and identity servers: Active Directory, Entra ID, FreeIPA, Okta, Google Workspace, Keycloak, LDAP. Read users and groups."},
 	{ID: GroupSIEM, Label: "SIEM", Summary: "Security monitoring: send NCC's audit log and network events to Splunk, Sentinel, Elastic, QRadar and others."},
 }
 
@@ -39,6 +40,7 @@ const (
 	GroupStorage        = "storage"
 	GroupSmartHome      = "smarthome"
 	GroupSIEM           = "siem"
+	GroupIdentity       = "identity"
 )
 
 // Group is one wizard category.

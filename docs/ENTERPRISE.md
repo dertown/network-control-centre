@@ -82,7 +82,7 @@ files back and start it.
 
 These are planned but not part of NCC today:
 
-- Single sign-on (OIDC / SAML, Entra ID sign-in) and LDAP / AD group mapping to roles.
+- Single sign-on (OIDC / SAML, Entra ID sign-in) and LDAP / AD group mapping to roles. NCC can already connect to these directories and list their users and groups (Identity page); signing people in with them is the next step.
 - Running several NCC instances against one database (it is a single process with SQLite).
 - Forwarding the audit log to syslog as it is written (export it on a schedule instead).
 - Per-connection permissions (roles apply to every connection).

@@ -260,6 +260,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/certdeploy/deployments", v(s.deployHistory))
 	mux.Handle("GET /api/certdeploy/deployments/{id}", v(s.deployment))
 
+	mux.Handle("GET /api/identity", a(s.listIdentity))
 	mux.Handle("GET /api/siem", a(s.listSIEM))
 	mux.Handle("POST /api/siem/{id}/test", a(s.siemTest))
 

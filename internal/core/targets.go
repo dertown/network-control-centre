@@ -25,6 +25,8 @@ const (
 	CategorySmartHome = "smarthome"
 	// CategorySIEM is a SIEM NCC forwards its audit log and network events to.
 	CategorySIEM = "siem"
+	// CategoryIdentity is a directory or identity provider NCC reads users and groups from.
+	CategoryIdentity = "identity"
 )
 
 // Target is a stored controller, device or DNS server.
@@ -80,7 +82,7 @@ func (r *Targets) Create(ctx context.Context, t *Target) error {
 		return errors.New("name may use letters, digits, dot, dash and underscore (max 63)")
 	}
 	if t.Category != CategoryDevice && t.Category != CategoryDNS && t.Category != CategoryDHCP && t.Category != CategoryHypervisor && t.Category != CategoryStorage &&
-		t.Category != CategorySmartHome && t.Category != CategorySIEM {
+		t.Category != CategorySmartHome && t.Category != CategorySIEM && t.Category != CategoryIdentity {
 		return fmt.Errorf("unknown category %q", t.Category)
 	}
 	if t.Options == nil {
