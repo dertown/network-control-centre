@@ -11,6 +11,7 @@ import (
 
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/identity"
+	"github.com/dertown/network-control-centre/internal/sso"
 )
 
 // Options and secrets.
@@ -27,12 +28,12 @@ func init() {
 		Help: "In the Entra admin center create an app registration, add a client secret and grant it the Microsoft Graph application permissions " +
 			"User.Read.All and Group.Read.All (then Grant admin consent). Enter the tenant id, the application (client) id and the secret. Sovereign clouds: change the Graph address and the sign-in endpoint.",
 		NameDefault: "entra-id", AddressLabel: "Microsoft Graph address", AddressDefault: "https://graph.microsoft.com",
-		Fields: []catalog.Field{
+		Fields: append([]catalog.Field{
 			{Key: OptTenant, Label: "Tenant id", Type: catalog.Text, Store: catalog.StoreOption, Required: true, Placeholder: "contoso.onmicrosoft.com or a GUID"},
 			{Key: OptClient, Label: "Application (client) id", Type: catalog.Text, Store: catalog.StoreOption, Required: true},
 			{Key: SecretClient, Label: "Client secret", Type: catalog.Password, Store: catalog.StoreSecret, Required: true},
 			{Key: OptAuthority, Label: "Sign-in endpoint", Type: catalog.Text, Store: catalog.StoreOption, Default: "https://login.microsoftonline.com"},
-		},
+		}, sso.Fields(true, false)...),
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/identity"
+	"github.com/dertown/network-control-centre/internal/sso"
 )
 
 // Options and secrets.
@@ -28,12 +29,12 @@ func init() {
 			"assign realm-management roles view-users and query-groups (or view-realm). Enter the client id and its secret. Older Keycloak versions " +
 			"serve under /auth: include it in the address.",
 		NameDefault: "keycloak", AddressLabel: "Keycloak URL", AddressPlaceholder: "https://keycloak.example.com",
-		Fields: []catalog.Field{
+		Fields: append([]catalog.Field{
 			catalog.TLSField("verify"),
 			{Key: OptRealm, Label: "Realm", Type: catalog.Text, Store: catalog.StoreOption, Required: true, Default: "master"},
 			{Key: OptClient, Label: "Client id", Type: catalog.Text, Store: catalog.StoreOption, Required: true},
 			{Key: SecretClient, Label: "Client secret", Type: catalog.Password, Store: catalog.StoreSecret, Required: true},
-		},
+		}, sso.Fields(true, false)...),
 	})
 }
 

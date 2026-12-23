@@ -381,7 +381,33 @@ func OpenPath(path string) (*Store, error) {
 			return nil, fmt.Errorf("migration %d: %w", i, err)
 		}
 	}
+	for _, c := range columns {
+		if err := addColumn(db, c); err != nil {
+			return nil, err
+		}
+	}
 	return &Store{DB: db}, nil
+}
+
+// columns are added to existing tables; each is added once, when the table lacks it.
+var columns = []struct{ table, name, def string }{
+	// where an account comes from: "local" or "target:<id>" of the directory that signs it in
+	{"users", "source", "TEXT NOT NULL DEFAULT 'local'"},
+	{"users", "email", "TEXT NOT NULL DEFAULT ''"},
+}
+
+func addColumn(db *sql.DB, c struct{ table, name, def string }) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.name).Scan(&n); err != nil {
+		return fmt.Errorf("column %s.%s: %w", c.table, c.name, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE ` + c.table + ` ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
+		return fmt.Errorf("column %s.%s: %w", c.table, c.name, err)
+	}
+	return nil
 }
 
 // Close closes the database.

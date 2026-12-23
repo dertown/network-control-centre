@@ -8,6 +8,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/identity"
+	"github.com/dertown/network-control-centre/internal/sso"
 )
 
 // identitySource is one identity connection as the Identity page shows it.
@@ -26,6 +27,10 @@ type identitySource struct {
 	Groups    int        `json:"groups"`
 	ReadAt    *time.Time `json:"read_at,omitempty"`
 	Truncated bool       `json:"truncated,omitempty"`
+	// SignIn is true when this directory's people can sign in to NCC; RedirectURI is the address an
+	// OpenID Connect provider sends them back to, to be registered there.
+	SignIn      bool   `json:"signin,omitempty"`
+	RedirectURI string `json:"redirect_uri,omitempty"`
 	// UserList and GroupList are only filled for the connection asked for with ?id=.
 	UserList  []identity.User  `json:"user_list,omitempty"`
 	GroupList []identity.Group `json:"group_list,omitempty"`
@@ -50,7 +55,10 @@ func (s *Server) listIdentity(w http.ResponseWriter, r *http.Request) {
 			label = v.Label
 		}
 		src := identitySource{ID: t.ID, Name: t.Name, Kind: t.Kind, Vendor: label, Address: t.Address, Enabled: t.Enabled,
-			LastPoll: t.LastPoll, LastError: t.LastError}
+			LastPoll: t.LastPoll, LastError: t.LastError, SignIn: sso.Enabled(t.Options)}
+		if sso.IsOIDC(t.Kind) {
+			src.RedirectURI = ssoRedirect(s.redirectBase(r), t.ID)
+		}
 		d, info, err := core.IdentityInfoFor(r.Context(), s.Store.DB, t.ID)
 		if err != nil {
 			s.fail(w, err)

@@ -42,7 +42,11 @@ type User struct {
 	Username string `json:"username"`
 	Role     string `json:"role"`
 	MFA      bool   `json:"mfa"`
-	totp     string
+	// Source is "local" for NCC's own accounts, or "target:<id>" for an account that signs in
+	// through a directory. Email is only known for directory accounts.
+	Source string `json:"source"`
+	Email  string `json:"email,omitempty"`
+	totp   string
 }
 
 // Service manages users and sessions.
@@ -64,7 +68,12 @@ var (
 	ErrSamePassword  = errors.New("the new password must be different from the current one")
 	ErrLastAdmin     = errors.New("cannot remove the last admin account")
 	ErrWeakPassword  = errors.New("password must be at least 12 characters")
+	ErrExternalUser  = errors.New("this account signs in through a directory; its password is managed there")
+	ErrNameTaken     = errors.New("an NCC account with that name already exists")
 )
+
+// SourceLocal marks NCC's own accounts.
+const SourceLocal = "local"
 
 // MinPasswordLen is the shortest password NCC accepts.
 const MinPasswordLen = 12
@@ -172,12 +181,12 @@ func (s *Service) CreateUser(ctx context.Context, username, password, role strin
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &User{ID: id, Username: username, Role: role}, nil
+	return &User{ID: id, Username: username, Role: role, Source: SourceLocal}, nil
 }
 
 // ListUsers returns all accounts.
 func (s *Service) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, username, role, totp_secret FROM users ORDER BY username`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, username, role, totp_secret, source, email FROM users ORDER BY username`)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +194,7 @@ func (s *Service) ListUsers(ctx context.Context) ([]User, error) {
 	var out []User
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.Role, &u.totp); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Role, &u.totp, &u.Source, &u.Email); err != nil {
 			return nil, err
 		}
 		u.MFA = u.totp != ""
@@ -203,8 +212,8 @@ func (s *Service) SetTOTP(ctx context.Context, userID int64, secret string) erro
 // GetUser returns one account by id.
 func (s *Service) GetUser(ctx context.Context, id int64) (*User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, role, totp_secret FROM users WHERE id = ?`, id).
-		Scan(&u.ID, &u.Username, &u.Role, &u.totp)
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, role, totp_secret, source, email FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.Role, &u.totp, &u.Source, &u.Email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoUser
 	}
@@ -222,13 +231,16 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, current, nex
 	if len(next) < MinPasswordLen {
 		return ErrWeakPassword
 	}
-	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = ?`, userID).Scan(&hash)
+	var hash, source string
+	err := s.db.QueryRowContext(ctx, `SELECT password_hash, source FROM users WHERE id = ?`, userID).Scan(&hash, &source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNoUser
 	}
 	if err != nil {
 		return err
+	}
+	if source != SourceLocal {
+		return ErrExternalUser
 	}
 	if !CheckPassword(hash, current) {
 		return ErrWrongPassword
@@ -260,6 +272,15 @@ func (s *Service) setPassword(ctx context.Context, userID int64, next, keepToken
 		return err
 	}
 	defer tx.Rollback()
+	var source string
+	if err := tx.QueryRowContext(ctx, `SELECT source FROM users WHERE id = ?`, userID).Scan(&source); errors.Is(err, sql.ErrNoRows) {
+		return ErrNoUser
+	} else if err != nil {
+		return err
+	}
+	if source != SourceLocal {
+		return ErrExternalUser
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, h, userID)
 	if err != nil {
 		return err
@@ -282,16 +303,17 @@ func (s *Service) DeleteUser(ctx context.Context, userID int64) (*User, error) {
 	}
 	defer tx.Rollback()
 	var u User
-	err = tx.QueryRowContext(ctx, `SELECT id, username, role FROM users WHERE id = ?`, userID).Scan(&u.ID, &u.Username, &u.Role)
+	err = tx.QueryRowContext(ctx, `SELECT id, username, role, source FROM users WHERE id = ?`, userID).Scan(&u.ID, &u.Username, &u.Role, &u.Source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoUser
 	}
 	if err != nil {
 		return nil, err
 	}
-	if u.Role == RoleAdmin {
+	// at least one local admin always stays, so a directory outage can never lock everyone out
+	if u.Role == RoleAdmin && u.Source == SourceLocal {
 		var admins int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = ?`, RoleAdmin).Scan(&admins); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = ? AND source = ?`, RoleAdmin, SourceLocal).Scan(&admins); err != nil {
 			return nil, err
 		}
 		if admins <= 1 {
@@ -311,7 +333,7 @@ func (s *Service) DeleteUser(ctx context.Context, userID int64) (*User, error) {
 func (s *Service) Authenticate(ctx context.Context, username, password, code string) (*User, error) {
 	var u User
 	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, role, password_hash, totp_secret FROM users WHERE username = ?`,
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, role, password_hash, totp_secret FROM users WHERE username = ? AND source = 'local'`,
 		username).Scan(&u.ID, &u.Username, &u.Role, &hash, &u.totp)
 	if errors.Is(err, sql.ErrNoRows) {
 		CheckPassword("$argon2id$v=19$m=65536,t=3,p=2$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", password) // equalise timing
@@ -327,7 +349,57 @@ func (s *Service) Authenticate(ctx context.Context, username, password, code str
 		return nil, ErrBadLogin
 	}
 	u.MFA = u.totp != ""
+	u.Source = SourceLocal
 	return &u, nil
+}
+
+// IsLocal reports whether username is one of NCC's own accounts, which never sign in through a directory.
+func (s *Service) IsLocal(ctx context.Context, username string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE username = ? AND source = 'local'`, username).Scan(&n)
+	return n > 0, err
+}
+
+// UpsertExternal records an account that signed in through a directory (source "target:<id>"),
+// creating it on the first sign-in and keeping its role and address current on every later one.
+// It never touches a local account, or an account of another directory, with the same name.
+func (s *Service) UpsertExternal(ctx context.Context, source, username, email, role string) (*User, error) {
+	username = strings.TrimSpace(username)
+	if username == "" || source == "" || source == SourceLocal {
+		return nil, errors.New("a directory account needs a name and a source")
+	}
+	if !ValidRole(role) {
+		return nil, fmt.Errorf("unknown role %q", role)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var id int64
+	var have string
+	err = tx.QueryRowContext(ctx, `SELECT id, source FROM users WHERE username = ?`, username).Scan(&id, &have)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		res, err := tx.ExecContext(ctx, `INSERT INTO users (username, password_hash, role, source, email) VALUES (?,?,?,?,?)`,
+			username, "", role, source, email)
+		if err != nil {
+			return nil, err
+		}
+		id, _ = res.LastInsertId()
+	case err != nil:
+		return nil, err
+	case have != source:
+		return nil, ErrNameTaken
+	default:
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET role = ?, email = ? WHERE id = ?`, role, email, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &User{ID: id, Username: username, Role: role, Source: source, Email: email}, nil
 }
 
 // ---- sessions ----
@@ -366,9 +438,9 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	}
 	var sess Session
 	var exp time.Time
-	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.role, u.totp_secret, s.csrf, s.expires_at
+	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.role, u.totp_secret, u.source, u.email, s.csrf, s.expires_at
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash(token)).
-		Scan(&sess.User.ID, &sess.User.Username, &sess.User.Role, &sess.User.totp, &sess.CSRF, &exp)
+		Scan(&sess.User.ID, &sess.User.Username, &sess.User.Role, &sess.User.totp, &sess.User.Source, &sess.User.Email, &sess.CSRF, &exp)
 	if err != nil {
 		return nil, ErrBadLogin
 	}

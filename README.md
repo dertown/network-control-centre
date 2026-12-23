@@ -61,8 +61,15 @@ This first release (the MVP) covers:
   **OpenLDAP** and **JumpCloud** (LDAP over LDAPS or StartTLS), **Microsoft Entra ID** (Graph, app registration),
   **Okta** (API token), **Keycloak** (service-account client) and **Google Workspace** (service account with
   domain-wide delegation). NCC uses a read-only account kept in the vault, checks the connection on every poll and
-  lists users (with disabled accounts) and groups, searchable. It never changes the directory. Signing NCC users in
-  through a directory is not part of this yet.
+  lists users (with disabled accounts) and groups, searchable. It never changes the directory.
+  **Signing in to NCC with directory accounts:** turn on *Let this directory's people sign in to NCC* in a connection's
+  settings and list the groups that map to the admin, operator and viewer roles (the highest match wins; "Everyone
+  else" can give a default viewer or operator role, otherwise people in no listed group cannot sign in). LDAP
+  directories (AD, FreeIPA, OpenLDAP, JumpCloud) check the password typed on the normal login form, by binding as the
+  person; Entra ID, Okta, Keycloak and Google Workspace add a *Sign in with …* button and use OpenID Connect (register
+  a web application with the provider, give NCC its client id and secret, and register the redirect address the
+  Identity page shows). Roles follow the groups at every sign-in. NCC's own accounts are always checked first and
+  alone, and the last local admin cannot be deleted, so a directory outage can never lock you out.
 - **DHCP** (Services → DNS & DHCP → DHCP): every scope of your **Windows DHCP Server** (WinRM), **ISC Kea** (control
   API, with the `lease_cmds` hook) and **Pi-hole v6**, with its pools, exclusions, leases and reservations,
   and the **free addresses** in each pool (not leased, not reserved, not excluded and not used by any

@@ -78,6 +78,7 @@ export function Identity({ tick, user }: { tick: number; user: User }) {
                     : !s.last_poll ? <span className="pill">not checked</span> : <span className="pill good">ok</span>}
                   {s.last_poll && <span className="muted small"> {ago(s.last_poll)}</span>}
                   {s.last_error ? <div className="error small">{s.last_error}</div> : s.info && <div className="small muted">{s.info}</div>}
+                  {s.signin && <div className="small"><span className="pill good">NCC sign-in on</span>{s.redirect_uri && <> <span className="muted">Redirect address to register with the provider:</span> <span className="mono">{s.redirect_uri}</span></>}</div>}
                 </td>
                 <td>{s.read_at ? <>{s.users.toLocaleString()}{s.disabled > 0 && <span className="muted small"> · {s.disabled} disabled</span>}</> : <span className="muted small">not read yet</span>}</td>
                 <td>{s.read_at ? s.groups.toLocaleString() : ""}</td>

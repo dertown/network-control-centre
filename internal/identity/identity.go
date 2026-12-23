@@ -10,6 +10,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -149,4 +150,22 @@ func Summary(d *Directory) string {
 		s = d.Product + " · " + s
 	}
 	return s
+}
+
+// Account is a person a directory has vouched for at sign-in.
+type Account struct {
+	Name        string // the sign-in name NCC records
+	DisplayName string
+	Email       string
+	Groups      []string // names (and ids, where the directory has them) of the groups the person is in
+}
+
+// ErrRejected means the directory does not know the person, the password is wrong or the account
+// is disabled. It is not said which, so it can be shown to the person signing in.
+var ErrRejected = errors.New("the directory refused that name or password")
+
+// Authenticator is implemented by providers that can check a person's password themselves
+// (LDAP directories): the service account finds the person, then NCC binds as them.
+type Authenticator interface {
+	Authenticate(ctx context.Context, t Target, creds map[string]string, username, password string) (*Account, error)
 }

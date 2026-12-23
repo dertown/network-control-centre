@@ -10,6 +10,7 @@ import (
 
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/identity"
+	"github.com/dertown/network-control-centre/internal/sso"
 )
 
 // SecretToken is the API token's key in the vault.
@@ -21,7 +22,7 @@ func init() {
 		Help: "In the Okta admin console open Security → API → Tokens and create a token for a read-only administrator " +
 			"(the Read-only Administrator role is enough). The address is your Okta URL, for example https://example.okta.com.",
 		NameDefault: "okta", AddressLabel: "Okta URL", AddressPlaceholder: "https://example.okta.com",
-		Fields: []catalog.Field{{Key: SecretToken, Label: "API token", Type: catalog.Token, Store: catalog.StoreSecret, Required: true}},
+		Fields: append([]catalog.Field{{Key: SecretToken, Label: "API token", Type: catalog.Token, Store: catalog.StoreSecret, Required: true}}, sso.Fields(true, false)...),
 	})
 }
 
