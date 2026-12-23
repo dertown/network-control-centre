@@ -155,6 +155,12 @@ type Env interface {
 	// ApplyFirewall sends a firewall change (port forward, rule edit, object or static route),
 	// checked again against a fresh read with the Firewall page's rules, and returns what it did.
 	ApplyFirewall(ctx context.Context, routerID int64, req fwplan.Request) (string, error)
+	// SetDHCPDNS makes a router network hand out the DNS servers the DNS check proposes, worked
+	// out again from a fresh read of the router, and says what it did.
+	SetDHCPDNS(ctx context.Context, routerID int64, networkID string, expect []string) (string, error)
+	// SetForwarders makes the DNS server's Recursor forward internet queries to the ISP's
+	// servers over SSH (with the saved login), and says what it did.
+	SetForwarders(ctx context.Context, serverID int64) (string, error)
 	// DeleteNetwork deletes a network, checked again against a fresh read.
 	DeleteNetwork(ctx context.Context, routerID int64, networkID string) error
 }
@@ -235,6 +241,10 @@ func Deploy(ctx context.Context, env Env, p *Plan, picked map[string]bool, progr
 					break
 				}
 				res.Message, err = env.ApplyFirewall(ctx, st.RouterID, *st.Request)
+			case StepDHCPDNS:
+				res.Message, err = env.SetDHCPDNS(ctx, st.RouterID, st.NetworkID, st.Servers)
+			case StepDNSForwarders:
+				res.Message, err = env.SetForwarders(ctx, st.DNSServerID)
 			case StepDeleteNetwork:
 				err = env.DeleteNetwork(ctx, st.RouterID, st.NetworkID)
 				if err == nil {

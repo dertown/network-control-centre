@@ -254,3 +254,26 @@ func TestSummary(t *testing.T) {
 		t.Fatalf("summary: %q", r.Summary)
 	}
 }
+
+func TestFixActions(t *testing.T) {
+	rt := router(lan("lan", "Inazmai"), wan(true, "203.0.113.53"))
+	rt.ID = 3
+	r := Evaluate([]Router{rt}, []Resolver{resolver("203.0.113.53", "9.9.9.9")})
+	c := byID(t, r, "dhcp-udr-lan")
+	if c.Action != ActionDHCPDNS || c.Target != 3 || c.Network != "lan" || strings.Join(c.Servers, ",") != "192.168.1.10" {
+		t.Fatalf("dhcp fix: %+v", c)
+	}
+	f := byID(t, r, "fwd-7")
+	if f.Status != Warn || f.Action != ActionForwarders || f.Target != 7 || strings.Join(f.Servers, ",") != "203.0.113.53" {
+		t.Fatalf("forwarder fix: %+v", f)
+	}
+}
+
+func TestHandedAfterFixKeepsFallbacksInOrder(t *testing.T) {
+	rs := set{}
+	rs.add("192.168.1.10")
+	got := handedAfterFix([]string{"1.1.1.1", "192.168.1.10:53", "8.8.8.8", "9.9.9.9", "4.4.4.4"}, rs)
+	if strings.Join(got, ",") != "192.168.1.10,1.1.1.1,8.8.8.8,9.9.9.9" {
+		t.Fatalf("got %v", got)
+	}
+}

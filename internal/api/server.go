@@ -204,6 +204,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/dns/recursor-fix/{id}/use", a(s.fixUse))
 	mux.Handle("POST /api/dns/recursor-fix/{id}/plan", a(s.fixPlan))
 	mux.Handle("POST /api/dns/recursor-fix/{id}/apply", a(s.fixApply))
+	mux.Handle("POST /api/dns/dhcp-fix/preview", a(s.dhcpFixPreview))
+	mux.Handle("POST /api/dns/dhcp-fix/apply", a(s.dhcpFixApply))
 	mux.Handle("GET /api/dns/zonemap", v(s.dnsZoneMap))
 	mux.Handle("POST /api/dns/zoneplan", a(s.dnsZonePlan))
 	mux.Handle("DELETE /api/dns/zonemap/{id}", a(s.dnsZoneUnassign))

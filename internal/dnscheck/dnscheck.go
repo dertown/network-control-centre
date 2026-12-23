@@ -58,11 +58,24 @@ type Check struct {
 	// Target is the connection it applies to.
 	Action string `json:"action,omitempty"`
 	Target int64  `json:"target,omitempty"`
+	// For ActionDHCPDNS: the router connection (Target), its network and the DNS servers
+	// NCC would hand out there, internal ones first. For ActionForwarders: Servers are the
+	// ISP servers the Recursor would forward to.
+	Network string   `json:"network,omitempty"`
+	Servers []string `json:"servers,omitempty"`
 }
 
 // ActionRecursorAPI finds or turns on the PowerDNS Recursor's API so NCC can read its
 // forwarders (the "Fix" button on a "can't read the forwarders" check).
 const ActionRecursorAPI = "recursor-api"
+
+// ActionDHCPDNS makes a router network hand out the internal DNS server first (the "Fix"
+// button on the "clients bypass the internal DNS server" checks), through the router's API.
+const ActionDHCPDNS = "dhcp-dns"
+
+// ActionForwarders makes the Recursor forward internet queries to the ISP's servers (the
+// "Fix" button on the forwarders warnings), over SSH.
+const ActionForwarders = "recursor-forwarders"
 
 // Report is the whole check.
 type Report struct {
@@ -80,6 +93,7 @@ type Report struct {
 
 // Router is one router connection and the networks its latest snapshot reported.
 type Router struct {
+	ID       int64
 	Name     string
 	Kind     string // driver kind, e.g. "unifi"
 	URL      string // the router's admin address, for the fix link
@@ -314,6 +328,11 @@ func routerChecks(rt Router, resolvers set, gateways *set) []Check {
 		}
 		if c.Status == Fail || c.Status == Warn {
 			c.Fix, c.FixURL = dhcpFix(rt, n.Name, resolvers.list())
+			if rt.ID != 0 && rt.Kind == "unifi" && len(resolvers) > 0 {
+				c.Action, c.Target, c.Network = ActionDHCPDNS, rt.ID, n.ID
+				c.Servers = handedAfterFix(handed, resolvers)
+				c.Fix += " Or press Fix to have NCC set it (you see the change first)."
+			}
 		}
 		out = append(out, c)
 	}
@@ -370,6 +389,27 @@ func describeHanded(d *inv.NetworkDNS, upstream []string) string {
 	return s
 }
 
+// handedAfterFix is the DNS server list a network should hand out: the internal servers
+// first, then whatever else it already handed out as a fallback (at most four in all, as the
+// router allows).
+func handedAfterFix(handed []string, resolvers set) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(h string) {
+		if h = norm(h); h != "" && !seen[h] && len(out) < 4 {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	for _, r := range resolvers.list() {
+		add(r)
+	}
+	for _, h := range handed {
+		add(h)
+	}
+	return out
+}
+
 // dhcpFix returns the instruction for making resolvers the first DNS servers handed out by DHCP,
 // plus the URL to open. UniFi routers get click-by-click steps; other routers get generic wording.
 func dhcpFix(rt Router, network string, resolvers []string) (string, string) {
@@ -382,6 +422,15 @@ func dhcpFix(rt Router, network string, resolvers []string) (string, string) {
 
 // forwarderCheck checks that one internal resolver forwards internet queries to the ISP.
 func forwarderCheck(s Resolver, isp set, ispSource string, manualWAN []string, resolvers, gateways set) Check {
+	c := forwarderFinding(s, isp, ispSource, manualWAN, resolvers, gateways)
+	if (c.Status == Warn || c.Status == Fail) && len(isp) > 0 && c.Action == "" {
+		c.Action, c.Target, c.Servers = ActionForwarders, s.ID, isp.list()
+		c.Fix += " Or press Fix to have NCC change it over SSH (you see the change first)."
+	}
+	return c
+}
+
+func forwarderFinding(s Resolver, isp set, ispSource string, manualWAN []string, resolvers, gateways set) Check {
 	c := Check{ID: fmt.Sprintf("fwd-%d", s.ID), Kind: KindForwarders, Subject: s.Name}
 	if len(isp) > 0 {
 		c.Expected = strings.Join(isp.list(), ", ")

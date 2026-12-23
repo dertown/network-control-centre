@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api, Change, DNSCheck, DNSReport, RRSet, Target, User, Zone, ZonePlan } from "../api";
 import { DNSZones } from "./DNSZones";
 import { RecursorFix } from "./RecursorFix";
+import { Icon } from "../icons";
+import { Modal } from "../ui";
 import { hashParams } from "../route";
 
 const TYPES = ["A", "AAAA", "CNAME", "TXT", "MX", "SRV", "PTR", "NS", "CAA"];
@@ -81,7 +83,7 @@ function DNSChainCard({ tick, servers, canPoll, canFix }: { tick: number; server
                   <strong>Fix: </strong>{c.fix}
                   {c.fix_url && <> <a href={c.fix_url} target={c.fix_url.startsWith("#") ? undefined : "_blank"} rel="noreferrer">
                     {c.fix_url.startsWith("#") ? "Open Settings" : "Open the router"}</a></>}
-                  {(c.action === "recursor-api" || c.action === "recursor-query-log") && c.target && canFix && (
+                  {(c.action === "recursor-api" || c.action === "recursor-query-log" || c.action === "recursor-forwarders" || c.action === "dhcp-dns") && c.target && canFix && (
                     <div><button className="primary small-btn" onClick={() => setFixing(c)}>Fix</button></div>
                   )}
                 </div>
@@ -95,12 +97,61 @@ function DNSChainCard({ tick, servers, canPoll, canFix }: { tick: number; server
           {all ? "Show only problems" : `Show all ${checks.length} checks (${checks.length - problems.length} passed or not checked)`}
         </button>
       )}
-      {fixing && fixing.target && (
+      {fixing && fixing.target && fixing.action === "dhcp-dns" && (
+        <DHCPFix check={fixing} onClose={(changed) => { setFixing(null); if (changed) load(); }} />
+      )}
+      {fixing && fixing.target && fixing.action !== "dhcp-dns" && (
         <RecursorFix target={fixing.target} name={servers.find((s) => s.id === fixing.target)?.name ?? fixing.subject}
           queryLog={fixing.action === "recursor-query-log"}
+          forwarders={fixing.action === "recursor-forwarders" ? fixing.servers : undefined}
           onClose={(changed) => { setFixing(null); if (changed) load(); }} />
       )}
     </section>
+  );
+}
+
+/** DHCPFix previews and applies "hand out the internal DNS server first" on one router network. */
+function DHCPFix({ check, onClose }: { check: DNSCheck; onClose: (changed: boolean) => void }) {
+  const [servers, setServers] = useState<string[] | null>(null);
+  const [was, setWas] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const body = { router_id: check.target, network_id: check.network };
+  useEffect(() => {
+    api<{ was: string; servers: string[] }>("POST", "/api/dns/dhcp-fix/preview", body)
+      .then((r) => { setServers(r.servers); setWas(r.was); }).catch((e) => setErr((e as Error).message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const apply = async () => {
+    setBusy(true); setErr("");
+    try {
+      const r = await api<{ message: string }>("POST", "/api/dns/dhcp-fix/apply", { ...body, servers });
+      setDone(r.message);
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <Modal title={`Hand out the internal DNS server on ${check.subject}`} onClose={() => onClose(!!done)}>
+      {!servers && !err && <p className="muted"><span className="spin" /> Reading the router…</p>}
+      {servers && !done && (
+        <>
+          <p>NCC sets <b>DHCP Service Management → DNS Server</b> to manual on this network. Devices pick it up when their lease renews.</p>
+          <dl className="dns-compare small">
+            <dt>Now</dt><dd className="mono">{was}</dd>
+            <dt>After</dt><dd className="mono">{servers.join(", ")}</dd>
+          </dl>
+        </>
+      )}
+      {done && <div className="banner good"><Icon name="check" size={16} /> <span>{done}</span></div>}
+      {err && <div className="error block">{err}</div>}
+      <div className="modal-actions">
+        {done ? <button className="primary" onClick={() => onClose(true)}>Done</button> : <>
+          <button onClick={() => onClose(false)}>Cancel</button>
+          <button className="primary" disabled={!servers || busy} onClick={apply}>{busy ? "Changing…" : "Make this change"}</button>
+        </>}
+      </div>
+    </Modal>
   );
 }
 

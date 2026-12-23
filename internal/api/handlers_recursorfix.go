@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -293,6 +294,8 @@ type fixSSHIn struct {
 	Remember      bool   `json:"remember"`
 	// MakeResolver allows installing the Recursor and putting it on port 53.
 	MakeResolver bool `json:"make_resolver"`
+	// Forwarders makes the plan change only where the Recursor forwards internet queries.
+	Forwarders []string `json:"forwarders"`
 }
 
 // fixPlan connects over SSH, works out the changes needed on the recursor, and returns them for review under a
@@ -351,6 +354,15 @@ func (s *Server) fixPlan(w http.ResponseWriter, r *http.Request) {
 		defer cl.Close()
 	}
 	opts := recursorfix.Options{Host: o.Host, NCCAddress: sourceAddress(o.Host), MakeResolver: in.MakeResolver}
+	if !in.MakeResolver {
+		for _, f := range in.Forwarders {
+			if _, err := netip.ParseAddr(strings.TrimSpace(f)); err != nil {
+				writeErr(w, 400, "“"+f+"” is not an IP address")
+				return
+			}
+			opts.Forwarders = append(opts.Forwarders, strings.TrimSpace(f))
+		}
+	}
 	if in.MakeResolver {
 		if p, err := dns.Get(t.Kind); err == nil {
 			zctx, zc := context.WithTimeout(ctx, 10*time.Second)

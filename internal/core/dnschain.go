@@ -189,7 +189,7 @@ func DNSChain(ctx context.Context, db *sql.DB, targets *Targets) (dnscheck.Repor
 		if !ok || t.Category != CategoryDevice || len(s.Networks) == 0 {
 			continue
 		}
-		routers = append(routers, dnscheck.Router{Name: s.Target, Kind: t.Kind, URL: adminURL(t.Address), Networks: s.Networks})
+		routers = append(routers, dnscheck.Router{ID: t.ID, Name: s.Target, Kind: t.Kind, URL: adminURL(t.Address), Networks: s.Networks})
 	}
 	return dnscheck.Evaluate(routers, servers), nil
 }

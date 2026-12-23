@@ -106,7 +106,9 @@ export interface DNSCheck {
   id: string; kind: "dhcp" | "forwarders" | "setup" | "live" | "query-log"; status: "pass" | "skip" | "unknown" | "warn" | "fail";
   subject: string; title: string; expected?: string; actual?: string; detail?: string; fix?: string; fix_url?: string;
   /** A fix NCC can carry out itself (after a preview), for the connection `target`. */
-  action?: "recursor-api" | "recursor-query-log"; target?: number;
+  action?: "recursor-api" | "recursor-query-log" | "dhcp-dns" | "recursor-forwarders"; target?: number;
+  /** dhcp-dns: the router network's id; the DNS servers the fix sets (or, for recursor-forwarders, the ISP servers it forwards to). */
+  network?: string; servers?: string[];
 }
 export interface RecursorProbe {
   url: string; status?: number; daemon_type?: string; version?: string; recursor: boolean; key_ok: boolean; error?: string;
@@ -118,7 +120,7 @@ export interface RecursorDiscovery {
 }
 export interface RecursorStep { title: string; command?: string; file?: string; diff?: string[]; note?: string }
 export interface RecursorPlan {
-  mode: "api" | "install" | "resolver"; host: string; url?: string; new_key: boolean; warnings: string[]; blocked?: string; next?: string; zone?: string;
+  mode: "api" | "install" | "resolver" | "forwarders"; host: string; url?: string; new_key: boolean; warnings: string[]; blocked?: string; next?: string; zone?: string;
   steps: RecursorStep[];
   facts: {
     os?: string; version?: string; config_file?: string; style?: string; on_port_53?: string; listening?: string[]; ufw?: boolean;
@@ -451,12 +453,14 @@ export interface AIInstall { id: string; kind: string; state: "running" | "done"
 export interface AISignIn { id: string; kind: string; state: "running" | "connected" | "failed"; output: string; error?: string }
 export interface AIStepClient { mac: string; name: string; ip?: string; from?: string; type?: string; via?: string; blocked?: string; along_with?: boolean }
 export interface AIStep {
-  id: string; kind: "create_vlan" | "move_clients" | "create_zone" | "assign_zone" | "firewall_policy" | "network_zone" | "firewall_change" | "delete_network"; title: string; why: string;
+  id: string; kind: "create_vlan" | "move_clients" | "create_zone" | "assign_zone" | "firewall_policy" | "network_zone" | "firewall_change" | "delete_network" | "dhcp_dns" | "dns_forwarders"; title: string; why: string;
   router_id?: number; router_name?: string; dns_server_id?: number; dns_server?: string;
   network?: { name: string; vlan: number; gateway?: string; dhcp_start?: string; dhcp_stop?: string; isolated: boolean; internet_access: boolean };
   network_id?: string; network_name?: string; clients?: AIStepClient[]; zone?: string;
   from_zone?: string; to_zone?: string; zone_id?: string; policy?: { name: string; action: string; protocol: string; dest_port?: string };
   changes?: { setting: string; from: string; to: string }[];
+  /** dhcp_dns and dns_forwarders: the addresses the step sets. */
+  servers?: string[];
   warnings: string[]; problem?: string; recommended: boolean;
   result?: { state: "ok" | "failed" | "skipped"; message: string; at: string };
 }

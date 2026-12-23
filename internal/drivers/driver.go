@@ -150,6 +150,13 @@ type NetworkDomainSetter interface {
 	SetNetworkDomain(ctx context.Context, t Target, creds vault.Secret, networkID, domain string) error
 }
 
+// NetworkDNSSetter is a driver that can set the DNS servers a network's DHCP server hands out.
+type NetworkDNSSetter interface {
+	// SetNetworkDNS makes the network with id networkID hand out exactly these DNS server
+	// addresses (up to four, in order); an empty list goes back to handing out the router itself.
+	SetNetworkDNS(ctx context.Context, t Target, creds vault.Secret, networkID string, servers []string) error
+}
+
 // NetworkZoneSetter is a driver with a zone-based firewall that can put a network in a
 // firewall zone (which decides what the zone policies do to its traffic).
 type NetworkZoneSetter interface {
