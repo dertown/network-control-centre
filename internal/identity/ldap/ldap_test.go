@@ -94,3 +94,23 @@ func TestCheckHost(t *testing.T) {
 		}
 	}
 }
+
+func TestFreeIPASearchesAccountsContainers(t *testing.T) {
+	c, err := newConfig(identity.Target{Address: "ipa", Options: map[string]string{"vendor": "freeipa", OptBaseDN: "izanami.org"}}, map[string]string{SecretUser: "u", SecretPassword: "p"})
+	if err != nil || c.userBase != "cn=users,cn=accounts,dc=izanami,dc=org" || c.groupBase != "cn=groups,cn=accounts,dc=izanami,dc=org" {
+		t.Fatalf("%v %+v", err, c)
+	}
+}
+
+func TestSearchErrIsNotAnEmptyDirectory(t *testing.T) {
+	d := &identity.Directory{}
+	if err := searchErr("users", "dc=x", goldap.NewError(goldap.LDAPResultInsufficientAccessRights, nil), d); err == nil {
+		t.Fatal("access denied was swallowed")
+	}
+	if err := searchErr("users", "dc=x", goldap.NewError(goldap.LDAPResultSizeLimitExceeded, nil), d); err != nil || !d.Truncated {
+		t.Fatal("size limit should truncate, not fail")
+	}
+	if searchErr("users", "dc=x", nil, d) != nil {
+		t.Fatal()
+	}
+}

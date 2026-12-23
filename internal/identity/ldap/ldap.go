@@ -37,12 +37,15 @@ const (
 type flavour struct {
 	product, loginAttr, userFilter, groupFilter string
 	port                                        string
+	// userSub and groupSub are the containers searched when none is set: FreeIPA keeps accounts
+	// under cn=accounts and mirrors them into cn=compat, which a search from the top would list twice.
+	userSub, groupSub string
 }
 
 var flavours = map[string]flavour{
 	"ad": {product: "Active Directory", loginAttr: "sAMAccountName", port: "636",
 		userFilter: "(&(objectCategory=person)(objectClass=user))", groupFilter: "(objectClass=group)"},
-	"freeipa": {product: "FreeIPA", loginAttr: "uid", port: "636",
+	"freeipa": {product: "FreeIPA", loginAttr: "uid", port: "636", userSub: "cn=users,cn=accounts", groupSub: "cn=groups,cn=accounts",
 		userFilter: "(objectClass=posixaccount)", groupFilter: "(objectClass=ipausergroup)"},
 	"openldap": {product: "OpenLDAP", loginAttr: "uid", port: "636",
 		userFilter: "(objectClass=inetOrgPerson)", groupFilter: "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"},
@@ -165,10 +168,10 @@ func newConfig(t identity.Target, creds map[string]string) (*config, error) {
 	}
 	c.baseDN, c.userBase, c.groupBase = DomainToDN(c.baseDN), DomainToDN(c.userBase), DomainToDN(c.groupBase)
 	if c.userBase == "" {
-		c.userBase = c.baseDN
+		c.userBase = withSub(fl.userSub, c.baseDN)
 	}
 	if c.groupBase == "" {
-		c.groupBase = c.baseDN
+		c.groupBase = withSub(fl.groupSub, c.baseDN)
 	}
 	if c.bindUser == "" || c.bindPass == "" {
 		return nil, errors.New("ldap: the bind account and password are not saved")
@@ -261,8 +264,8 @@ func (Provider) Read(ctx context.Context, t identity.Target, creds map[string]st
 	userAttrs := []string{"dn", c.fl.loginAttr, "uid", "cn", "displayName", "mail", "memberOf", "userAccountControl", "nsAccountLock", "pwdAccountLockedTime", "krbPrincipalExpiration"}
 	ur := goldap.NewSearchRequest(c.userBase, goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, c.userFilter, userAttrs, nil)
 	users, err := l.SearchWithPaging(ur, 500)
-	if err != nil && users == nil {
-		return res, fmt.Errorf("ldap: reading users: %w", err)
+	if err := searchErr("users", c.userBase, err, d); err != nil {
+		return res, err
 	}
 	for _, e := range users.Entries {
 		u := identity.User{ID: e.DN, Name: first(e, c.fl.loginAttr, "uid", "cn"), DisplayName: first(e, "displayName", "cn"),
@@ -277,8 +280,8 @@ func (Provider) Read(ctx context.Context, t identity.Target, creds map[string]st
 	gr := goldap.NewSearchRequest(c.groupBase, goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, c.groupFilter,
 		[]string{"dn", "cn", "description", "member", "uniqueMember", "memberUid"}, nil)
 	groups, err := l.SearchWithPaging(gr, 500)
-	if err != nil && groups == nil {
-		return res, fmt.Errorf("ldap: reading groups: %w", err)
+	if err := searchErr("groups", c.groupBase, err, d); err != nil {
+		return res, err
 	}
 	for _, e := range groups.Entries {
 		n := len(e.GetAttributeValues("member")) + len(e.GetAttributeValues("uniqueMember")) + len(e.GetAttributeValues("memberUid"))
@@ -399,4 +402,35 @@ func checkHost(hostport string) error {
 		return fmt.Errorf("ldap: %q looks like an IP address but isn't a valid one; check for a typo", host)
 	}
 	return nil
+}
+
+// withSub puts a container in front of the base DN ("cn=users,cn=accounts" + "dc=a" → ...), or
+// returns the base DN when the directory has no such container.
+func withSub(sub, base string) string {
+	if sub == "" {
+		return base
+	}
+	return sub + "," + base
+}
+
+// searchErr turns a failed search into an error that says where NCC looked. SearchWithPaging
+// always returns a result, even with an error, so the error must be checked on its own: a
+// refused search (access denied, no such container) otherwise looks like an empty directory.
+// A size limit cut-off keeps what arrived and marks the read as truncated.
+func searchErr(what, base string, err error, d *identity.Directory) error {
+	if err == nil {
+		return nil
+	}
+	if goldap.IsErrorWithCode(err, goldap.LDAPResultSizeLimitExceeded) {
+		d.Truncated = true
+		return nil
+	}
+	hint := ""
+	switch {
+	case goldap.IsErrorWithCode(err, goldap.LDAPResultInsufficientAccessRights):
+		hint = ": this account may not read " + what + " there; give it read access, or use a different account"
+	case goldap.IsErrorWithCode(err, goldap.LDAPResultNoSuchObject):
+		hint = ": that container doesn't exist; set the " + what + " container in the connection"
+	}
+	return fmt.Errorf("ldap: reading %s under %q failed%s (%w)", what, base, hint, err)
 }
