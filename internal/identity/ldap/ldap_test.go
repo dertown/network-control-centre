@@ -59,3 +59,38 @@ func TestConfigDefaults(t *testing.T) {
 		t.Fatal("missing base DN accepted")
 	}
 }
+
+func TestDomainToDN(t *testing.T) {
+	for in, want := range map[string]string{"izanami.org": "dc=izanami,dc=org", "dc=a,dc=b": "dc=a,dc=b", "": "", "ou=x,dc=a": "ou=x,dc=a"} {
+		if got := DomainToDN(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+func TestExpandBind(t *testing.T) {
+	base := "dc=izanami,dc=org"
+	for _, c := range [][3]string{
+		{"freeipa", "svc_ncc", "uid=svc_ncc,cn=users,cn=accounts,dc=izanami,dc=org"},
+		{"freeipa", "uid=x,cn=sysaccounts,cn=etc," + base, "uid=x,cn=sysaccounts,cn=etc," + base},
+		{"ad", "svc", "svc@izanami.org"},
+		{"ad", "svc@corp.com", "svc@corp.com"},
+		{"ad", `CORP\svc`, `CORP\svc`},
+		{"openldap", "admin", "admin"},
+	} {
+		if got := ExpandBind(c[0], c[1], base); got != c[2] {
+			t.Errorf("%v: %q", c, got)
+		}
+	}
+}
+
+func TestCheckHost(t *testing.T) {
+	if err := checkHost("192.1686.1.79:636"); err == nil {
+		t.Fatal("typo accepted")
+	}
+	for _, ok := range []string{"192.168.1.79:636", "ipa.example.com", "[::1]:636"} {
+		if err := checkHost(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+}
