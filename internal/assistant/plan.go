@@ -29,6 +29,11 @@ const (
 	StepFirewallPolicy = "firewall_policy"
 	// StepNetworkZone puts a network in a firewall zone (for example the DMZ network in Dmz).
 	StepNetworkZone = "network_zone"
+	// StepDHCPDNS makes a router network hand out the internal DNS server first (a DNS check fix).
+	StepDHCPDNS = "dhcp_dns"
+	// StepDNSForwarders makes the internal resolver forward internet queries to the ISP's DNS
+	// servers (a DNS check fix).
+	StepDNSForwarders = "dns_forwarders"
 )
 
 // (StepFirewallChange and StepDeleteNetwork are in firewall_change.go.)
@@ -102,6 +107,9 @@ type Step struct {
 	Change  *FirewallChange `json:"change,omitempty"`
 	Request *fwplan.Request `json:"request,omitempty"`
 	Changes []fwplan.Change `json:"changes,omitempty"`
+
+	// Servers are what a dhcp_dns or dns_forwarders step sets.
+	Servers []string `json:"servers,omitempty"`
 
 	Warnings []string `json:"warnings"`
 	// Problem says why the step cannot be applied as it is; such steps can't be picked.
@@ -765,6 +773,8 @@ func Check(p *Picture, a Answer) ([]Step, []string) {
 			default:
 				checkFirewallChange(r, *as.Change, &st)
 			}
+		case StepDHCPDNS, StepDNSForwarders:
+			checkDNSFix(p, as, &st)
 		case StepFirewallPolicy:
 			r := p.router(as.RouterID)
 			if r == nil && as.RouterID == 0 && len(p.Routers) == 1 {
@@ -931,6 +941,56 @@ func zoneName(fw *inventory.Firewall, id string) string {
 	return id
 }
 
+// checkDNSFix fills in a dhcp_dns or dns_forwarders step from the DNS check's findings: the
+// step must match a problem NCC can fix, and what it sets is what the check proposes (never
+// what the model wrote).
+func checkDNSFix(p *Picture, as AnswerStep, st *Step) {
+	var fix *DNSFix
+	for i := range p.DNSFixes {
+		f := &p.DNSFixes[i]
+		if f.Kind != as.Kind {
+			continue
+		}
+		if as.Kind == StepDHCPDNS && (f.RouterID == as.RouterID || (as.RouterID == 0 && len(p.Routers) == 1)) &&
+			(strings.EqualFold(f.NetworkName, strings.TrimSpace(as.Network)) || f.Network == strings.TrimSpace(as.Network)) {
+			fix = f
+		}
+		if as.Kind == StepDNSForwarders && (f.DNSServerID == as.DNSServerID || (as.DNSServerID == 0 && len(p.DNS) == 1)) {
+			fix = f
+		}
+	}
+	st.Recommended = true
+	if as.Recommended != nil {
+		st.Recommended = *as.Recommended
+	}
+	if fix == nil {
+		st.Problem = "the DNS check reports nothing of this kind that NCC can fix"
+		st.Recommended = false
+		if as.Kind == StepDHCPDNS {
+			st.Title = "Hand out the internal DNS server on " + as.Network
+		} else {
+			st.Title = "Forward internet queries to the ISP's DNS servers"
+		}
+		return
+	}
+	st.Servers = fix.Servers
+	if as.Kind == StepDHCPDNS {
+		st.RouterID, st.NetworkID, st.NetworkName = fix.RouterID, fix.Network, fix.NetworkName
+		if r := p.router(fix.RouterID); r != nil {
+			st.RouterName = r.Name
+		}
+		st.Title = "Hand out " + strings.Join(fix.Servers, ", ") + " as the DNS servers on " + fix.NetworkName
+		st.Warnings = append(st.Warnings, "Now: "+fix.Now+". Devices pick the new DNS servers up when their DHCP lease renews.")
+		return
+	}
+	st.DNSServerID, st.DNSServer = fix.DNSServerID, fix.DNSServer
+	st.Title = "Make " + fix.DNSServer + " forward internet queries to " + strings.Join(fix.Servers, ", ")
+	st.Warnings = append(st.Warnings, "Now: "+fix.Now+". NCC edits the Recursor's forward-zones-recurse over SSH, keeps a backup and restarts it; the old file is put back if it doesn't start.")
+	if !fix.SSHSaved {
+		st.Problem = "NCC has no saved SSH login for " + fix.DNSServer + ": press Fix on the DNS check page once and tick “remember the login”, then deploy this step"
+	}
+}
+
 // zoneKnown reports whether any DNS server in the picture already has this zone.
 func zoneKnown(p *Picture, z string) bool {
 	for _, s := range p.DNS {
@@ -975,6 +1035,9 @@ const planRules = `Rules:
     route_*: network (CIDR such as 10.20.0.0/16), route_type ("nexthop" or "blackhole"), next_hop (gateway address), distance (1-255), enabled.
   {"kind":"delete_network","router_id":N,"network":"<existing network name>","why":"..."}
   delete_network deletes a VLAN. It cannot delete the default untagged network, WAN or VPN, or a network a Wi-Fi network uses; move clients off it first with an earlier move_clients step, and mark it "recommended":false.
+  {"kind":"dhcp_dns","router_id":N,"network":"<network name>","why":"..."}
+  {"kind":"dns_forwarders","dns_server_id":N,"why":"..."}
+  dhcp_dns and dns_forwarders fix problems the DNS check found; they are listed in NETWORK dns_fixes with what each will set ("will_set"), and a step is only allowed when it matches one entry (same router and network, or same DNS server). dhcp_dns makes that router network hand out the internal DNS server first (a device that bypasses the internal DNS server cannot resolve internal names); dns_forwarders makes the internal PowerDNS Recursor forward internet queries to the ISP's servers instead of other public ones (it edits the Recursor over SSH, so it needs "ssh_login_saved"). Propose them whenever dns_fixes has an entry and the goal is about DNS or names not resolving, or the goal is general; never write the addresses yourself, NCC fills them in.
   Deleting things (port forwards, rules' protection, objects, routes, networks) and opening ports to "any" are risky: explain in "why" and mark them "recommended":false.
   Any step may add "recommended":false when the person should think before picking it.
 - VLAN IDs and subnets must not clash with existing networks. Use private /24 subnets.

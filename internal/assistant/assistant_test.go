@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,6 +237,16 @@ func (f *fakeEnv) ApplyFirewall(_ context.Context, _ int64, req fwplan.Request) 
 		return "", errors.New("console said no")
 	}
 	return "done", nil
+}
+
+func (f *fakeEnv) SetDHCPDNS(_ context.Context, _ int64, networkID string, servers []string) (string, error) {
+	f.calls = append(f.calls, "dhcpdns "+networkID+" "+strings.Join(servers, ","))
+	return "ok", nil
+}
+
+func (f *fakeEnv) SetForwarders(_ context.Context, serverID int64) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("forwarders %d", serverID))
+	return "ok", nil
 }
 
 func (f *fakeEnv) DeleteNetwork(_ context.Context, _ int64, networkID string) error {
@@ -472,5 +483,36 @@ func TestPictureIncludesFirewallRules(t *testing.T) {
 	fw := p.Routers[0].Firewall
 	if fw == nil || len(fw.Rules) != 1 || fw.Rules[0].From != "IoT Any" || fw.Rules[0].To != "Internal Any" || len(fw.Zones) != 1 {
 		t.Fatalf("firewall not in picture: %+v", fw)
+	}
+}
+
+func TestDNSFixSteps(t *testing.T) {
+	p := &Picture{Routers: []Router{{ID: 1, Name: "udr"}}, DNS: []DNSServer{{ID: 7, Name: "powerdns"}}, DNSFixes: []DNSFix{
+		{Kind: StepDHCPDNS, RouterID: 1, Network: "n1", NetworkName: "Inazmai", Now: "the router itself", Servers: []string{"192.168.1.70"}},
+		{Kind: StepDNSForwarders, DNSServerID: 7, DNSServer: "powerdns", Now: "76.76.10.155, 9.9.9.9", Servers: []string{"76.76.10.155"}},
+	}}
+	steps, _ := Check(p, Answer{Steps: []AnswerStep{
+		{Kind: StepDHCPDNS, RouterID: 1, Network: "inazmai", Why: "x"},
+		{Kind: StepDNSForwarders, DNSServerID: 7, Why: "y"},
+		{Kind: StepDHCPDNS, RouterID: 1, Network: "Other"},
+	}})
+	if len(steps) != 3 {
+		t.Fatalf("steps: %+v", steps)
+	}
+	if steps[0].Problem != "" || steps[0].NetworkID != "n1" || strings.Join(steps[0].Servers, ",") != "192.168.1.70" {
+		t.Fatalf("dhcp step: %+v", steps[0])
+	}
+	if steps[1].Servers[0] != "76.76.10.155" || steps[1].Problem == "" {
+		t.Fatalf("forwarders step needs a saved login: %+v", steps[1])
+	}
+	if steps[2].Problem == "" {
+		t.Fatalf("a step the DNS check doesn't report must be refused: %+v", steps[2])
+	}
+	env := &fakeEnv{}
+	steps[1].Problem = ""
+	pl := &Plan{Steps: steps[:2]}
+	Deploy(context.Background(), env, pl, map[string]bool{steps[0].ID: true, steps[1].ID: true}, nil)
+	if pl.Status != PlanDeployed || strings.Join(env.calls, "|") != "dhcpdns n1 192.168.1.70|forwarders 7" {
+		t.Fatalf("status %s calls %v", pl.Status, env.calls)
 	}
 }

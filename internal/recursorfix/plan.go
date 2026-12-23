@@ -38,6 +38,9 @@ const (
 	// server moves to 127.0.0.1:<AuthPort>, the Recursor sends the internal zones to it and
 	// everything else to the ISP, and its API is turned on.
 	ModeResolver = "resolver"
+	// ModeForwarders changes only where the Recursor sends internet queries ("." in
+	// forward-zones-recurse), for example to the ISP's servers.
+	ModeForwarders = "forwarders"
 )
 
 // Facts are what NCC found on the server.
@@ -126,6 +129,9 @@ type Options struct {
 	ISP []string
 	// AuthPort is where the authoritative server moves to (default 5300).
 	AuthPort string
+	// Forwarders, when set (and MakeResolver is not), make the plan change only the Recursor's
+	// forwarders for "." to these addresses; nothing else on the server is touched.
+	Forwarders []string
 	// Now stamps backups and comments (time.Now when zero).
 	Now time.Time
 	// Key, when set, is used as the api-key instead of a random one (tests).
@@ -260,6 +266,9 @@ func Inspect(ctx context.Context, c Conn, o Options) (*Plan, error) {
 		f.Current[k] = v
 	}
 
+	if len(o.Forwarders) > 0 && !o.MakeResolver {
+		return planForwarders(ctx, c, p, o, cur, raw, listen)
+	}
 	w := desired(cur, listen, o)
 	p.key, p.NewKey = w.key, w.newKey
 	if w.newKey && cur.values["api-key"] != "" {
@@ -1218,3 +1227,61 @@ func nonEmpty(a, b string) string {
 
 // shQuote quotes a string for a POSIX shell.
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// planForwarders plans the smallest change that makes the Recursor forward internet queries
+// ("." in forward-zones-recurse) to o.Forwarders: the setting is edited (other forward zones
+// are kept), the file is checked, and the Recursor restarted; the old file comes back if it
+// doesn't start. Nothing is planned when it already forwards there.
+func planForwarders(ctx context.Context, c Conn, p *Plan, o Options, cur settings, raw []byte, listen []listener) (*Plan, error) {
+	f := &p.Facts
+	p.Mode = ModeForwarders
+	fr := parseForwardZones(cur.values["forward-zones-recurse"])
+	if strings.Join(fr["."], ";") == strings.Join(o.Forwarders, ";") {
+		p.Warnings = append(p.Warnings, "The Recursor already forwards internet queries to "+strings.Join(o.Forwarders, ", ")+"; nothing to change.")
+		return p, nil
+	}
+	fr["."] = o.Forwarders
+	vals := []kv{{"forward-zones-recurse", formatForwardZones(fr)}}
+	var content []byte
+	var diff []string
+	var err error
+	if f.Style == "yaml" {
+		content, diff, err = editYAML(raw, vals)
+		if err != nil {
+			return nil, fmt.Errorf("editing %s: %w", f.ConfigFile, err)
+		}
+	} else {
+		content, diff = editConf(raw, vals, o.Now, "PowerDNS Recursor forwarders set by Network Control Centre")
+	}
+	if string(content) == string(raw) {
+		p.Warnings = append(p.Warnings, "The settings in "+f.ConfigFile+" already say this; nothing to change.")
+		return p, nil
+	}
+	stamp := o.Now.UTC().Format("20060102T150405Z")
+	recUnit := nonEmpty(f.Unit, "pdns-recursor")
+	bak := f.ConfigFile + ".ncc-bak-" + stamp
+	title := "Forward internet queries to " + strings.Join(o.Forwarders, ", ")
+	p.Steps = append(p.Steps,
+		Step{Title: "Back up " + path.Base(f.ConfigFile), Command: "cp -p " + shQuote(f.ConfigFile) + " " + shQuote(bak)},
+		Step{Title: title, File: f.ConfigFile, Diff: diff, Note: "The existing line is commented out, not deleted. Other forward zones are kept."})
+	p.actions = append(p.actions,
+		action{title: "Back up " + path.Base(f.ConfigFile), cmd: "cp -p " + shQuote(f.ConfigFile) + " " + shQuote(bak)},
+		action{title: title, file: f.ConfigFile, content: content, change: true})
+	p.rollback = append(p.rollback, "cp -p "+shQuote(bak)+" "+shQuote(f.ConfigFile))
+	if check := configCheck(*f); check != "" {
+		p.Steps = append(p.Steps, Step{Title: "Check the new configuration is valid", Command: check,
+			Note: "Nothing is restarted if the Recursor rejects it; the old file is put back."})
+		p.actions = append(p.actions, action{title: "Check the new configuration is valid", cmd: check})
+	}
+	if f.Style == "conf" {
+		p.addIncludeFixes(ctx, c, cur.includeDir, f.ConfigFile, []string{"forward-zones-recurse"}, stamp)
+	}
+	start := "systemctl restart " + shQuote(recUnit)
+	p.Steps = append(p.Steps,
+		Step{Title: "Restart the Recursor", Command: start, Note: "If it doesn't come back up, NCC puts the old file back and restarts it."},
+		Step{Title: "Check it's running", Command: "systemctl is-active " + shQuote(recUnit)})
+	p.actions = append(p.actions, action{title: "Restart the Recursor", cmd: start, change: true},
+		action{title: "Check the Recursor is running", verify: "running:" + recUnit})
+	p.rollback = append(p.rollback, "systemctl restart "+shQuote(recUnit))
+	return p, nil
+}

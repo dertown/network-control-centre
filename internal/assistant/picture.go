@@ -32,6 +32,27 @@ type Picture struct {
 	Storage      []StorageView  `json:"storage"`
 	Certificates []CertView     `json:"certificates"`
 	Events       []EventView    `json:"recent_network_events"`
+	// DNSFixes are the problems the DNS check found that NCC can fix itself with a dhcp_dns or
+	// dns_forwarders step.
+	DNSFixes []DNSFix `json:"dns_fixes"`
+}
+
+// DNSFix is one DNS check finding NCC can fix.
+type DNSFix struct {
+	// Kind is StepDHCPDNS or StepDNSForwarders.
+	Kind     string `json:"kind"`
+	RouterID int64  `json:"router_id,omitempty"`
+	// Network is the router network's id and NetworkName its name (dhcp_dns).
+	Network     string `json:"-"`
+	NetworkName string `json:"network,omitempty"`
+	DNSServerID int64  `json:"dns_server_id,omitempty"`
+	DNSServer   string `json:"dns_server,omitempty"`
+	Problem     string `json:"problem"`
+	Now         string `json:"now"`
+	// Servers are what the fix sets: the DNS servers DHCP hands out, or the Recursor's forwarders.
+	Servers []string `json:"will_set"`
+	// SSHSaved says (dns_forwarders) whether NCC has a saved SSH login to the DNS server.
+	SSHSaved bool `json:"ssh_login_saved,omitempty"`
 }
 
 // Router is one router or controller and everything on it.
@@ -346,11 +367,12 @@ type Inputs struct {
 	Storage     []StorageSource
 	Certs       []pki.Cert
 	Events      []siem.Event
+	DNSFixes    []DNSFix
 }
 
 // BuildPicture puts NCC's reads together into one Picture.
 func BuildPicture(in Inputs) *Picture {
-	p := &Picture{Routers: []Router{}, DNS: []DNSServer{}}
+	p := &Picture{Routers: []Router{}, DNS: []DNSServer{}, DNSFixes: append([]DNSFix{}, in.DNSFixes...)}
 	inv := map[string]*iot.Device{}
 	for i := range in.IoT {
 		inv[in.IoT[i].MAC] = &in.IoT[i]

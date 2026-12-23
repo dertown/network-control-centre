@@ -893,6 +893,62 @@ func (d Driver) SetNetworkDomain(ctx context.Context, t drivers.Target, creds va
 	})
 }
 
+var _ drivers.NetworkDNSSetter = Driver{}
+
+// SetNetworkDNS implements drivers.NetworkDNSSetter: DHCP Service Management → DNS Server set
+// to manual with these servers. UniFi wants the whole network object back, so the current one
+// is read, the dhcpd_dns_* fields changed and the object sent back, then read again to check.
+func (d Driver) SetNetworkDNS(ctx context.Context, t drivers.Target, creds vault.Secret, networkID string, servers []string) error {
+	if len(servers) > 4 {
+		return errors.New("a network can hand out at most four DNS servers")
+	}
+	for _, s := range servers {
+		if _, err := netip.ParseAddr(s); err != nil {
+			return fmt.Errorf("%q is not an IP address (UniFi takes addresses only, no port)", s)
+		}
+	}
+	return d.writeSession(ctx, t, creds, func(c *client) error {
+		nets, err := getList[map[string]any](ctx, c, "rest/networkconf")
+		if err != nil {
+			return err
+		}
+		for _, n := range nets {
+			if id, _ := n["_id"].(string); id != networkID {
+				continue
+			}
+			if p, _ := n["purpose"].(string); p == "wan" || strings.Contains(p, "vpn") || p == "vlan-only" {
+				return fmt.Errorf("unifi: %v is a %s network, which has no DHCP DNS setting", n["name"], p)
+			}
+			n["dhcpd_dns_enabled"] = len(servers) > 0
+			for i := 1; i <= 4; i++ {
+				key := fmt.Sprintf("dhcpd_dns_%d", i)
+				if i <= len(servers) {
+					n[key] = servers[i-1]
+				} else {
+					n[key] = ""
+				}
+			}
+			if _, err := write[rawNetwork](ctx, c, http.MethodPut, "rest/networkconf/"+url.PathEscape(networkID), n); err != nil {
+				return err
+			}
+			back, err := getList[rawNetwork](ctx, c, "rest/networkconf")
+			if err != nil {
+				return err
+			}
+			for _, b := range back {
+				if b.ID == networkID {
+					got := networkDNS(b, nil)
+					if got == nil || strings.Join(got.Servers, ",") != strings.Join(servers, ",") {
+						return errors.New("the controller accepted the change but did not keep the DNS servers; set them in UniFi under DHCP Service Management")
+					}
+				}
+			}
+			return nil
+		}
+		return fmt.Errorf("unifi: %s", friendlyMsg("api.err.NetworkNotFound"))
+	})
+}
+
 // SetFixedIP implements drivers.FixedIPSetter: UniFi's "Fixed IP Address" on a client, which
 // is what the console shows as a DHCP reservation.
 func (d Driver) SetFixedIP(ctx context.Context, t drivers.Target, creds vault.Secret, mac, ip, networkID, name string) error {

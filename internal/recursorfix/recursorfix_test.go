@@ -455,3 +455,53 @@ func TestCheckYAMLRejectsDuplicates(t *testing.T) {
 		t.Fatal("editYAML must refuse a section it can't merge into")
 	}
 }
+
+func TestForwardersOnlyChangesTheForwarders(t *testing.T) {
+	conf := "local-address=0.0.0.0\nforward-zones-recurse=.=9.9.9.9;76.76.10.155, lab.lan=10.0.0.5\nwebserver=no\n"
+	srv := &fakeServer{facts: facts(ssRec53), files: map[string]string{"/etc/powerdns/recursor.conf": conf}}
+	o := opts()
+	o.Forwarders = []string{"76.76.10.155"}
+	p, err := Inspect(context.Background(), srv, o)
+	if err != nil || p.Blocked != "" || p.Mode != ModeForwarders || p.URL != "" {
+		t.Fatalf("inspect: %v %+v", err, p)
+	}
+	if r := Apply(context.Background(), srv, p, okChecks()); !r.OK {
+		t.Fatalf("apply: %+v", r)
+	}
+	got := srv.files["/etc/powerdns/recursor.conf"]
+	if !strings.Contains(got, "forward-zones-recurse=.=76.76.10.155, lab.lan=10.0.0.5\n") || !strings.Contains(got, "webserver=no\n") || strings.Contains(got, "webserver=yes") {
+		t.Fatalf("new file:\n%s", got)
+	}
+	if !strings.Contains(strings.Join(srv.ran, "\n"), "systemctl restart 'pdns-recursor.service'") {
+		t.Fatalf("no restart: %v", srv.ran)
+	}
+}
+
+func TestForwardersAlreadySetIsANoOp(t *testing.T) {
+	srv := &fakeServer{facts: facts(ssRec53), files: map[string]string{"/etc/powerdns/recursor.conf": "forward-zones-recurse=.=76.76.10.155\n"}}
+	o := opts()
+	o.Forwarders = []string{"76.76.10.155"}
+	p, err := Inspect(context.Background(), srv, o)
+	if err != nil || len(p.Steps) != 0 || len(p.Warnings) == 0 {
+		t.Fatalf("plan: %v %+v", err, p)
+	}
+}
+
+func TestForwardersYAML(t *testing.T) {
+	yml := "recursor:\n  forward_zones_recurse:\n    - zone: .\n      forwarders: [9.9.9.9]\n"
+	srv := &fakeServer{facts: facts(ssRec53, "@files\n/etc/powerdns/recursor.conf\n=>@files\n/etc/powerdns/recursor.yml\n"),
+		files: map[string]string{"/etc/powerdns/recursor.yml": yml}}
+	o := opts()
+	o.Forwarders = []string{"76.76.10.155"}
+	p, err := Inspect(context.Background(), srv, o)
+	if err != nil || p.Blocked != "" {
+		t.Fatalf("inspect: %v %+v", err, p)
+	}
+	if r := Apply(context.Background(), srv, p, okChecks()); !r.OK {
+		t.Fatalf("apply: %+v", r)
+	}
+	got := srv.files["/etc/powerdns/recursor.yml"]
+	if !strings.Contains(got, "76.76.10.155") || strings.Contains(got, "9.9.9.9") {
+		t.Fatalf("yml:\n%s", got)
+	}
+}

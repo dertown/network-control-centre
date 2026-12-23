@@ -12,6 +12,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/assistant"
 	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/dns"
+	"github.com/dertown/network-control-centre/internal/dnscheck"
 	"github.com/dertown/network-control-centre/internal/dnszones"
 	"github.com/dertown/network-control-centre/internal/drivers"
 	"github.com/dertown/network-control-centre/internal/fwplan"
@@ -350,7 +351,7 @@ func (s *Server) picture(ctx context.Context) (*assistant.Picture, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := assistant.Inputs{}
+	in := assistant.Inputs{DNSFixes: s.dnsFixes(ctx)}
 	for _, t := range ts {
 		if !t.Enabled {
 			continue
@@ -1158,6 +1159,48 @@ func (e *aiEnv) ApplyFirewall(ctx context.Context, routerID int64, req fwplan.Re
 		return "", err
 	}
 	return plan.Summary, nil
+}
+
+// SetDHCPDNS makes a router network hand out the DNS servers the DNS check proposes, with the
+// DNS page's Fix button's code (a fresh read first, audited).
+func (e *aiEnv) SetDHCPDNS(ctx context.Context, routerID int64, networkID string, expect []string) (string, error) {
+	return e.s.applyDHCPDNS(ctx, e.actor, "assistant", routerID, networkID, expect)
+}
+
+// SetForwarders makes a Recursor forward internet queries to the ISP's DNS servers over SSH.
+func (e *aiEnv) SetForwarders(ctx context.Context, serverID int64) (string, error) {
+	return e.s.applyForwarders(ctx, e.actor, "assistant", serverID)
+}
+
+// dnsFixes lists the DNS check findings NCC can fix, for the assistant to propose.
+func (s *Server) dnsFixes(ctx context.Context) []assistant.DNSFix {
+	rep, err := core.DNSChain(ctx, s.Store.DB, s.Targets)
+	if err != nil {
+		return nil
+	}
+	var out []assistant.DNSFix
+	for _, c := range rep.Checks {
+		switch c.Action {
+		case dnscheck.ActionDHCPDNS:
+			name := c.Subject
+			if _, n, ok := strings.Cut(c.Subject, " · "); ok {
+				name = n
+			}
+			out = append(out, assistant.DNSFix{Kind: assistant.StepDHCPDNS, RouterID: c.Target, Network: c.Network, NetworkName: name,
+				Problem: c.Title, Now: c.Actual, Servers: c.Servers})
+		case dnscheck.ActionForwarders:
+			f := assistant.DNSFix{Kind: assistant.StepDNSForwarders, DNSServerID: c.Target, DNSServer: c.Subject,
+				Problem: c.Title, Now: c.Actual, Servers: c.Servers}
+			if t, err := s.Targets.Get(ctx, c.Target); err == nil {
+				if creds, err := s.Vault.Get(ctx, t.SecretPath); err == nil {
+					sv := savedSSH(t, creds, nil)
+					f.SSHSaved = t.Options[optSSHHost] != "" && t.Options[optSSHHostKey] != "" && (sv.HasPassword || sv.HasKey)
+				}
+			}
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // DeleteNetwork deletes a network after checking a fresh read, with the VLANs page's rules.
