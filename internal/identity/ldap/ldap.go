@@ -76,10 +76,10 @@ func init() {
 	}
 	vs := []catalog.Vendor{
 		entry("ad", "Microsoft Active Directory", 10, "Domain users and groups from a domain controller over LDAPS.",
-			"Create a read-only account in the domain (a normal domain user is enough) and give NCC a domain controller's name. Sign in with the user principal name (svc-ncc@corp.example.com) or the full DN. LDAPS needs a certificate on the domain controller; pin it on first use if it is from your own CA.",
+			"Create a read-only account in the domain (a normal domain user is enough) and give NCC a domain controller's name. Sign in with the user principal name (svc-ncc@corp.example.com), the full DN, or just the user name (NCC adds the domain). The base DN can be the plain domain, corp.example.com. LDAPS needs a certificate on the domain controller; pin it on first use if it is from your own CA.",
 			"active-directory", "dc1.corp.example.com", "DC=corp,DC=example,DC=com", "svc-ncc@corp.example.com"),
 		entry("freeipa", "FreeIPA / Red Hat IdM", 20, "FreeIPA users and groups over LDAPS.",
-			"Create a read-only system account in FreeIPA (a service entry under cn=sysaccounts,cn=etc) and give NCC the IPA server's name. The base DN is your domain written as DC=...: ipa.example.com is DC=example,DC=com.",
+			"Create a read-only system account in FreeIPA (a service entry under cn=sysaccounts,cn=etc) and give NCC the IPA server's name. The base DN is your domain: example.com (NCC writes it as dc=example,dc=com). The bind account can be just the user name, which NCC expands to uid=<name>,cn=users,cn=accounts,<base DN>, or a full DN such as a system account under cn=sysaccounts,cn=etc.",
 			"freeipa", "ipa.example.com", "dc=example,dc=com", "uid=ncc,cn=sysaccounts,cn=etc,dc=example,dc=com"),
 		entry("openldap", "OpenLDAP / other LDAP", 30, "OpenLDAP, 389 Directory Server, Samba AD and any LDAP v3 server.",
 			"Give NCC a read-only bind account. If your directory uses other object classes than inetOrgPerson and groupOfNames, change the filters.",
@@ -136,12 +136,6 @@ func newConfig(t identity.Target, creds map[string]string) (*config, error) {
 	if c.groupFilter == "" {
 		c.groupFilter = fl.groupFilter
 	}
-	if c.userBase == "" {
-		c.userBase = c.baseDN
-	}
-	if c.groupBase == "" {
-		c.groupBase = c.baseDN
-	}
 	addr := strings.TrimSpace(t.Address)
 	for _, p := range []string{"ldaps://", "ldap://"} {
 		if strings.HasPrefix(addr, p) {
@@ -162,13 +156,24 @@ func newConfig(t identity.Target, creds map[string]string) (*config, error) {
 		}
 		addr = net.JoinHostPort(strings.Trim(addr, "[]"), port)
 	}
+	if err := checkHost(addr); err != nil {
+		return nil, err
+	}
 	c.host = addr
 	if c.baseDN == "" {
 		return nil, errors.New("ldap: set the base DN")
 	}
+	c.baseDN, c.userBase, c.groupBase = DomainToDN(c.baseDN), DomainToDN(c.userBase), DomainToDN(c.groupBase)
+	if c.userBase == "" {
+		c.userBase = c.baseDN
+	}
+	if c.groupBase == "" {
+		c.groupBase = c.baseDN
+	}
 	if c.bindUser == "" || c.bindPass == "" {
 		return nil, errors.New("ldap: the bind account and password are not saved")
 	}
+	c.bindUser = ExpandBind(flavor, c.bindUser, c.baseDN)
 	return c, nil
 }
 
@@ -198,7 +203,7 @@ func (c *config) connect() (*goldap.Conn, *netutil.Pinner, error) {
 	if err := l.Bind(c.bindUser, c.bindPass); err != nil {
 		l.Close()
 		if goldap.IsErrorWithCode(err, goldap.LDAPResultInvalidCredentials) {
-			return nil, pinner, errors.New("ldap: the directory refused the bind account or password")
+			return nil, pinner, fmt.Errorf("ldap: the directory refused the bind account %q or its password%s", c.bindUser, bindHelp(c.flavor))
 		}
 		return nil, pinner, fmt.Errorf("ldap: sign-in failed: %w", err)
 	}
@@ -317,4 +322,81 @@ func enabled(e *goldap.Entry) bool {
 		return false
 	}
 	return e.GetAttributeValue("pwdAccountLockedTime") == ""
+}
+
+// DomainToDN turns a plain domain such as izanami.org into dc=izanami,dc=org. Anything that
+// already looks like a DN (it has an "=") is returned as typed.
+func DomainToDN(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.Contains(s, "=") || !strings.Contains(s, ".") {
+		return s
+	}
+	var parts []string
+	for _, p := range strings.Split(strings.Trim(s, "."), ".") {
+		parts = append(parts, "dc="+p)
+	}
+	return strings.Join(parts, ",")
+}
+
+// domainOf returns the DNS domain of a base DN's dc= parts ("dc=a,dc=b" → "a.b").
+func domainOf(baseDN string) string {
+	var parts []string
+	for _, p := range strings.Split(baseDN, ",") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(p), "="); ok && strings.EqualFold(k, "dc") {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+// ExpandBind completes a bare user name into what the directory expects: FreeIPA wants
+// uid=name,cn=users,cn=accounts,<base DN>, Active Directory accepts name@domain. A DN, a
+// user principal name or a DOMAIN\name is left alone, and so is a bare name for the other
+// directories, whose layout NCC can't guess.
+func ExpandBind(flavor, user, baseDN string) string {
+	if strings.ContainsAny(user, "=@\\") {
+		return user
+	}
+	switch flavor {
+	case "freeipa":
+		return "uid=" + user + ",cn=users,cn=accounts," + baseDN
+	case "ad":
+		if d := domainOf(baseDN); d != "" {
+			return user + "@" + d
+		}
+	}
+	return user
+}
+
+// bindHelp says what a refused bind usually means for each directory.
+func bindHelp(flavor string) string {
+	switch flavor {
+	case "freeipa":
+		return " (FreeIPA: use uid=<user>,cn=users,cn=accounts,<base DN>, or just the user name; the account's password must not be a one-time password that still needs changing)"
+	case "ad":
+		return " (Active Directory: use user@domain or the full DN)"
+	}
+	return " (use the account's full DN)"
+}
+
+// checkHost rejects an address that looks like an IP address but isn't one (192.1686.1.79),
+// which would otherwise be looked up as a host name.
+func checkHost(hostport string) error {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = hostport
+	}
+	if host == "" {
+		return errors.New("ldap: give the server's name or address")
+	}
+	numeric := true
+	for _, r := range host {
+		if !(r >= '0' && r <= '9') && r != '.' {
+			numeric = false
+		}
+	}
+	if numeric && net.ParseIP(host) == nil {
+		return fmt.Errorf("ldap: %q looks like an IP address but isn't a valid one; check for a typo", host)
+	}
+	return nil
 }
