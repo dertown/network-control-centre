@@ -27,7 +27,8 @@ func (s *Server) getSetup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"needs_admin": n == 0, "vault": s.Vault.Status(r.Context())})
+	choices, directory := s.ssoLogin(r.Context())
+	writeJSON(w, 200, map[string]any{"needs_admin": n == 0, "vault": s.Vault.Status(r.Context()), "sso": choices, "directory_login": directory})
 }
 
 // postSetup creates the first admin (and initialises the local vault). Only works on an empty install.
@@ -81,7 +82,26 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	u, err := s.Auth.Authenticate(r.Context(), in.Username, in.Password, in.Code)
+	// NCC's own accounts are checked first and alone, so they work whatever the directories do;
+	// any other name goes to the directories that let their people sign in
+	var u *auth.User
+	var err error
+	via := ""
+	if local, _ := s.Auth.IsLocal(r.Context(), in.Username); !local {
+		u, via, err = s.directoryLogin(r.Context(), in.Username, in.Password)
+		if errors.Is(err, errNoRole) {
+			_ = s.Audit.Record(r.Context(), in.Username, "login.denied", "ncc", map[string]string{"ip": clientIP(r), "via": via})
+			writeErr(w, 403, err.Error())
+			return
+		}
+		if errors.Is(err, auth.ErrNameTaken) {
+			writeErr(w, 409, "an account with your name already exists in NCC from another directory; ask an admin")
+			return
+		}
+	}
+	if u == nil && err == nil {
+		u, err = s.Auth.Authenticate(r.Context(), in.Username, in.Password, in.Code)
+	}
 	if err != nil {
 		_ = s.Audit.Record(r.Context(), in.Username, "login.failed", "ncc", map[string]string{"ip": clientIP(r)})
 		writeErr(w, 401, auth.ErrBadLogin.Error())
@@ -93,7 +113,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setCookie(w, tok, int(s.Auth.SessionTTL/time.Second))
-	_ = s.Audit.Record(r.Context(), u.Username, "login", "ncc", map[string]string{"ip": clientIP(r)})
+	detail := map[string]string{"ip": clientIP(r)}
+	if via != "" {
+		detail["via"] = via
+		detail["role"] = u.Role
+	}
+	_ = s.Audit.Record(r.Context(), u.Username, "login", "ncc", detail)
 	writeJSON(w, 200, map[string]any{"user": u, "csrf": csrf})
 }
 
@@ -116,6 +141,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 // is saved until mfaConfirm proves a code from it works.
 func (s *Server) mfaStart(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
+	if sess.User.Source != auth.SourceLocal {
+		writeErr(w, 400, "your account signs in through a directory; its multi-factor sign-in is managed there")
+		return
+	}
 	secret := auth.NewTOTPSecret()
 	writeJSON(w, 200, map[string]string{"secret": secret, "uri": auth.TOTPURI("NCC", sess.User.Username, secret)})
 }
@@ -198,7 +227,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		_ = s.Audit.Record(r.Context(), sess.User.Username, "password.change.failed", target, map[string]string{"ip": clientIP(r)})
 		writeErr(w, 403, err.Error())
 		return
-	case errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrSamePassword):
+	case errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrSamePassword), errors.Is(err, auth.ErrExternalUser):
 		writeErr(w, 400, err.Error())
 		return
 	case err != nil:
@@ -245,7 +274,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch err := s.Auth.ResetPassword(r.Context(), id, in.Password); {
-	case errors.Is(err, auth.ErrWeakPassword):
+	case errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrExternalUser):
 		writeErr(w, 400, err.Error())
 		return
 	case errors.Is(err, auth.ErrNoUser):

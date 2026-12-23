@@ -1151,3 +1151,6 @@ button.pill.dhcp-ip:hover { border-color: var(--accent); color: var(--accent); }
 .fw-ep-edit { border: 1px solid var(--border, #d0d7de); border-radius: 8px; margin: 10px 0; padding: 8px 12px 12px; }
 .fw-ep-edit legend { font-weight: 600; padding: 0 6px; }
 .fw-form textarea { width: 100%; font-family: var(--mono, monospace); }
+
+.auth-form a.sso-button { display: block; box-sizing: border-box; width: 100%; text-align: center; padding: 10px 14px; margin-top: 10px; border: 1px solid var(--border, #cfd6e4); border-radius: 8px; color: inherit; text-decoration: none; }
+.auth-form a.sso-button:hover { background: rgba(107, 140, 255, 0.1); }

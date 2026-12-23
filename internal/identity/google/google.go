@@ -20,6 +20,7 @@ import (
 
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/identity"
+	"github.com/dertown/network-control-centre/internal/sso"
 )
 
 // Options and secrets.
@@ -36,10 +37,10 @@ func init() {
 			"In the Workspace Admin console (Security → API controls → Domain-wide delegation) authorise the service account's client id for the scopes " +
 			"admin.directory.user.readonly and admin.directory.group.readonly. Enter an administrator's address NCC may act as, and paste the JSON key.",
 		NameDefault: "google-workspace", AddressLabel: "Admin SDK address", AddressDefault: "https://admin.googleapis.com",
-		Fields: []catalog.Field{
+		Fields: append([]catalog.Field{
 			{Key: OptAdmin, Label: "Administrator to act as", Type: catalog.Text, Store: catalog.StoreOption, Required: true, Placeholder: "admin@example.com"},
 			{Key: SecretKey, Label: "Service account JSON key", Type: catalog.Password, Store: catalog.StoreSecret, Required: true},
-		},
+		}, sso.Fields(true, true)...),
 	})
 }
 

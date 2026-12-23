@@ -1,5 +1,5 @@
 // First-run setup (create the admin and the vault passphrase) and the login form with optional TOTP.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, setCSRF } from "../api";
 import { Icon } from "../icons";
 
@@ -64,7 +64,15 @@ export function Setup({ onDone }: { onDone: () => void }) {
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ username: "", password: "", code: "" });
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(() => new URLSearchParams(window.location.search).get("sso_error") ?? "");
+  const [sso, setSSO] = useState<{ id: number; name: string; vendor: string }[]>([]);
+  const [directory, setDirectory] = useState(false);
+  useEffect(() => {
+    if (window.location.search.includes("sso_error")) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    api<{ sso?: { id: number; name: string; vendor: string }[]; directory_login?: boolean }>("GET", "/api/setup")
+      .then((s) => { setSSO(s.sso ?? []); setDirectory(!!s.directory_login); })
+      .catch(() => {});
+  }, []);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
@@ -80,12 +88,15 @@ export function Login({ onDone }: { onDone: () => void }) {
     <AuthFrame>
       <form onSubmit={submit}>
         <h1>Sign in</h1>
-        <p className="muted">Use your NCC account. Ask an admin if you need one.</p>
+        <p className="muted">{directory || sso.length > 0 ? "Use your NCC account or your directory account." : "Use your NCC account. Ask an admin if you need one."}</p>
         <label>Username<input autoFocus value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></label>
         <label>Password<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         <label>Authenticator code (if MFA is on)<input inputMode="numeric" autoComplete="one-time-code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></label>
         {err && <div className="error">{err}</div>}
         <button className="primary">Log in</button>
+        {sso.map((p) => (
+          <a key={p.id} className="button sso-button" href={`/api/sso/${p.id}/start`}>Sign in with {p.name === p.vendor.toLowerCase() ? p.vendor : `${p.name} (${p.vendor})`}</a>
+        ))}
       </form>
     </AuthFrame>
   );

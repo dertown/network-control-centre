@@ -22,6 +22,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/core"
 	"github.com/dertown/network-control-centre/internal/dnslog"
 	"github.com/dertown/network-control-centre/internal/pki"
+	"github.com/dertown/network-control-centre/internal/sso"
 	"github.com/dertown/network-control-centre/internal/store"
 	"github.com/dertown/network-control-centre/internal/vault"
 )
@@ -62,6 +63,7 @@ type Server struct {
 	MetricsToken   string
 
 	limiter *loginLimiter
+	ssoFlow sso.Flow
 	caOnce  sync.Once
 	aiState assistantState
 }
@@ -105,6 +107,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/setup", s.postSetup)
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
+	mux.HandleFunc("GET /api/sso/{id}/start", s.ssoStart)
+	mux.HandleFunc("GET /api/sso/{id}/callback", s.ssoCallback)
 	// the internal CA's root certificates, CRLs and install guide are public by design
 	mux.HandleFunc("GET /pki/ca/{file}", s.pkiFile)
 

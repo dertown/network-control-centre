@@ -18,6 +18,7 @@ import (
 	"github.com/dertown/network-control-centre/internal/catalog"
 	"github.com/dertown/network-control-centre/internal/identity"
 	"github.com/dertown/network-control-centre/internal/netutil"
+	"github.com/dertown/network-control-centre/internal/sso"
 )
 
 // Options and secrets.
@@ -73,6 +74,7 @@ func init() {
 				Section: "Read-only service account", Help: "A read-only account. NCC only searches; it never changes the directory."},
 			{Key: SecretPassword, Label: "Password", Type: catalog.Password, Store: catalog.StoreSecret, Required: true},
 		}
+		fields = append(fields, sso.Fields(false, false)...)
 		return catalog.Vendor{ID: id, Label: label, Order: order, Summary: summary, Help: help, NameDefault: name,
 			AddressKind: catalog.AddressHost, AddressLabel: "Server (host or host:port)", AddressPlaceholder: addr,
 			Preset: map[string]string{OptFlavor: id}, Fields: fields}

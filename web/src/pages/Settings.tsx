@@ -227,11 +227,11 @@ function Users({ me }: { me: User }) {
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
-              <td>{u.username}{u.id === me.id && <span className="muted small"> (you)</span>}</td>
+              <td>{u.username}{u.id === me.id && <span className="muted small"> (you)</span>}{u.source && u.source !== "local" && <span className="pill" title={u.email}> directory</span>}</td>
               <td>{u.role}</td>
-              <td>{u.mfa ? "on" : "off"}</td>
+              <td>{u.source && u.source !== "local" ? <span className="muted small">by directory</span> : u.mfa ? "on" : "off"}</td>
               <td className="actions">
-                {u.id !== me.id && <button className="link" onClick={() => { setResetting(u); setNewPw(""); }}>Reset password</button>}
+                {u.id !== me.id && (!u.source || u.source === "local") && <button className="link" onClick={() => { setResetting(u); setNewPw(""); }}>Reset password</button>}
                 {u.id !== me.id && <button className="link danger" onClick={() => del(u)}>Delete</button>}
               </td>
             </tr>

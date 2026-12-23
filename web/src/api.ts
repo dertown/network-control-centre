@@ -36,7 +36,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   return data as T;
 }
 
-export interface User { id: number; username: string; role: "viewer" | "operator" | "admin"; mfa: boolean }
+/** source is "local" for NCC's own accounts, "target:<id>" for a person who signs in through a directory. */
+export interface User { id: number; username: string; role: "viewer" | "operator" | "admin"; mfa: boolean; source?: string; email?: string }
 export interface VaultStatus { backend: string; initialized: boolean; sealed: boolean; detail?: string }
 export interface Port {
   index: number; name: string; up: boolean; speed_mbps?: number; poe?: boolean; poe_watts?: number; uplink?: boolean;
@@ -99,6 +100,7 @@ export interface IdentitySource {
   id: number; name: string; kind: string; vendor: string; address: string; enabled: boolean; last_poll?: string; last_error?: string;
   info?: string; users: number; disabled: number; groups: number; read_at?: string; truncated?: boolean;
   user_list?: IdentityUser[]; group_list?: IdentityGroup[];
+  signin?: boolean; redirect_uri?: string;
 }
 export interface Catalog { groups: CatalogGroup[]; vendors: CatalogVendor[] }
 /** One finding of the DNS chain check (router hands out the internal DNS server, which forwards to the ISP). */
