@@ -1,3 +1,5 @@
+# Settings for the NCC VM and the app. Put your own values in terraform.tfvars, not here.
+
 # ---------------------------------------------------------------------------
 # Proxmox connection (credentials come from environment variables, see versions.tf)
 # ---------------------------------------------------------------------------
