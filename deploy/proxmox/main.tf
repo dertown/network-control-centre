@@ -1,3 +1,8 @@
+# Network Control Centre on Proxmox: creates an Ubuntu VM, then builds and starts NCC on it over
+# SSH with scripts/install-ncc.sh.
+
+# Values worked out from the variables: the VM's address, NCC's config file and the settings for
+# the install script.
 locals {
   use_dhcp = var.vm_ipv4_cidr == "dhcp"
 
@@ -7,6 +12,7 @@ locals {
     null
   ) : split("/", var.vm_ipv4_cidr)[0]
 
+  # HashiCorp Vault settings; empty when NCC uses its own local vault.
   use_hashicorp = var.ncc_vault_backend == "hashicorp"
   hc            = local.use_hashicorp ? var.hashicorp_vault : null
   hc_ca_pem     = local.use_hashicorp ? try(coalesce(local.hc.ca_cert_pem, ""), "") : ""
@@ -96,6 +102,7 @@ resource "proxmox_virtual_environment_file" "vendor_data" {
   }
 }
 
+# The VM. Changing its size or network here changes the running VM; see lifecycle for what does not.
 resource "proxmox_virtual_environment_vm" "ncc" {
   name        = var.vm_name
   description = "Network Control Centre. Managed by Terraform (deploy/proxmox)."
@@ -207,6 +214,7 @@ resource "terraform_data" "deploy_ncc" {
     timeout     = "10m"
   }
 
+  # Wait for first boot to finish, then make a private folder for the files below.
   provisioner "remote-exec" {
     inline = [
       "cloud-init status --wait >/dev/null || true",
@@ -219,6 +227,7 @@ resource "terraform_data" "deploy_ncc" {
     destination = "/home/${var.vm_user}/.ncc-deploy/install-ncc.sh"
   }
 
+  # Holds secrets. The install script deletes the folder when it is done.
   provisioner "file" {
     content     = local.deploy_bundle
     destination = "/home/${var.vm_user}/.ncc-deploy/bundle.env"

@@ -1,3 +1,5 @@
+# Values shown after terraform apply. Read them again later with: terraform output
+
 output "vm_id" {
   description = "Proxmox VM ID."
   value       = proxmox_virtual_environment_vm.ncc.vm_id

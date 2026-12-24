@@ -1,3 +1,4 @@
+# Terraform and provider versions, and how to reach Proxmox.
 terraform {
   required_version = ">= 1.6.0"
 
