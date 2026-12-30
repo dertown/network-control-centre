@@ -95,6 +95,7 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
       <ChangePassword />
       <MFA user={user} />
       {isAdmin && <Users me={user} />}
+      {isAdmin && <Tokens />}
     </>
   );
 }
@@ -261,6 +262,85 @@ function Users({ me }: { me: User }) {
       </form>
       {err && <div className="error">{err}</div>}
       {msg && <p className="small">{msg}</p>}
+    </section>
+  );
+}
+
+type ApiToken = { id: number; name: string; role: string; created_by: string; expires_at: string; last_used?: string };
+
+// Tokens lets an admin make API tokens for scripts and CI. The secret is shown once, right
+// after it is made; the list only ever holds names, roles and dates.
+function Tokens() {
+  const [tokens, setTokens] = useState<ApiToken[]>([]);
+  const [f, setF] = useState({ name: "", role: "viewer", days: 90 });
+  const [secret, setSecret] = useState("");
+  const [err, setErr] = useState("");
+  const load = () => api<ApiToken[]>("GET", "/api/tokens").then(setTokens).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr("");
+    setSecret("");
+    try {
+      const r = await api<{ secret: string }>("POST", "/api/tokens", f);
+      setSecret(r.secret);
+      setF({ name: "", role: "viewer", days: 90 });
+      load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const revoke = async (t: ApiToken) => {
+    if (!window.confirm(`Revoke the token ${t.name}? Anything using it stops working at once.`)) return;
+    setErr("");
+    try {
+      await api("DELETE", `/api/tokens/${t.id}`);
+      load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <section className="card">
+      <h2>API tokens</h2>
+      <p className="muted small">For scripts and CI: send <code>Authorization: Bearer &lt;token&gt;</code>. A token has one role, expires, and can never manage users or tokens. Its activity appears in the audit log as <code>token:name</code>.</p>
+      {tokens.length > 0 && (
+        <table>
+          <thead><tr><th>Name</th><th>Role</th><th>Expires</th><th>Last used</th><th /></tr></thead>
+          <tbody>
+            {tokens.map((t) => (
+              <tr key={t.id}>
+                <td>{t.name}</td>
+                <td>{t.role}</td>
+                <td>{new Date(t.expires_at).toLocaleDateString()}</td>
+                <td>{t.last_used ? ago(t.last_used) : <span className="muted">never</span>}</td>
+                <td className="actions"><button className="link danger" onClick={() => revoke(t)}>Revoke</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {secret && (
+        <div className="subcard">
+          <strong>Copy this token now; it is not shown again.</strong>
+          <p><code>{secret}</code></p>
+        </div>
+      )}
+      <form className="row" onSubmit={add}>
+        <input placeholder="name (e.g. ci-deploy)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={64} />
+        <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} aria-label="Token role">
+          <option value="viewer">viewer: read only</option>
+          <option value="operator">operator: DNS changes</option>
+          <option value="admin">admin: everything</option>
+        </select>
+        <select value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })} aria-label="Token lifetime">
+          <option value={30}>30 days</option>
+          <option value={90}>90 days</option>
+          <option value={365}>1 year</option>
+        </select>
+        <button>Create token</button>
+      </form>
+      {err && <div className="error">{err}</div>}
     </section>
   );
 }
