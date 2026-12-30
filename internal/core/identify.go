@@ -74,6 +74,9 @@ type Identity struct {
 	// Merged is the MAC of a client folded into this node: the host's own network port,
 	// seen by the router as just another client behind the inferred switch.
 	Merged string `json:"merged,omitempty"`
+	// Shared names the separate physical machines behind an inferred switch port, when there
+	// are two or more. A port like that is a switch, so calling it one host hides the rest.
+	Shared []string `json:"shared,omitempty"`
 }
 
 // Evidence is one fact behind an identity, and which NCC source it came from.
@@ -922,6 +925,27 @@ func (id *identifier) inferred(behind []inventory.Client) (*Identity, *inventory
 	return nil, nil, nil
 }
 
+// machinesBehind names the separate physical machines among the clients behind an inferred
+// switch port. VMs and containers (known guests, or a virtual MAC range) are not machines of
+// their own: they ride on a host's bridge.
+func (id *identifier) machinesBehind(behind []inventory.Client) []string {
+	var out []string
+	for _, c := range behind {
+		m := id.best(endpoint{mac: inventory.NormMAC(c.MAC), ip: c.IP, label: c.Name})
+		name := firstNonEmptyStr(c.Name, c.IP, c.MAC)
+		switch {
+		case m != nil && m.f.virtual:
+			continue
+		case m != nil:
+			name = firstNonEmptyStr(m.f.name, name)
+		case virtualOUI(inventory.NormMAC(c.MAC)) != "":
+			continue
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
 // firstNonEmptyStr returns the first string that is not empty.
 func firstNonEmptyStr(xs ...string) string {
 	for _, x := range xs {
@@ -1027,6 +1051,11 @@ func Enrich(g *Graph, snaps []inventory.Snapshot, src Sources) {
 		if ov, ok := src.Overrides[n.ID]; ok && ValidRole(ov.Role) {
 			// a person who says it's something else keeps the client as its own dot
 			ident = applyOverride(ident, ov)
+		}
+		if ident != nil && n.Discovery == inventory.SourceInferred {
+			if m := id.machinesBehind(behind[n.ID]); len(m) >= 2 {
+				ident.Shared = m
+			}
 		}
 		if ident != nil && ident.Merged != "" {
 			fold[ident.Merged] = n.ID
