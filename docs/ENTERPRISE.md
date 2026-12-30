@@ -16,7 +16,7 @@ Each user has one role. A higher role can do everything a lower one can.
 
 Every write is checked on the server, never only in the browser, and needs a CSRF header as
 well as the session cookie. Sign-ins last `session_ttl` (default 12h, 5m to 720h); changing or
-resetting a password signs that user out everywhere. Turn on two-factor sign-in (Settings,
+resetting a password signs that user out everywhere. After 8 failed sign-ins for the same name within 15 minutes, from any address, that name is locked for the rest of the window (recorded as `login.locked` in the audit log; a good sign-in clears the count, and a restart does too). Names that don't exist are counted the same way, so the answer never shows which accounts are real. Turn on two-factor sign-in (Settings,
 "Two-factor sign-in") for every admin.
 
 ## Single sign-on
@@ -38,6 +38,14 @@ operator-level change on that connection: DNS records, VLAN, Wi-Fi and firewall 
 poll now, the assistant's plans, and so on. Everyone else can still see it. A refused change
 answers 403 and is recorded as `access.denied` in the audit log. An empty list lifts the
 limit. Editing the connection keeps the list.
+
+## API tokens
+
+For scripts and CI, an admin creates a token with `POST /api/tokens` (`name`, `role`, `days`;
+default 90 days, at most 365). The secret (`ncc_...`) is returned once; only its hash is kept.
+Send it as `Authorization: Bearer ncc_...`: no cookie or CSRF header is needed. A token has
+one role like a user, appears in the audit log as `token:<name>`, and is revoked with
+`DELETE /api/tokens/{id}`. Tokens can never manage users, tokens or sign-in settings.
 
 ## Audit log
 
