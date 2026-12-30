@@ -1,6 +1,6 @@
 module github.com/dertown/network-control-centre
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/Azure/go-ntlmssp v0.1.1
