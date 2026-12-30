@@ -31,6 +31,17 @@ var migrations = []string{
 		csrf TEXT NOT NULL,
 		expires_at TIMESTAMP NOT NULL
 	)`,
+	// API tokens for scripts and CI: only the SHA-256 of the token is kept
+	`CREATE TABLE IF NOT EXISTS api_tokens (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE,
+		token_hash TEXT NOT NULL UNIQUE,
+		role TEXT NOT NULL,
+		created_by TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		expires_at TIMESTAMP NOT NULL,
+		last_used TIMESTAMP
+	)`,
 	`CREATE TABLE IF NOT EXISTS audit_log (
 		id INTEGER PRIMARY KEY,
 		ts TIMESTAMP NOT NULL,

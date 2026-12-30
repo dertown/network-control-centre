@@ -82,6 +82,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	if s.locks.locked(in.Username) {
+		writeErr(w, 429, "this account is temporarily locked after repeated failed sign-ins; try again in 15 minutes")
+		return
+	}
 	// NCC's own accounts are checked first and alone, so they work whatever the directories do;
 	// any other name goes to the directories that let their people sign in
 	var u *auth.User
@@ -104,9 +108,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		_ = s.Audit.Record(r.Context(), in.Username, "login.failed", "ncc", map[string]string{"ip": clientIP(r)})
+		if s.locks.fail(in.Username) {
+			_ = s.Audit.Record(r.Context(), in.Username, "login.locked", "ncc", map[string]string{"ip": clientIP(r), "minutes": "15"})
+		}
 		writeErr(w, 401, auth.ErrBadLogin.Error())
 		return
 	}
+	s.locks.ok(in.Username)
 	tok, csrf, err := s.Auth.StartSession(r.Context(), u)
 	if err != nil {
 		s.fail(w, err)
