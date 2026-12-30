@@ -45,7 +45,7 @@ export interface Port {
 }
 export interface Device {
   id: string; name: string; kind: string; make: string; model: string; model_code: string; mac: string;
-  ip?: string; firmware?: string; serial?: string; online: boolean; uptime_s?: number; managed: boolean;
+  ip?: string; firmware?: string; serial?: string; online: boolean; state?: string; uptime_s?: number; managed: boolean;
   discovery: string; detail?: string; ports?: Port[]; clients: number; target: string;
 }
 export interface PortClient {

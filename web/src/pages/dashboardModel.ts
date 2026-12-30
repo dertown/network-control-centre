@@ -224,8 +224,9 @@ export function buildAttention(d: DashData): Attention[] {
     out.push({
       key: `dev-${dev.id}`, level: dev.kind === "gateway" || dev.kind === "switch" ? "critical" : "warning",
       icon: "devices", area: "Devices", href: "#/devices",
-      title: `${dev.name} is offline`,
-      detail: [kindLabel[dev.kind] ?? dev.kind, dev.model, dev.ip].filter(Boolean).join(" · "),
+      title: `${dev.name} is ${dev.state || "offline"}`,
+      detail: [kindLabel[dev.kind] ?? dev.kind, dev.model, dev.ip].filter(Boolean).join(" · ") +
+        ` · This is the console's view: it has lost its management link to the device, which may still pass traffic. If it sits in another zone (such as a DMZ), check that zone can reach the console on TCP 8080 and UDP 3478 (Firewall).`,
     });
   }
 

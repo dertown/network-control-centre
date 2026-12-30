@@ -60,7 +60,7 @@ export function Devices({ tick }: { tick: number }) {
                   <td className="mono">{d.firmware}</td>
                   <td>{d.clients || ""}</td>
                   <td className="small">{discoveryLabel[d.discovery] ?? d.discovery}</td>
-                  <td>{d.online ? <span className="pill good">online</span> : <span className="pill bad">offline</span>}</td>
+                  <td>{d.online ? <span className="pill good">online</span> : <span className="pill bad" title="The console reports this device as not connected">{d.state || "offline"}</span>}</td>
                 </tr>
                 {open === d.id && (
                   <tr className="detail">
