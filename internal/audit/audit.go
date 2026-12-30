@@ -31,6 +31,9 @@ type Entry struct {
 type Log struct {
 	db *sql.DB
 	mu sync.Mutex
+	// Sink, when set, is handed every entry after it is stored (for example to forward it to
+	// syslog). It must not block; a failure there never fails the audited action.
+	Sink func(Entry)
 }
 
 // New returns a Log on db (tables come from the store migrations).
@@ -68,10 +71,17 @@ func (l *Log) Record(ctx context.Context, actor, action, target string, detail a
 	}
 	ts := time.Now().UTC()
 	h := hashOf(prev, ts, actor, action, target, d)
-	_, err = l.db.ExecContext(ctx,
+	res, err := l.db.ExecContext(ctx,
 		`INSERT INTO audit_log (ts, actor, action, target, detail, prev_hash, hash) VALUES (?,?,?,?,?,?,?)`,
 		ts.Format(time.RFC3339Nano), actor, action, target, d, prev, h)
-	return err
+	if err != nil {
+		return err
+	}
+	if l.Sink != nil {
+		id, _ := res.LastInsertId()
+		l.Sink(Entry{ID: id, TS: ts, Actor: actor, Action: action, Target: target, Detail: d, PrevHash: prev, Hash: h})
+	}
+	return nil
 }
 
 // List returns the newest entries first.
