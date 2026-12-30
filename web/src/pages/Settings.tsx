@@ -96,6 +96,7 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
       <ChangePassword />
       <MFA user={user} />
       {isAdmin && <Users me={user} />}
+      {isAdmin && <Teams targets={targets} />}
       {isAdmin && <Tokens />}
     </>
   );
@@ -342,6 +343,93 @@ function Tokens() {
         <button>Create token</button>
       </form>
       {err && <div className="error">{err}</div>}
+    </section>
+  );
+}
+
+type Team = { id: number; name: string; members: string[]; grants: { target_id: number; role: string }[] };
+
+// Teams groups people and gives each group a role on chosen connections. A connection with
+// any team grant (or a writer list) can only be changed by admins, its writers and members of
+// a team with an "operator" grant on it; everyone's own role stays the ceiling.
+function Teams({ targets }: { targets: Target[] }) {
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [name, setName] = useState("");
+  const [open, setOpen] = useState<number | null>(null);
+  const [members, setMembers] = useState("");
+  const [grants, setGrants] = useState<Record<number, string>>({});
+  const [err, setErr] = useState("");
+  const load = () => api<Team[]>("GET", "/api/teams").then(setTeams).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const run = async (f: () => Promise<unknown>) => {
+    setErr("");
+    try { await f(); load(); } catch (e) { setErr((e as Error).message); }
+  };
+  const edit = (t: Team) => {
+    if (open === t.id) { setOpen(null); return; }
+    setMembers(t.members.join(", "));
+    setGrants(Object.fromEntries(t.grants.map((g) => [g.target_id, g.role])));
+    setOpen(t.id);
+  };
+  const save = (t: Team) => run(async () => {
+    await api("PUT", `/api/teams/${t.id}/members`, { users: members.split(",").map((x) => x.trim()).filter(Boolean) });
+    await api("PUT", `/api/teams/${t.id}/grants`, { grants: Object.entries(grants).filter(([, r]) => r).map(([id, role]) => ({ target_id: Number(id), role })) });
+    setOpen(null);
+  });
+  const del = async (t: Team) => {
+    if (!(await confirmDialog(`Delete the team ${t.name}? Its members lose the access it gave them.`, { confirm: "Delete team", danger: true }))) return;
+    run(() => api("DELETE", `/api/teams/${t.id}`));
+  };
+  return (
+    <section className="card">
+      <h2>Teams</h2>
+      <p className="muted small">Give a group of people a role on chosen connections. Once a connection has a team, only admins and members of a team with the <em>operator</em> role on it can change it; everyone can still see it. A person's own role is still the ceiling.</p>
+      {teams.length > 0 && (
+        <table>
+          <thead><tr><th>Team</th><th>Members</th><th>Connections</th><th /></tr></thead>
+          <tbody>
+            {teams.map((t) => (
+              <Fragment key={t.id}>
+                <tr>
+                  <td><strong>{t.name}</strong></td>
+                  <td>{t.members.join(", ") || <span className="muted">nobody</span>}</td>
+                  <td>{t.grants.map((g) => `${targets.find((x) => x.id === g.target_id)?.name ?? g.target_id} (${g.role})`).join(", ") || <span className="muted">none</span>}</td>
+                  <td className="actions">
+                    <button className="link" onClick={() => edit(t)}>Edit</button>
+                    <button className="link danger" onClick={() => del(t)}>Delete</button>
+                  </td>
+                </tr>
+                {open === t.id && (
+                  <tr className="detail"><td colSpan={4}>
+                    <form onSubmit={(e) => { e.preventDefault(); save(t); }}>
+                      <label>Members (user names, or token:name for an API token)
+                        <input value={members} onChange={(e) => setMembers(e.target.value)} placeholder="anna, bob" />
+                      </label>
+                      <div className="small muted">Role on each connection</div>
+                      {targets.map((x) => (
+                        <label key={x.id} className="row">
+                          <span style={{ minWidth: 180 }}>{x.name}</span>
+                          <select value={grants[x.id] ?? ""} onChange={(e) => setGrants({ ...grants, [x.id]: e.target.value })}>
+                            <option value="">no access rule</option>
+                            <option value="viewer">viewer (read only)</option>
+                            <option value="operator">operator (can change)</option>
+                          </select>
+                        </label>
+                      ))}
+                      <div className="row"><button className="primary">Save</button><button type="button" onClick={() => setOpen(null)}>Cancel</button></div>
+                    </form>
+                  </td></tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); run(async () => { await api("POST", "/api/teams", { name }); setName(""); }); }}>
+        <input placeholder="new team name (e.g. network-ops)" value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} aria-label="New team name" />
+        <button>Create team</button>
+      </form>
+      {err && <div role="alert" className="error">{err}</div>}
     </section>
   );
 }

@@ -47,6 +47,16 @@ Send it as `Authorization: Bearer ncc_...`: no cookie or CSRF header is needed. 
 one role like a user, appears in the audit log as `token:<name>`, and is revoked with
 `DELETE /api/tokens/{id}`. Tokens can never manage users, tokens or sign-in settings.
 
+### Teams
+
+Settings → Teams (or `GET/POST /api/teams`, `PUT /api/teams/{id}/members` and `/grants`) groups
+people and gives each team a role of `viewer` or `operator` on chosen connections. Once a
+connection has a writer list or any team grant, only admins, its listed writers and members of a
+team with the `operator` role on it can change it; everyone else can still see it. The global
+role stays the ceiling: a team can let an operator change a limited connection, never lift
+anyone above their own role. Team changes are audited and deleting a connection removes its
+grants. API tokens can be team members (`token:<name>`) but cannot edit teams.
+
 ## Audit log
 
 Every change, sign-in and failed sign-in is written to a hash-chained audit log, so an edited
@@ -119,4 +129,3 @@ files back and start it.
 These are planned but not part of NCC today:
 
 - Running several NCC instances against one database (it is a single process with SQLite).
-- Per-connection permissions by team or group (a connection can name its writers; see above).

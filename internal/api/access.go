@@ -55,19 +55,26 @@ func (s *Server) getTarget(ctx context.Context, id int64) (*core.Target, error) 
 	}
 	list := writers(t.Options)
 	sess, _ := ctx.Value(sessKey).(*auth.Session)
-	if len(list) == 0 || sess == nil || auth.Allows(sess.User.Role, auth.RoleAdmin) {
+	if sess == nil || auth.Allows(sess.User.Role, auth.RoleAdmin) {
 		return t, nil
+	}
+	grants := s.teamGrantCount(ctx, t.ID)
+	if len(list) == 0 && grants == 0 {
+		return t, nil // nobody limited this connection
 	}
 	for _, w := range list {
 		if strings.EqualFold(w, sess.User.Username) {
 			return t, nil
 		}
 	}
+	if s.teamCanChange(ctx, sess.User.Username, t.ID) {
+		return t, nil
+	}
 	if i, _ := ctx.Value(infoKey).(*reqInfo); i != nil {
 		i.denied = errRestricted.Error()
 	}
 	if s.Audit != nil {
-		_ = s.Audit.Record(ctx, sess.User.Username, "access.denied", "target/"+t.Name, map[string]string{"reason": "not a listed writer"})
+		_ = s.Audit.Record(ctx, sess.User.Username, "access.denied", "target/"+t.Name, map[string]string{"reason": "not a listed writer or team member"})
 	}
 	return nil, errRestricted
 }
