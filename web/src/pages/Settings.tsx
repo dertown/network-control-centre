@@ -292,7 +292,7 @@ function Tokens() {
     }
   };
   const revoke = async (t: ApiToken) => {
-    if (!window.confirm(`Revoke the token ${t.name}? Anything using it stops working at once.`)) return;
+    if (!(await confirmDialog(`Revoke the token ${t.name}? Anything using it stops working at once.`, { confirm: "Revoke", danger: true }))) return;
     setErr("");
     try {
       await api("DELETE", `/api/tokens/${t.id}`);
