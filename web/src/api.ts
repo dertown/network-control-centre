@@ -141,7 +141,7 @@ export interface DNSReport {
 }
 export interface NodePort { name: string; up: boolean; uplink?: boolean; profile?: string; native?: string; tagged?: string[] }
 export interface GNode {
-  id: string; label: string; kind: string; make?: string; model?: string; ip?: string; online: boolean; discovery?: string;
+  id: string; label: string; dnsName?: string; alias?: string; kind: string; make?: string; model?: string; ip?: string; online: boolean; discovery?: string;
   clients?: number; parent?: string; network?: string; vlan?: number; zone?: string; ssid?: string; ports?: NodePort[];
   loops?: string[];
   /** What NCC (or a person) found the node really is, from VMs, storage, DNS, IoT and connections. */

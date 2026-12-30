@@ -395,6 +395,7 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
           <aside className="card topo-side">
             <h2>{sel.label}</h2>
             <dl className="kv">
+              {sel.dnsName && sel.alias && (<><dt>Also known as</dt><dd>{sel.alias}</dd></>)}
               <dt>{sel.identity && sel.kind !== "client" ? "Router sees" : "Kind"}</dt><dd>{kindLabel[sel.kind] ?? sel.kind}</dd>
               {sel.make && sel.make !== "unknown" && (<><dt>{sel.kind === "client" ? "Vendor" : "Make"}</dt><dd>{sel.make}</dd></>)}
               {sel.model && !(sel.identity && sel.discovery === "inferred") && (<><dt>Model</dt><dd>{sel.model}</dd></>)}

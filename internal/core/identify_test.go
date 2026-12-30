@@ -116,7 +116,7 @@ func TestEnrichFindsProxmoxHostBehindUnmanagedSwitch(t *testing.T) {
 	if id.Role != RoleHypervisor || id.Name != "pve1" || id.What != "Proxmox VE host" || id.Confidence != "high" || id.Source != IdentityAuto {
 		t.Fatalf("identity: %+v", id)
 	}
-	if n.Label != "pve1" || id.Label != "Unmanaged switch on Rack switch Port 9" || n.IP != "192.168.1.12" {
+	if n.Label != "pve1.home.lan" || id.Label != "Unmanaged switch on Rack switch Port 9" || n.IP != "192.168.1.12" {
 		t.Errorf("relabel: label %q was %q ip %q", n.Label, id.Label, n.IP)
 	}
 	if got := sources(id.Evidence); !strings.Contains(got, "hypervisor") || !strings.Contains(got, "clients") {
@@ -183,12 +183,12 @@ func TestEnrichNASAndDNSNamedNeighbour(t *testing.T) {
 		nas.Related.Storage.Total != 100 {
 		t.Fatalf("nas: %+v %+v", nas.Identity, nas.Related)
 	}
-	if nas.Label != "nas" {
+	if nas.Label != "nas.home.lan" {
 		t.Errorf("a client with a real name keeps it: %q", nas.Label)
 	}
 	// an LLDP neighbour with only a MAC for a name: its address is pve2's, and DNS agrees
 	n := node(t, g, "11:22:33:44:55:66")
-	if n.Identity == nil || n.Identity.Role != RoleHypervisor || n.Identity.Name != "pve2" || n.Label != "pve2" {
+	if n.Identity == nil || n.Identity.Role != RoleHypervisor || n.Identity.Name != "pve2" || n.Label != "pve2.home.lan" {
 		t.Fatalf("neighbour: %+v", n.Identity)
 	}
 	if got := sources(n.Identity.Evidence); got != "hypervisor,dns" {
@@ -320,5 +320,13 @@ func TestDNSNamesCache(t *testing.T) {
 	got, err := LatestDNSNames(ctx, st.DB)
 	if err != nil || len(got) != 1 || got[0].Name != "a.lan" {
 		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+func TestEnrichDNSNameLabelsNodes(t *testing.T) {
+	g := enriched(t, labSources(), true)
+	n := node(t, g, "11:22:33:44:55:66")
+	if n.DNSName != "pve2.home.lan" || n.Alias == "" {
+		t.Errorf("dns name: %q alias %q", n.DNSName, n.Alias)
 	}
 }

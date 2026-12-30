@@ -1042,6 +1042,9 @@ func Enrich(g *Graph, snaps []inventory.Snapshot, src Sources) {
 		}
 		n.Identity = ident
 	}
+	for i := range g.Nodes {
+		id.applyDNSLabel(&g.Nodes[i], src.Overrides)
+	}
 	if len(fold) == 0 {
 		return
 	}
@@ -1136,4 +1139,44 @@ func applyOverride(auto *Identity, ov IdentityOverride) *Identity {
 		out.Guess = nil
 	}
 	return out
+}
+
+// dnsName picks the host name DNS gives an address: an A/AAAA record before a PTR one, a
+// fully qualified name before a bare one, then the shortest. Empty when DNS knows none.
+func (id *identifier) dnsName(ip string) string {
+	best, bestRank := "", 99
+	for _, d := range id.dnsByIP[normIP(ip)] {
+		if d.Name == "" || normIP(d.Name) != "" {
+			continue
+		}
+		rank := 0
+		if d.Type == "PTR" {
+			rank += 2
+		}
+		if !strings.Contains(d.Name, ".") {
+			rank++
+		}
+		if rank < bestRank || (rank == bestRank && (len(d.Name) < len(best) || (len(d.Name) == len(best) && d.Name < best))) {
+			best, bestRank = d.Name, rank
+		}
+	}
+	return best
+}
+
+// applyDNSLabel shows a node under its DNS host name when its address has one, unless a
+// person named it. The name the node had before stays in Alias.
+func (id *identifier) applyDNSLabel(n *Node, ov map[string]IdentityOverride) {
+	if n.IP == "" {
+		return
+	}
+	if o, ok := ov[n.ID]; ok && strings.TrimSpace(o.Name) != "" {
+		return
+	}
+	name := id.dnsName(n.IP)
+	if name == "" || strings.EqualFold(name, n.Label) {
+		return
+	}
+	n.DNSName = name
+	n.Alias = n.Label
+	n.Label = name
 }
