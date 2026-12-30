@@ -118,7 +118,7 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
     const clients = graph.nodes.filter((n) => n.kind === "client");
     const boxOf = (n: GNode) => (grouped && n.network && boxed.has(n.network) ? groupID(n.network) : undefined);
     const plan = planLayout(graph.nodes, graph.edges, {
-      withClusters: showClients && !grouped,
+      withClusters: clients.length > 0 && !grouped, // hosts on a shared port are drawn even with clients hidden
       groups: grouped ? [
         ...groups.map((g) => ({ id: g.data.id, members: clients.filter((c) => boxOf(c) === g.data.id).map((c) => c.id) })),
         { id: "unboxed", members: clients.filter((c) => !boxOf(c)).map((c) => c.id) },
