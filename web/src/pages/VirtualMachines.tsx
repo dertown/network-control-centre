@@ -5,7 +5,7 @@ import { api, User, VM, VMHost, VMView } from "../api";
 import { ago, bytes, pct, uptime } from "../format";
 import { Icon, IconName } from "../icons";
 import { Meter } from "../charts";
-import { PageHeader, PageLoading, SourceBanners, Tile } from "../ui";
+import { confirmDialog, PageHeader, PageLoading, SourceBanners, Tile } from "../ui";
 import { ConnectionPicker, RefreshButton, useConnectionAdder, useSourceData } from "../connections";
 
 const platformLabel: Record<string, string> = { proxmox: "Proxmox VE", vmware: "VMware", hyperv: "Hyper-V" };
@@ -39,7 +39,7 @@ export function VirtualMachines({ tick, user }: { tick: number; user: User }) {
       stop: `Power off ${v.name} now? This is like pulling the plug: unsaved work in the machine is lost.`,
       reboot: `Restart ${v.name}?`,
     };
-    if (ask[action] && !window.confirm(ask[action])) return;
+    if (ask[action] && !(await confirmDialog(ask[action], { danger: action !== "reboot" }))) return;
     setPending((p) => ({ ...p, [v.id]: actionLabel[action].busy }));
     try {
       await api("POST", "/api/vms/power", { id: v.id, action });

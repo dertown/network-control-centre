@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Cert, DeployKind, DeployPlan, DeployTarget, Deployment, ServedCert, User } from "../api";
 import { ago } from "../format";
 import { Icon } from "../icons";
-import { Modal } from "../ui";
+import { confirmDialog, Modal } from "../ui";
 import { hashParam } from "../route";
 
 const statusTone: Record<string, string> = { ok: "good", running: "warn", failed: "bad" };
@@ -62,7 +62,7 @@ export function CertDeploy({ user, tick }: { user: User; tick: number }) {
   const presetCert = certOf(preset);
 
   const del = async (t: DeployTarget) => {
-    if (!window.confirm(`Remove ${t.name}? Its saved login is deleted from the vault. Nothing changes on the server.`)) return;
+    if (!(await confirmDialog(`Remove ${t.name}? Its saved login is deleted from the vault. Nothing changes on the server.`, { confirm: "Remove", danger: true }))) return;
     try {
       await api("DELETE", `/api/certdeploy/targets/${t.id}`);
       load();

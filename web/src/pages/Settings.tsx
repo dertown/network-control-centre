@@ -7,6 +7,7 @@ import { api, Target, User } from "../api";
 import { ago } from "../format";
 import { AddConnection, EditConnection, VendorLabel } from "../connectionWizard";
 import { Icon } from "../icons";
+import { confirmDialog } from "../ui";
 
 // The connection table is grouped by what the connections are, in this order.
 const categories: [Target["category"], string][] = [
@@ -38,7 +39,7 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
   };
   const toggle = async (t: Target) => { await api("PATCH", `/api/targets/${t.id}`, { enabled: !t.enabled }); load(); };
   const del = async (t: Target) => {
-    if (!window.confirm(`Remove ${t.name} and its stored credentials?`)) return;
+    if (!(await confirmDialog(`Remove ${t.name} and its stored credentials?`, { confirm: "Remove", danger: true }))) return;
     await api("DELETE", `/api/targets/${t.id}`);
     load();
   };
@@ -208,7 +209,7 @@ function Users({ me }: { me: User }) {
     }
   };
   const del = async (u: User) => {
-    if (!window.confirm(`Delete the user ${u.username}? They will be logged out and cannot sign in again.`)) return;
+    if (!(await confirmDialog(`Delete the user ${u.username}? They will be logged out and cannot sign in again.`, { confirm: "Delete user", danger: true }))) return;
     setErr("");
     setMsg("");
     try {
