@@ -7,7 +7,7 @@ require (
 	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/creack/pty v1.1.24
-	github.com/go-jose/go-jose/v4 v4.1.8
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/hirochachacha/go-smb2 v1.1.0
