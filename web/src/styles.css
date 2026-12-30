@@ -1214,3 +1214,11 @@ main > * { animation: page-in 0.22s ease-out both; }
 .sk-line.w40 { width: 40%; } .sk-line.w70 { width: 70%; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { main > *, .sk, .sk-line { animation: none; } .card, .tile { transition: none; } }
+
+/* vendor choice cards (empty pages with many choices) */
+.vendor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.vendor-card { flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 12px; height: 100%; }
+.vendor-card:hover { border-color: var(--accent); box-shadow: var(--shadow-lg); }
+.vendor-card strong { font-size: 14px; }
+.vendor-card .muted { font-weight: 400; line-height: 1.4; }
+.vendor-add { margin-top: auto; padding-top: 8px; display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-size: 12.5px; font-weight: 600; }

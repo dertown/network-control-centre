@@ -6,7 +6,7 @@ import { api, FlowView, Graph, GEdge, GNetwork, GNode, Loop, User } from "../api
 import { LoopList, worstLoop } from "../loops";
 import { discoveryLabel, kindLabel } from "../live";
 import { IdentityPanel, identityLine, identitySure, RelatedPanel } from "../identity";
-import { cssVar, topoStyle } from "../topoStyle";
+import { cssVar, labelBoost, topoStyle } from "../topoStyle";
 import { clusterID, clusterLinkID, INTERNET, Plan, planLayout, wanLinkID } from "./topoLayout";
 import { applyFlow, focusFlow } from "./topoFlow";
 import { FlowCards, FlowNodeSection } from "../flows";
@@ -23,6 +23,16 @@ function fitView(inst: Core) {
   inst.resize();
   inst.fit(undefined, 48);
   if (inst.zoom() > 1.15) { inst.zoom(1.15); inst.center(); }
+  scaleLabels(inst);
+}
+
+/** scaleLabels sizes the map's text for the current zoom: zoomed out to fit a big network, labels would shrink to
+ * unreadable specks, so they grow (up to 1.4x) to stay near 12px on screen. */
+function scaleLabels(inst: Core) {
+  const v = Math.min(1.4, Math.max(1, 0.95 / inst.zoom()));
+  if (Math.abs(v - labelBoost.v) < 0.04) return;
+  labelBoost.v = v;
+  (inst.style() as unknown as { update(): void }).update();
 }
 
 function NetName({ id, nets, colors }: { id?: string; nets: Map<string, GNetwork>; colors: Map<string, string> }) {
@@ -174,6 +184,8 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
     if (relaid) inst.nodes().forEach((n) => { const p = plan.positions.get(n.id()); if (p && !n.isParent()) n.position(p); });
     if (zoom && positions.size && !relaid) inst.viewport(zoom);
     else { fitView(inst); requestAnimationFrame(() => { if (!inst.destroyed()) fitView(inst); }); }
+    let zoomTimer = 0;
+    inst.on("zoom", () => { window.clearTimeout(zoomTimer); zoomTimer = window.setTimeout(() => { if (!inst.destroyed()) scaleLabels(inst); }, 90); });
     inst.on("tap", "node", (ev) => {
       const d = ev.target.data();
       if (d.flowNode) return;

@@ -5,6 +5,14 @@ import { iconURI, kindIcon, roleIcon } from "./icons";
 import { vlanStyle } from "./pages/topoVlan";
 import { TAXI_TURN } from "./pages/topoLayout";
 
+/**
+ * labelBoost grows the map's text when the whole network is fitted onto a small canvas, so
+ * labels stay about as readable as at 100%. Topology sets .v from the zoom level and asks the
+ * nodes to re-read their styles; every font size below is multiplied by it.
+ */
+export const labelBoost = { v: 1 };
+const fs = (px: number) => () => px * labelBoost.v;
+
 /** cssVar reads a CSS custom property (a theme colour) from the document root. */
 export function cssVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -60,13 +68,13 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
       "background-position-x": ["50%", "100%"], "background-position-y": ["50%", "0%"],
       "background-offset-x": [0, 5], "background-offset-y": [0, -5],
       "background-clip": ["none", "none"], "background-image-containment": ["inside", "over"], "bounds-expansion": 6,
-      label: "data(display)", "text-wrap": "wrap", "text-max-width": "164px", "text-valign": "bottom", "text-margin-y": 8,
-      "font-size": 11.5, "font-weight": 600, color: ink, "line-height": 1.3,
+      label: "data(display)", "text-wrap": "wrap", "text-max-width": "150px", "text-valign": "bottom", "text-margin-y": 8,
+      "font-size": fs(12), "font-weight": 600, color: ink, "line-height": 1.3,
       "text-background-color": surface, "text-background-opacity": 0.9, "text-background-padding": "2px", "text-background-shape": "roundrectangle",
       "underlay-color": colorOf, "underlay-opacity": 0, "underlay-padding": 8, "underlay-shape": "round-rectangle", "underlay-corner-radius": 20,
       "transition-property": "opacity", "transition-duration": 150,
     } },
-    { selector: "node[kind = 'gateway']", style: { width: 66, height: 66, "border-width": 2, "font-size": 12.5, "corner-radius": 16 } },
+    { selector: "node[kind = 'gateway']", style: { width: 66, height: 66, "border-width": 2, "font-size": fs(13), "corner-radius": 16 } },
     { selector: "node[kind = 'internet']", style: {
       shape: "ellipse", width: 62, height: 62, "border-style": "dashed", "background-image": ((ele: cytoscape.NodeSingular) => [icon(ele)]),
       "background-width": ["58%"], "background-height": ["58%"], "background-position-x": ["50%"], "background-position-y": ["50%"],
@@ -82,13 +90,13 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
       "background-image": ((ele: cytoscape.NodeSingular) => [icon(ele)]), "background-width": ["64%"], "background-height": ["64%"],
       "background-position-x": ["50%"], "background-position-y": ["50%"], "background-offset-x": [0], "background-offset-y": [0],
       "background-fit": ["none"], "background-clip": ["none"], "background-image-containment": ["inside"],
-      "font-size": 9.5, "font-weight": 500, color: quiet, "text-margin-y": 4, "text-max-width": "80px", "text-wrap": "ellipsis",
+      "font-size": fs(10.5), "font-weight": 500, color: quiet, "text-margin-y": 4, "text-max-width": "80px", "text-wrap": "ellipsis",
     } },
     // a device's clients sit together in one soft block under it
     { selector: "node.client-cluster", style: {
       shape: "round-rectangle", "corner-radius": 12, "background-color": surface2, "background-opacity": 0.9, "background-image": "none",
       "border-width": 1, "border-style": "dashed", "border-color": lineStrong, padding: "12px",
-      label: "data(display)", "text-valign": "bottom", "text-halign": "center", "text-margin-y": 5, "font-size": 10.5, "font-weight": 600,
+      label: "data(display)", "text-valign": "bottom", "text-halign": "center", "text-margin-y": 5, "font-size": fs(11), "font-weight": 600,
       color: quiet, "text-background-opacity": 0, "underlay-opacity": 0,
     } },
     { selector: "node[!online][kind != 'client']", style: { "underlay-opacity": 0.1 } },
@@ -133,7 +141,7 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
     { selector: "edge.loop-hit", style: { width: 6, "text-opacity": 1 } },
     // VLAN boxes are containers, not devices: no icon, halo or label plate
     { selector: "node.vlan-group", style: {
-      "background-image": "none", "underlay-opacity": 0, "text-background-opacity": 0, "font-size": 11.5,
+      "background-image": "none", "underlay-opacity": 0, "text-background-opacity": 0, "font-size": fs(12),
       "text-valign": "top", "text-margin-y": -6, "corner-radius": 14,
     } },
     // hovering a device lights up what it is connected to

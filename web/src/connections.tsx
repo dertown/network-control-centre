@@ -59,14 +59,33 @@ export function RefreshButton({ user, busy, onClick }: { user: User; busy: boole
  * opens its form. primary highlights the first button (used on empty pages, where adding is the
  * next step).
  */
-export function ConnectionPicker({ group, onDone, primary, footer }: {
+export function ConnectionPicker({ group, onDone, primary, footer, cards }: {
   group: string; onDone: () => void; primary?: boolean; footer?: ReactNode;
+  /** cards shows each vendor as a card with its one-line summary, for an empty page with many choices */
+  cards?: boolean;
 }) {
   const { catalog, err } = useCatalog();
   const [id, setId] = useState<string | null>(null);
   const vendors = catalog ? vendorsIn(catalog, group) : [];
   const picked = vendors.find((v) => v.id === id);
   if (picked) return <ConnectionForm vendor={picked} onDone={() => { setId(null); onDone(); }} onBack={vendors.length > 1 ? () => setId(null) : undefined} />;
+  if (cards) {
+    return (
+      <>
+        {err && <span role="alert" className="error">{err}</span>}
+        <div className="vendor-grid">
+          {vendors.map((v) => (
+            <button key={v.id} className="vendor-card" onClick={() => setId(v.id)}>
+              <strong>{v.label}</strong>
+              <span className="muted small">{v.summary}</span>
+              <span className="vendor-add"><Icon name="plus" size={14} />Connect</span>
+            </button>
+          ))}
+        </div>
+        {footer}
+      </>
+    );
+  }
   return (
     <div className="row">
       {err && <span role="alert" className="error">{err}</span>}
