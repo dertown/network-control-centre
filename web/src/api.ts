@@ -155,6 +155,8 @@ export interface NodeIdentity {
   role: NodeRole; name?: string; what: string; confidence: "high" | "medium" | "low" | "manual"; score: number;
   evidence?: IdentityEvidence[]; source: "auto" | "confirmed" | "manual"; by?: string; at?: string;
   guess?: NodeIdentity; label?: string; merged?: string;
+  /** The separate machines behind an inferred switch port, when there are two or more. */
+  shared?: string[];
 }
 export interface RelVM { id: string; name: string; type: string; state: string; host: string; ips?: string[]; os?: string; cpus?: number; mem_bytes?: number }
 export interface NodeRelated {

@@ -330,3 +330,59 @@ func TestEnrichDNSNameLabelsNodes(t *testing.T) {
 		t.Errorf("dns name: %q alias %q", n.DNSName, n.Alias)
 	}
 }
+
+func TestEnrichSharedPortListsMachines(t *testing.T) {
+	src := labSources()
+	g := enriched(t, src, true)
+	// port 4 has two physical machines (a switch and a PC); port 9 has one host and its guests
+	if n := node(t, g, "inferred:"+sw+":4"); len(n.Identity.Shared) != 2 {
+		t.Errorf("port 4 shared: %+v", n.Identity.Shared)
+	}
+	if n := node(t, g, "inferred:"+sw+":9"); len(n.Identity.Shared) != 0 {
+		t.Errorf("port 9 is one host with its VMs, shared: %+v", n.Identity.Shared)
+	}
+	src.Overrides = map[string]IdentityOverride{
+		"inferred:" + sw + ":4": {Role: RoleHypervisor, Name: "PVE", By: "derek", At: time.Now()},
+	}
+	g = enriched(t, src, true)
+	n := node(t, g, "inferred:"+sw+":4")
+	if n.Identity.Source != IdentityManual || len(n.Identity.Shared) != 2 {
+		t.Errorf("a manual host name on a shared port keeps the list: %+v", n.Identity)
+	}
+}
+
+func TestKeepSharedPortHosts(t *testing.T) {
+	snap := lab()
+	// a second Proxmox host on port 9 makes it a shared port
+	snap.Clients = append(snap.Clients, inventory.Client{MAC: "58:47:ca:00:00:02", Name: "pve2", IP: "192.168.1.13", Vendor: "Intel",
+		Wired: true, ParentID: "inferred:" + sw + ":9", SwitchMAC: sw})
+	g := BuildGraph([]inventory.Snapshot{snap}, true)
+	Enrich(&g, []inventory.Snapshot{snap}, labSources())
+	KeepSharedPortHosts(&g)
+	for _, n := range g.Nodes {
+		if n.Kind == "client" && n.Identity != nil && n.Identity.Role == RoleHypervisor {
+			continue
+		}
+		if n.Kind == "client" {
+			t.Errorf("client %q should be dropped: %+v", n.Label, n.Identity)
+		}
+	}
+	hosts := 0
+	for _, n := range g.Nodes {
+		if n.Kind == "client" {
+			hosts++
+		}
+	}
+	if hosts != 2 {
+		t.Errorf("want pve1 and pve2 kept, got %d client nodes", hosts)
+	}
+	ids := map[string]bool{}
+	for _, n := range g.Nodes {
+		ids[n.ID] = true
+	}
+	for _, e := range g.Edges {
+		if !ids[e.Source] || !ids[e.Target] {
+			t.Errorf("edge to a dropped node: %+v", e)
+		}
+	}
+}

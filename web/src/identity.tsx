@@ -33,6 +33,13 @@ export function identityLine(id: NodeIdentity): string {
   return id.confidence === "low" && id.source === "auto" ? `${id.what}?` : id.what;
 }
 
+/** Warns when a port shared by several machines is called one host (or any one thing but a switch). */
+export function sharedPortWarning(shared: string[] | undefined, role: NodeRole | undefined): string {
+  if (!shared || shared.length < 2 || !role || role === "switch") return "";
+  const list = shared.length > 4 ? `${shared.slice(0, 4).join(", ")} and ${shared.length - 4} more` : shared.join(", ");
+  return `${shared.length} separate machines share this port (${list}), so it is a switch with several machines behind it. Naming it as one ${roleLabel[role].toLowerCase()} hides the rest. Turn on clients to see each machine on its own.`;
+}
+
 export function IdentityPanel({ node, canEdit, onSaved }: { node: GNode; canEdit: boolean; onSaved: () => void }) {
   const id = node.identity;
   const [editing, setEditing] = useState(false);
@@ -88,6 +95,9 @@ export function IdentityPanel({ node, canEdit, onSaved }: { node: GNode; canEdit
               NCC's own guess: {id.guess.what}{id.guess.name ? ` (${id.guess.name})` : ""}, {id.guess.confidence} confidence.
             </p>
           )}
+          {id.source !== "auto" && sharedPortWarning(id.shared, id.role) && (
+            <p className="small warn-text ident-note" role="status">{sharedPortWarning(id.shared, id.role)}</p>
+          )}
           {id.merged && <p className="small muted ident-note">Its own network port, <span className="mono">{id.merged}</span>, is shown as part of it.</p>}
         </>
       ) : (
@@ -122,6 +132,9 @@ export function IdentityPanel({ node, canEdit, onSaved }: { node: GNode; canEdit
             <span className="small muted">Name on the map (optional)</span>
             <input value={name} maxLength={64} placeholder={id?.label ?? node.label} onChange={(e) => setName(e.target.value)} />
           </label>
+          {sharedPortWarning(id?.shared, role) && (
+            <p className="small warn-text" role="status">{sharedPortWarning(id?.shared, role)}</p>
+          )}
           <div className="ident-actions">
             <button type="submit" className="small-btn primary" disabled={busy}>Save</button>
             <button type="button" className="small-btn" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>

@@ -46,6 +46,7 @@ function clusterText(members: string[], byID: Map<string, GNode>): string {
   const n = members.length;
   const virtual = members.every((m) => { const r = byID.get(m)?.identity?.role; return r === "vm" || r === "container"; });
   if (virtual) return `${n} VM${n === 1 ? "" : "s"}`;
+  if (members.every((m) => { const r = byID.get(m)?.identity?.role; return r === "hypervisor" || r === "nas"; })) return `${n} host${n === 1 ? "" : "s"}`;
   return `${n} client${n === 1 ? "" : "s"}`;
 }
 
