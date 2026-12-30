@@ -22,6 +22,13 @@ poll: 30s                # how often device targets are polled
 #   enabled: true
 #   token_file: /etc/ncc/metrics-token  # scrapers send "Authorization: Bearer <token>"
 
+# Forward every audit entry to a syslog collector (RFC 5424) as it is written. The database
+# keeps the tamper-evident copy; this one is for your SIEM.
+# audit:
+#   syslog:
+#     address: "siem.example:514"
+#     network: udp           # udp (default) or tcp
+
 # DNS query logs from PowerDNS Recursor or dnsdist, for the Traffic page's "sites" lists.
 # dns_log:
 #   listen: ":4242"

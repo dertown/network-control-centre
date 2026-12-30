@@ -71,3 +71,16 @@ func TestSecretFiles(t *testing.T) {
 		t.Fatal("NCC_LOG_FORMAT ignored")
 	}
 }
+
+func TestValidateAuditSyslog(t *testing.T) {
+	c := Config{Listen: ":8443", DataDir: "d", Poll: 30 * time.Second, SessionTTL: time.Hour, Vault: VaultConfig{Backend: "local"}}
+	c.Audit.Syslog = SyslogConfig{Address: "siem", Network: "sctp"}
+	err := c.Validate()
+	if err == nil || !strings.Contains(err.Error(), "audit.syslog.address") || !strings.Contains(err.Error(), "audit.syslog.network") {
+		t.Fatalf("got %v", err)
+	}
+	c.Audit.Syslog = SyslogConfig{Address: "siem:514", Network: "tcp"}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
