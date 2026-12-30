@@ -82,7 +82,7 @@ export function Storage({ tick, user }: { tick: number; user: User }) {
         {total > 0 && <> · {bytes(used)} of {bytes(total)} used</>}
         {live[0]?.taken_at && <> · updated {ago(live[0].taken_at)}</>}
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <SourceBanners sources={sources} warnings={(s) => (s.enabled ? s.inventory?.warnings : undefined)} />
 
       <div className="tiles">
@@ -343,7 +343,7 @@ function NewShare({ src, onDone }: { src: StorageSource; onDone: (ok: boolean) =
         <label>Description<input value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} maxLength={256} /></label>
       </div>
       <p className="muted small" style={{ marginTop: 0 }}>The share is created with the NAS defaults (recycle bin on, admins only). Set user permissions on the NAS afterwards.</p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="row">
         <button className="primary" disabled={busy || !f.name.trim()}>{busy ? "Creating…" : "Create share"}</button>
         <button type="button" onClick={() => onDone(false)}>Cancel</button>
@@ -460,7 +460,7 @@ function PowerConfirm({ src, action, onClose, onDone }: { src: StorageSource; ac
         <button className="danger-solid" disabled={busy || confirm !== src.name}>{busy ? "Sending…" : action === "restart" ? "Restart now" : "Shut down now"}</button>
         <button type="button" onClick={onClose}>Cancel</button>
       </div>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
     </form>
   );
 }

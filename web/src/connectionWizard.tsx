@@ -149,7 +149,7 @@ export function ConnectionForm({ vendor, onDone, onBack }: { vendor: CatalogVend
           placeholder={vendor.address_placeholder} required /></label>
       </div>
       <Fields fields={vendor.fields} vals={vals} set={set} />
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="row">
         <button className="primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
         {onBack && <button type="button" onClick={onBack}>Back</button>}
@@ -169,7 +169,7 @@ export function AddConnection({ groups, onDone }: { groups?: string[]; onDone: (
   const [group, setGroup] = useState<string | null>(groups?.length === 1 ? groups[0] : null);
   const [vendor, setVendor] = useState<CatalogVendor | null>(null);
 
-  if (!catalog) return <div className="subcard">{err ? <span className="error">{err}</span> : <span className="muted">Loading…</span>}</div>;
+  if (!catalog) return <div className="subcard">{err ? <span role="alert" className="error">{err}</span> : <span className="muted">Loading…</span>}</div>;
   const g = allowed.find((x) => x.id === group);
   const vendors = g ? vendorsIn(catalog, g.id) : [];
   const single = vendors.length === 1 ? vendors[0] : null;
@@ -220,8 +220,8 @@ export function AddConnection({ groups, onDone }: { groups?: string[]; onDone: (
 export function EditConnection({ t, onDone }: { t: Target; onDone: () => void }) {
   const { catalog, err: loadErr } = useCatalog();
   const vendor = vendorFor(catalog, t);
-  if (!catalog) return <div className="subcard">{loadErr ? <span className="error">{loadErr}</span> : <span className="muted">Loading…</span>}</div>;
-  if (!vendor) return <div className="subcard"><span className="error">NCC has no form for {t.kind} connections.</span> <button onClick={onDone}>Close</button></div>;
+  if (!catalog) return <div className="subcard">{loadErr ? <span role="alert" className="error">{loadErr}</span> : <span className="muted">Loading…</span>}</div>;
+  if (!vendor) return <div className="subcard"><span role="alert" className="error">NCC has no form for {t.kind} connections.</span> <button onClick={onDone}>Close</button></div>;
   return <EditForm t={t} vendor={vendor} onDone={onDone} />;
 }
 
@@ -291,7 +291,7 @@ function EditForm({ t, vendor, onDone }: { t: Target; vendor: CatalogVendor; onD
       )}
       {hasLogin && <label className="check block"><input type="checkbox" checked={creds} onChange={(e) => setCreds(e.target.checked)} /> Change login (the saved one stays in the vault until you save)</label>}
       {creds && <Fields fields={login} vals={vals} set={set} />}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="row">
         <button className="primary" disabled={saving}>{saving ? "Saving and checking…" : "Save and check"}</button>
         <button type="button" onClick={onDone}>Cancel</button>

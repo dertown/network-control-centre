@@ -488,7 +488,7 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
           );
         })()}
       </div>
-      {flowOn && flowErr && <p className="error">Data flow: {flowErr}</p>}
+      {flowOn && flowErr && <p role="alert" className="error">Data flow: {flowErr}</p>}
       {flowOn && flow && graph && <FlowCards flow={flow} nodes={graph.nodes} nets={nets} win={flowWin} onPick={pickNode} />}
       {graph && graph.nodes.length === 0 && <p className="muted">No topology yet. Add your UniFi console in <a href="#/settings">Settings</a>.</p>}
     </>

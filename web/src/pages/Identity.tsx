@@ -55,7 +55,7 @@ export function Identity({ tick, user }: { tick: number; user: User }) {
       </PageHeader>
       {adder.panel}
       <p className="muted lede">NCC checks each connection every poll and reads its users and groups every ten minutes. It never changes the directory.</p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="tiles">
         <Tile label="Directories" value={live.length} sub={`${sources.length - live.length} disabled`} icon="users" iconTone="c1" />
         <Tile label="Users" value={users.toLocaleString()} sub={`${disabled.toLocaleString()} disabled`} icon="client" iconTone="c2" />
@@ -77,7 +77,7 @@ export function Identity({ tick, user }: { tick: number; user: User }) {
                   {!s.enabled ? <span className="pill">disabled</span> : s.last_error ? <span className="pill bad">failing</span>
                     : !s.last_poll ? <span className="pill">not checked</span> : <span className="pill good">ok</span>}
                   {s.last_poll && <span className="muted small"> {ago(s.last_poll)}</span>}
-                  {s.last_error ? <div className="error small">{s.last_error}</div> : s.info && <div className="small muted">{s.info}</div>}
+                  {s.last_error ? <div role="alert" className="error small">{s.last_error}</div> : s.info && <div className="small muted">{s.info}</div>}
                   {s.signin && <div className="small"><span className="pill good">NCC sign-in on</span>{s.redirect_uri && <> <span className="muted">Redirect address to register with the provider:</span> <span className="mono">{s.redirect_uri}</span></>}</div>}
                 </td>
                 <td>{s.read_at ? <>{s.users.toLocaleString()}{s.disabled > 0 && <span className="muted small"> · {s.disabled} disabled</span>}</> : <span className="muted small">not read yet</span>}</td>
@@ -105,7 +105,7 @@ function Directory({ id, tick }: { id: number; tick: number }) {
       .then((d) => { setSrc(d.sources.find((s) => s.id === id) ?? null); setErr(""); })
       .catch((e) => setErr((e as Error).message));
   }, [id, tick]);
-  if (err) return <div className="error block">{err}</div>;
+  if (err) return <div role="alert" className="error block">{err}</div>;
   if (!src) return <p className="muted">Loading…</p>;
   const needle = q.trim().toLowerCase();
   const hit = (...v: (string | undefined)[]) => !needle || v.some((x) => x?.toLowerCase().includes(needle));

@@ -115,7 +115,7 @@ export function Hosts({ tick, user }: { tick: number; user: User }) {
         the routers, switches and DHCP servers it reads, and records when each first appeared; a device it has never seen raises a new-device
         alert (also sent to your SIEM).
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {view.sources === 0 && (
         <div className="banner warn"><Icon name="alert" size={16} /><span>No router, switch or DHCP server is connected yet, so nothing is listed. Add one in Settings.</span>
           <a href="#/settings">Settings →</a></div>
@@ -180,7 +180,7 @@ export function Hosts({ tick, user }: { tick: number; user: User }) {
       </div>
 
       <div className="toolbar">
-        <input placeholder="Search IP, MAC, name, vendor or network" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search IP, MAC, name, vendor or network" aria-label="Search IP, MAC, name, vendor or network" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="seg" role="group" aria-label="Filter">
           {([["all", "All"], ["online", "Online"], ["unknown", "Unknown"], ["new", "New"], ["flagged", "Flagged"]] as const).map(([k, l]) => (
             <button key={k} className={filter === k ? "on" : ""} onClick={() => { setFilter(k); setOnly(null); }}>{l}</button>
@@ -302,11 +302,11 @@ function Sweep() {
         that answer. Addresses no router, switch or DHCP server reports are marked: a device behind a third-party switch, or one that is hiding.
         Private subnets only, up to a /22.</p>
       <div className="toolbar">
-        <input placeholder="192.168.1.0/24" value={subnet} onChange={(e) => setSubnet(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && subnet) run(); }} />
+        <input placeholder="192.168.1.0/24" aria-label="192.168.1.0/24" value={subnet} onChange={(e) => setSubnet(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && subnet) run(); }} />
         <button className="primary" onClick={run} disabled={busy || !subnet}>{busy ? "Sweeping…" : "Sweep"}</button>
         {rep && <span className="muted">{rep.results.length} of {rep.addresses} addresses answered{unmanaged ? `, ${unmanaged} not reported by anything else` : ""}</span>}
       </div>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {rep && rep.results.length > 0 && (
         <div className="scroll-x">
           <table className="compact">

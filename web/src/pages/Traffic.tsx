@@ -63,7 +63,7 @@ export function Traffic({ tick }: { tick: number }) {
     window.history.replaceState(null, "", `#/traffic?window=${w}`);
   };
 
-  if (!view) return <><h1>Traffic</h1>{err ? <p className="error">{err}</p> : <p className="muted">Loading…</p>}</>;
+  if (!view) return <><h1>Traffic</h1>{err ? <p role="alert" className="error">{err}</p> : <p className="muted">Loading…</p>}</>;
 
   const maxTotal = Math.max(0, ...shown.map((c) => c.window_down + c.window_up));
   const liveDown = view.clients.reduce((n, c) => n + (c.down_rate || 0), 0);
@@ -88,7 +88,7 @@ export function Traffic({ tick }: { tick: number }) {
             <button key={w.id} className={w.id === win ? "on" : ""} onClick={() => choose(w.id)}>{w.label}</button>
           ))}
         </div>
-        <input placeholder="Search client, IP, MAC or site" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search client, IP, MAC or site" aria-label="Search client, IP, MAC or site" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="muted small">{view.taken_at ? `updated ${ago(view.taken_at)}` : "no data yet"}</span>
       </div>
 

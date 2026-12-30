@@ -144,7 +144,7 @@ function DHCPFix({ check, onClose }: { check: DNSCheck; onClose: (changed: boole
         </>
       )}
       {done && <div className="banner good"><Icon name="check" size={16} /> <span>{done}</span></div>}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions">
         {done ? <button className="primary" onClick={() => onClose(true)}>Done</button> : <>
           <button onClick={() => onClose(false)}>Cancel</button>
@@ -254,7 +254,7 @@ function Records({ user, tick }: { user: User; tick: number }) {
     return (
       <>
         <p className="muted">No DNS servers yet. Add your PowerDNS server in <a href="#/settings">Settings</a>.</p>
-        {err && <div className="error">{err}</div>}
+        {err && <div role="alert" className="error">{err}</div>}
       </>
     );
   }
@@ -269,9 +269,9 @@ function Records({ user, tick }: { user: User; tick: number }) {
         <select value={zone} onChange={(e) => setZone(e.target.value)}>
           {zones.map((z) => <option key={z.name} value={z.name}>{z.name}</option>)}
         </select>
-        <input placeholder="Filter records" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input placeholder="Filter records" aria-label="Filter records" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {msg && <div className="ok block">{msg}</div>}
 
       <div className="split">
@@ -302,7 +302,7 @@ function Records({ user, tick }: { user: User; tick: number }) {
           <div>
             <form className="card" onSubmit={preview}>
               <h2>Add or replace a record</h2>
-              <label>Name<div className="suffix"><input value={form.name} placeholder="nas" onChange={(e) => setForm({ ...form, name: e.target.value })} /><span className="muted">.{zone}</span></div></label>
+              <label>Name<div className="suffix"><input value={form.name} placeholder="nas" aria-label="nas" onChange={(e) => setForm({ ...form, name: e.target.value })} /><span className="muted">.{zone}</span></div></label>
               <div className="row">
                 <label>Type<select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
                 <label>TTL (s)<input type="number" min={0} value={form.ttl} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) })} /></label>

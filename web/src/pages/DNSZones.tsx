@@ -115,7 +115,7 @@ function ZoneForm({ map, init, onClose, onDone }: { map: ZoneMap; init: Partial<
           <>
             <label>Subdomain
               <div className="suffix">
-                <input value={f.label} placeholder="iot" autoFocus onChange={(e) => set({ label: e.target.value })} />
+                <input value={f.label} placeholder="iot" aria-label="iot" autoFocus onChange={(e) => set({ label: e.target.value })} />
                 <select value={f.parent} onChange={(e) => set({ parent: e.target.value })} aria-label="Parent zone">
                   {forward.map((z) => <option key={z} value={z}>.{z}</option>)}
                 </select>
@@ -125,7 +125,7 @@ function ZoneForm({ map, init, onClose, onDone }: { map: ZoneMap; init: Partial<
           </>
         )}
         {f.mode === "zone" && (
-          <label>Zone name<input value={f.name} placeholder="corp.lan" autoFocus onChange={(e) => set({ name: e.target.value })} /></label>
+          <label>Zone name<input value={f.name} placeholder="corp.lan" aria-label="corp.lan" autoFocus onChange={(e) => set({ name: e.target.value })} /></label>
         )}
         {f.mode === "existing" && (
           <label>Zone
@@ -137,7 +137,7 @@ function ZoneForm({ map, init, onClose, onDone }: { map: ZoneMap; init: Partial<
         )}
         {f.mode !== "existing" && (
           <label>Name servers <span className="muted small">(optional; blank copies the parent zone's)</span>
-            <input value={f.nameservers} placeholder="ns1.home.lan, ns2.home.lan" onChange={(e) => set({ nameservers: e.target.value })} />
+            <input value={f.nameservers} placeholder="ns1.home.lan, ns2.home.lan" aria-label="ns1.home.lan, ns2.home.lan" onChange={(e) => set({ nameservers: e.target.value })} />
           </label>
         )}
 
@@ -167,7 +167,7 @@ function ZoneForm({ map, init, onClose, onDone }: { map: ZoneMap; init: Partial<
           </>
         )}
 
-        {err && <div className="error block">{err}</div>}
+        {err && <div role="alert" className="error block">{err}</div>}
         {plan && (
           <div className="subcard plan">
             <h3>Review before applying</h3>
@@ -229,7 +229,7 @@ function SuggestAll({ map, rows, onClose, onDone }: { map: ZoneMap; rows: ZoneRo
         </ol>
       )}
       {plan?.warnings.map((w) => <div key={w} className="warn-text small">{w}</div>)}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={!plan || plan.steps.length === 0 || busy} onClick={apply}>{busy ? "Applying…" : `Apply ${plan?.steps.length ?? ""} steps`}</button>
@@ -251,7 +251,7 @@ export function DNSZones({ user, tick }: { user: User; tick: number }) {
 
   const suggestable = useMemo(() => (map?.rows ?? []).filter((r) => !r.zone && r.suggested_zone && r.status !== "skip"), [map]);
 
-  if (!map) return err ? <div className="error block">{err}</div> : <p className="muted">Loading…</p>;
+  if (!map) return err ? <div role="alert" className="error block">{err}</div> : <p className="muted">Loading…</p>;
 
   const done = (m: string) => { setForm(null); setBulk(false); setMsg(m); load(); };
   const openFor = (r: ZoneRow) => {
@@ -295,7 +295,7 @@ export function DNSZones({ user, tick }: { user: User; tick: number }) {
         </div>
         <p className="lede">{map.summary}</p>
         {map.domain && <p className="muted small" style={{ marginTop: -6 }}>New VLAN zones are suggested under <span className="mono">{map.domain.replace(/\.$/, "")}</span>.</p>}
-        {err && <div className="error block">{err}</div>}
+        {err && <div role="alert" className="error block">{err}</div>}
         {msg && <div className="ok block">{msg}</div>}
 
         {map.rows.length > 0 && (
@@ -363,7 +363,7 @@ export function DNSZones({ user, tick }: { user: User; tick: number }) {
 
       <section className="card">
         <h2>Zones on your DNS servers</h2>
-        {map.servers.map((s) => s.error && <div key={s.id} className="error block">{s.name}: {s.error}</div>)}
+        {map.servers.map((s) => s.error && <div key={s.id} role="alert" className="error block">{s.name}: {s.error}</div>)}
         {map.zones.length === 0 ? <p className="muted">No zones yet.</p> : (
           <ul className="plain zone-tree">
             {map.zones.map((z) => {

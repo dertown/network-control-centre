@@ -69,7 +69,7 @@ export function ConnectionPicker({ group, onDone, primary, footer }: {
   if (picked) return <ConnectionForm vendor={picked} onDone={() => { setId(null); onDone(); }} onBack={vendors.length > 1 ? () => setId(null) : undefined} />;
   return (
     <div className="row">
-      {err && <span className="error">{err}</span>}
+      {err && <span role="alert" className="error">{err}</span>}
       {vendors.map((v, i) => <button key={v.id} className={primary && i === 0 ? "primary" : ""} onClick={() => setId(v.id)}>Add {v.label}</button>)}
       {footer}
     </div>

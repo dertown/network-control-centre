@@ -68,7 +68,7 @@ export function WiFi({ tick, user }: { tick: number; user: User }) {
     return [...by.values()];
   }, [t]);
 
-  if (!targets) return <><h1>Wi-Fi</h1>{err ? <div className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
+  if (!targets) return <><h1>Wi-Fi</h1>{err ? <div role="alert" className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
   if (!t) {
     return (
       <>
@@ -106,7 +106,7 @@ export function WiFi({ tick, user }: { tick: number; user: User }) {
         {t.ssids.length} Wi-Fi networks and {aps.length} access points on {t.name}{t.taken_at && <> · updated {ago(t.taken_at)}</>}.
         {" "}Changes are shown for confirmation before anything is sent, and passphrases NCC sets or reads are kept in the vault.
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {t.last_error && <div className="banner bad" role="alert"><Icon name="alert" size={16} /><strong>{t.name}</strong><span>{t.last_error}</span></div>}
       {flash && <div className="banner good" role="status"><Icon name="check" size={16} /><span>{flash}</span><button className="link" onClick={() => setFlash("")}>Dismiss</button></div>}
 
@@ -407,7 +407,7 @@ function SSIDDialog({ target, ssid, onClose }: { target: WiFiTarget; ssid: SSID;
             )}
           </div>
         )}
-        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {err && <div role="alert" className="error block" style={{ marginTop: 12 }}>{err}</div>}
         {plan ? (
           <div className="subcard">
             <h3 style={{ marginTop: 0 }}>What changes on {target.name}</h3>
@@ -618,7 +618,7 @@ function APDialog({ target, ap, fix, onClose }: {
         </table>
         <p className="muted small">These only affect {ap.name}. To change which bands a network uses everywhere, edit the network.</p>
 
-        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {err && <div role="alert" className="error block" style={{ marginTop: 12 }}>{err}</div>}
         {plan ? (
           <div className="subcard">
             <h3 style={{ marginTop: 0 }}>What changes on {ap.name}</h3>
