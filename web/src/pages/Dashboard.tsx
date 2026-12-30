@@ -15,6 +15,7 @@
 // problem rules live in dashboardModel.ts.
 
 import { useState } from "react";
+import type { User } from "../api";
 import { kindLabel } from "../live";
 import { Icon, kindIcon, roleIcon } from "../icons";
 import { Meter, Sparkline } from "../charts";
@@ -27,7 +28,7 @@ const kindOrder = ["gateway", "switch", "unmanaged-switch", "ap", "unknown"];
 /** How many problems to show before "Show all". */
 const attentionLimit = 6;
 
-export function Dashboard({ tick }: { tick: number }) {
+export function Dashboard({ tick, user }: { tick: number; user: User }) {
   const d = useDashboardData(tick);
   const attention = buildAttention(d);
   const critical = attention.filter((a) => a.level === "critical").length;
@@ -39,6 +40,7 @@ export function Dashboard({ tick }: { tick: number }) {
       <h1>Dashboard</h1>
       <p className="muted lede">{verdict(d, attention.length, critical, empty)}</p>
 
+      {loaded && user.role === "admin" && <SetupChecklist d={d} user={user} />}
       <AreaTiles d={d} attention={attention} />
       {!empty && <AttentionCard items={attention} loaded={loaded} />}
 
@@ -319,6 +321,41 @@ function ExposedPorts({ d }: { d: DashData }) {
         })}
       </ul>
       {forwards.length > limit && <p className="muted small">and {forwards.length - limit} more on the Firewall page.</p>}
+    </section>
+  );
+}
+
+const setupDismissed = "ncc.setup.dismissed";
+
+/**
+ * SetupChecklist is the short list a new admin sees until the basics are done: connect a router,
+ * connect a DNS server and turn on two-factor sign-in. Each step is ticked from what NCC
+ * already knows and links to where it is done; "Hide" remembers in this browser only.
+ */
+function SetupChecklist({ d, user }: { d: DashData; user: User }) {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(setupDismissed) === "1");
+  const has = (c: string) => (d.targets ?? []).some((t) => t.category === c);
+  const steps = [
+    { done: has("device"), text: "Connect your router or switch", href: "#/settings" },
+    { done: has("dns"), text: "Connect a DNS server", href: "#/settings" },
+    { done: user.mfa, text: "Turn on two-factor sign-in for your account", href: "#/settings" },
+  ];
+  const left = steps.filter((s) => !s.done).length;
+  if (hidden || left === 0) return null;
+  return (
+    <section className="card">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2>Finish setting up ({steps.length - left} of {steps.length} done)</h2>
+        <button className="link" onClick={() => { localStorage.setItem(setupDismissed, "1"); setHidden(true); }}>Hide</button>
+      </div>
+      <ul className="plain">
+        {steps.map((s) => (
+          <li key={s.text}>
+            {s.done ? <span aria-label="done">✓ </span> : <span aria-label="to do">○ </span>}
+            {s.done ? <span className="muted">{s.text}</span> : <a href={s.href}>{s.text}</a>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

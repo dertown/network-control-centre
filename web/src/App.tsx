@@ -221,7 +221,7 @@ export default function App() {
             </nav>
           )}
           <PageBoundary key={page}><Suspense fallback={<p className="muted">Loading…</p>}>
-          {page === "dashboard" && <Dashboard tick={tick} />}
+          {page === "dashboard" && <Dashboard tick={tick} user={user} />}
           {page === "topology" && <Topology tick={tick} user={user} />}
           {page === "devices" && <Devices tick={tick} />}
           {page === "hosts" && <Hosts tick={tick} user={user} />}
