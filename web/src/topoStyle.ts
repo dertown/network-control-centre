@@ -109,7 +109,7 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
         const s = e.data("speed_mbps") ?? 0;
         return s >= 10000 ? 4 : s >= 2500 ? 3 : 2;
       }),
-      "line-color": lineStrong, "curve-style": "bezier", label: "data(label)", "font-size": 9.5, "text-opacity": 0,
+      "line-color": lineStrong, "curve-style": "bezier", label: "data(label)", "font-size": fs(11), "text-opacity": 0,
       color: quiet, "text-rotation": "none", "text-background-color": surface, "text-background-opacity": 1,
       "text-background-padding": "3px", "text-background-shape": "roundrectangle", "text-border-width": 1,
       "text-border-color": lineStrong, "text-border-opacity": 0.8, "line-cap": "round",
@@ -119,6 +119,13 @@ export function topoStyle(): cytoscape.StylesheetStyle[] {
       "curve-style": "taxi", "taxi-direction": "vertical", "taxi-radius": 10, "taxi-turn-min-distance": 6,
       "taxi-turn": ((e: cytoscape.EdgeSingular) => `${e.data("flip") ? -TAXI_TURN : TAXI_TURN}px`),
     } },
+    // port text sits at the child's end of a tree link (see endLabel in Topology.tsx), not mid-link
+    { selector: "edge.tree.end-target, edge.tree.end-source", style: {
+      label: "", "font-size": fs(11), "text-wrap": "wrap", "text-justification": "center", "line-height": 1.25,
+      "target-text-offset": 34, "source-text-offset": 34,
+    } },
+    { selector: "edge.tree.end-target", style: { "target-label": "data(endLabel)" } },
+    { selector: "edge.tree.end-source", style: { "source-label": "data(endLabel)" } },
     { selector: "edge.cross", style: { "curve-style": "unbundled-bezier", "control-point-distances": [110], "control-point-weights": [0.5], "text-rotation": "autorotate" } },
     { selector: "edge[origin = 'wan']", style: { "line-color": tone.internet, "line-style": "dashed", "line-dash-pattern": [2, 5], width: 2.5 } },
     { selector: "edge[medium = 'wireless']", style: { "line-style": "dashed", "line-dash-pattern": [6, 5], "line-color": tone.ap, "line-opacity": 0.8 } },
