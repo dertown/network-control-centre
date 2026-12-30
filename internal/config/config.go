@@ -37,6 +37,21 @@ type Config struct {
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// Metrics serves Prometheus metrics at /metrics.
 	Metrics MetricsConfig `yaml:"metrics"`
+	// Audit forwards each audit entry to a syslog collector as it is written.
+	Audit AuditConfig `yaml:"audit"`
+}
+
+// AuditConfig is where audit entries are sent besides the database.
+type AuditConfig struct {
+	Syslog SyslogConfig `yaml:"syslog"`
+}
+
+// SyslogConfig forwards audit entries as RFC 5424 messages. Empty Address turns it off.
+type SyslogConfig struct {
+	Address  string `yaml:"address"`  // host:port of the collector, e.g. "siem.example:514"
+	Network  string `yaml:"network"`  // udp (default) or tcp
+	Facility string `yaml:"facility"` // default "authpriv"
+	AppName  string `yaml:"app_name"` // default "ncc"
 }
 
 // LogConfig is NCC's own logging.
@@ -203,6 +218,16 @@ func (c Config) Validate() error {
 	if c.DNSLog.Listen != "" {
 		if _, err := ParsePrefixes(c.DNSLog.Allow); err != nil {
 			errs = append(errs, "dns_log.allow: "+err.Error())
+		}
+	}
+	if sl := c.Audit.Syslog; sl.Address != "" {
+		if _, port, err := net.SplitHostPort(sl.Address); err != nil || port == "" {
+			errs = append(errs, fmt.Sprintf("audit.syslog.address: %q is not host:port", sl.Address))
+		}
+		switch strings.ToLower(sl.Network) {
+		case "", "udp", "tcp":
+		default:
+			errs = append(errs, fmt.Sprintf("audit.syslog.network: %q is not udp or tcp", sl.Network))
 		}
 	}
 	if len(errs) > 0 {

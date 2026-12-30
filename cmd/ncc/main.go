@@ -227,6 +227,11 @@ func run(log *slog.Logger, cfg config.Config) error {
 		metricsToken = strings.TrimSpace(string(b))
 	}
 	auditLog := audit.New(st.DB)
+	if sl := cfg.Audit.Syslog; sl.Address != "" {
+		fwd := audit.NewSyslog(sl.Network, sl.Address, sl.Facility, sl.AppName, log)
+		defer fwd.Close()
+		auditLog.Sink = fwd.Send
+	}
 	certs := &pki.Inventory{DB: st.DB, Vault: vs}
 	deploy := &certdeploy.Service{DB: st.DB, Vault: vs, Certs: certs, Audit: auditLog}
 	deploy.MarkInterrupted(ctx)

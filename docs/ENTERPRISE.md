@@ -26,6 +26,14 @@ or deleted row is detected by **Audit Log → Verify chain**. Admins can downloa
 JSON Lines (`GET /api/audit/export?format=csv` or `?format=jsonl`, with the hash columns so the receiver can check the chain) to keep it in a SIEM. The
 download itself is recorded. Cells that a spreadsheet would run as a formula are escaped.
 
+### Forwarding to syslog
+
+Set `audit.syslog.address` (and `network: tcp` if you want delivery over TCP) and every audit
+entry is also sent to your collector as an RFC 5424 message the moment it is written, with the
+entry id and hash in the structured data. Sending never blocks or fails the action: if the
+collector is down, NCC reconnects and the message is dropped (the database copy is complete, and
+the CSV/JSONL export fills any gap).
+
 ## Health, readiness and metrics
 
 | Endpoint | Use |
@@ -84,5 +92,4 @@ These are planned but not part of NCC today:
 
 - Single sign-on (OIDC / SAML, Entra ID sign-in) and LDAP / AD group mapping to roles. NCC can already connect to these directories and list their users and groups (Identity page); signing people in with them is the next step.
 - Running several NCC instances against one database (it is a single process with SQLite).
-- Forwarding the audit log to syslog as it is written (export it on a schedule instead).
 - Per-connection permissions (roles apply to every connection).
