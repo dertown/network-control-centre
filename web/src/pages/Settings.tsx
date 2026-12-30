@@ -7,6 +7,7 @@ import { api, Target, User } from "../api";
 import { ago } from "../format";
 import { AddConnection, EditConnection, VendorLabel } from "../connectionWizard";
 import { Icon } from "../icons";
+import { hashParams } from "../route";
 import { confirmDialog } from "../ui";
 
 // The connection table is grouped by what the connections are, in this order.
@@ -61,13 +62,23 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
     load();
   };
 
+  const tabs = [["connections", "Connections"], ...(isAdmin ? [["people", "People & access"]] : []), ["account", "My account"]] as const;
+  const [tab, setTab] = useState<string>(() => { const t = hashParams().get("tab"); return tabs.some(([id]) => id === t) ? t! : "connections"; });
+  const choose = (t: string) => { setTab(t); window.history.replaceState(null, "", t === "connections" ? "#/settings" : `#/settings?tab=${t}`); };
+
   return (
     <>
       <h1>Settings</h1>
+      <div className="seg" role="tablist" aria-label="Settings sections">
+        {tabs.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => choose(id)}>{label}</button>
+        ))}
+      </div>
       {err && <div role="alert" className="error block">{err}</div>}
-      <section className="card">
+      {tab === "connections" && <section className="card">
         <h2>Connections</h2>
-        <table>
+        <p className="muted small">Everything NCC talks to: routers, switches, DNS and DHCP servers, hypervisors, storage and more. Credentials are kept in the vault.</p>
+        <div className="scroll-x"><table>
           <thead><tr><th>Name</th><th>Type</th><th>Address</th><th>Last poll</th><th>Status</th><th /></tr></thead>
           <tbody>
             {categories.map(([cat, label]) => {
@@ -115,19 +126,16 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
             })}
             {targets.length === 0 && <tr><td colSpan={6} className="muted">No connections yet.</td></tr>}
           </tbody>
-        </table>
+        </table></div>
         {isAdmin && !adding && (
-          <div className="row">
+          <div className="row add-row">
             <button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={15} />Add connection</button>
           </div>
         )}
         {adding && <AddConnection onDone={() => { setAdding(false); load(); }} />}
-      </section>
-      <ChangePassword />
-      <MFA user={user} />
-      {isAdmin && <Users me={user} />}
-      {isAdmin && <Teams targets={targets} />}
-      {isAdmin && <Tokens />}
+      </section>}
+      {tab === "account" && <><ChangePassword /><MFA user={user} /></>}
+      {tab === "people" && isAdmin && <><Users me={user} /><Teams targets={targets} /><Tokens /></>}
     </>
   );
 }

@@ -403,12 +403,19 @@ button.port.uplink.on { box-shadow: 0 0 0 1px #8aa4ff, inset 0 -3px 0 #6b8cff; }
 .auth-form button.primary { width: 100%; justify-content: center; padding: 10px 14px; margin-top: 6px; }
 
 /* ───────────── Responsive ───────────── */
+.menu-btn { display: none; }
+.add-row { margin-top: 14px; }
+.seg[role="tablist"] { margin: 4px 0 16px; }
 @media (max-width: 900px) {
   .shell { flex-direction: column; }
-  .side { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; padding: 8px; gap: 2px; }
-  .side a { padding: 6px 10px; }
-  .brand, .grow, .nav-group { display: none; }
-  .me { border: none; padding: 4px 8px; margin-left: auto; }
+  .menu-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: -8px; }
+  .topbar { position: sticky; top: 0; z-index: 30; }
+  .side { display: none; width: 100%; height: auto; position: fixed; inset: 57px 0 0 0; z-index: 25; overflow-y: auto; flex-direction: column; padding: 8px 12px 24px; gap: 2px; }
+  .side.open { display: flex; }
+  .side a { padding: 11px 12px; }
+  .brand { display: none; }
+  .side .nav-group { display: block; }
+  .me { margin-top: 12px; }
   .topbar { padding: 10px 16px; }
   main { padding: 16px; }
   .split, .grid-main { grid-template-columns: 1fr; }
