@@ -105,7 +105,7 @@ export function Firewall({ tick, user }: { tick: number; user: User }) {
       )}
 
       <div className="toolbar">
-        <input placeholder="Search name, address, port or network" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search name, address, port or network" aria-label="Search name, address, port or network" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check"><input type="checkbox" checked={enabledOnly} onChange={(e) => setEnabledOnly(e.target.checked)} /> Enabled only</label>
         {builtinCount > 0 && (
           <label className="check"><input type="checkbox" checked={builtin} onChange={(e) => setBuiltin(e.target.checked)} /> Show built-in rules</label>
@@ -429,7 +429,7 @@ function FirewallDialog({ d, zones, onClose }: { d: Dialog; zones: FirewallZone[
                       <option value="all">Any</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp_udp">TCP/UDP</option><option value="icmp">ICMP</option>
                     </select>
                   </label>
-                  <label>Destination port<input placeholder="any, or 443, 80,443, 8000-8100" value={port} onChange={(e) => { setPort(e.target.value); setPlan(null); }} /></label>
+                  <label>Destination port<input placeholder="any, or 443, 80,443, 8000-8100" aria-label="any, or 443, 80,443, 8000-8100" value={port} onChange={(e) => { setPort(e.target.value); setPlan(null); }} /></label>
                 </>
               )}
             </div>
@@ -452,7 +452,7 @@ function FirewallDialog({ d, zones, onClose }: { d: Dialog; zones: FirewallZone[
           </>
         )}
         {!form && !plan && <p style={{ marginTop: 0 }}>This removes the rule from the router. Review what happens first.</p>}
-        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {err && <div role="alert" className="error block" style={{ marginTop: 12 }}>{err}</div>}
         {plan ? (
           <div className="subcard">
             <h3 style={{ marginTop: 0 }}>What changes on {d.fw.target}</h3>
@@ -612,13 +612,13 @@ function ForwardDialog({ d, onClose }: { d: Dialog; onClose: (msg?: string) => v
                   <option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp_udp">TCP/UDP</option>
                 </select>
               </label>
-              <label>External port<input placeholder="443 or 27015-27030" value={ext} onChange={(e) => reset(setExt)(e.target.value)} required /></label>
+              <label>External port<input placeholder="443 or 27015-27030" aria-label="443 or 27015-27030" value={ext} onChange={(e) => reset(setExt)(e.target.value)} required /></label>
             </div>
             <div className="row">
-              <label>Forward to address<input placeholder="192.168.1.50" value={ip} onChange={(e) => reset(setIp)(e.target.value)} required /></label>
-              <label>Forward to port<input placeholder="same as external" value={fport} onChange={(e) => reset(setFport)(e.target.value)} /></label>
+              <label>Forward to address<input placeholder="192.168.1.50" aria-label="192.168.1.50" value={ip} onChange={(e) => reset(setIp)(e.target.value)} required /></label>
+              <label>Forward to port<input placeholder="same as external" aria-label="same as external" value={fport} onChange={(e) => reset(setFport)(e.target.value)} /></label>
             </div>
-            <label>Allowed from<input placeholder="Any, an address or a range such as 203.0.113.0/24" value={source} onChange={(e) => reset(setSource)(e.target.value)} /></label>
+            <label>Allowed from<input placeholder="Any, an address or a range such as 203.0.113.0/24" aria-label="Any, an address or a range such as 203.0.113.0/24" value={source} onChange={(e) => reset(setSource)(e.target.value)} /></label>
             <div className="row">
               <label className="check"><input type="checkbox" checked={enabled} onChange={(e) => reset(setEnabled)(e.target.checked)} /> Enabled</label>
               <label className="check"><input type="checkbox" checked={logging} onChange={(e) => reset(setLogging)(e.target.checked)} /> Log forwarded traffic</label>
@@ -626,7 +626,7 @@ function ForwardDialog({ d, onClose }: { d: Dialog; onClose: (msg?: string) => v
           </>
         )}
         {del && !plan && <p style={{ marginTop: 0 }}>This removes the port forward from the router. Review what happens first.</p>}
-        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {err && <div role="alert" className="error block" style={{ marginTop: 12 }}>{err}</div>}
         {plan ? (
           <div className="subcard">
             <h3 style={{ marginTop: 0 }}>What changes on {d.fw.target}</h3>
@@ -704,7 +704,7 @@ function EndpointEditor({ title, orig, v, set, zones, groups }: {
           </select>
         </label>
       </div>
-      {v.addr === "ips" && <label>Addresses<input placeholder="192.168.1.10, 192.168.2.0/24, 10.0.0.5-10.0.0.9" value={v.ips} onChange={(e) => up({ ips: e.target.value })} /></label>}
+      {v.addr === "ips" && <label>Addresses<input placeholder="192.168.1.10, 192.168.2.0/24, 10.0.0.5-10.0.0.9" aria-label="192.168.1.10, 192.168.2.0/24, 10.0.0.5-10.0.0.9" value={v.ips} onChange={(e) => up({ ips: e.target.value })} /></label>}
       {v.addr === "group" && (
         <label>Address object
           <select value={v.ipGroup} onChange={(e) => up({ ipGroup: e.target.value })}>
@@ -719,7 +719,7 @@ function EndpointEditor({ title, orig, v, set, zones, groups }: {
             <option value="group" disabled={!groups.some((g) => g.type === "port")}>Port object</option>
           </select>
         </label>
-        {v.port === "ports" && <label>Ports<input placeholder="443 or 80,443,8000-8100" value={v.ports} onChange={(e) => up({ ports: e.target.value })} /></label>}
+        {v.port === "ports" && <label>Ports<input placeholder="443 or 80,443,8000-8100" aria-label="443 or 80,443,8000-8100" value={v.ports} onChange={(e) => up({ ports: e.target.value })} /></label>}
         {v.port === "group" && (
           <label>Port object
             <select value={v.portGroup} onChange={(e) => up({ portGroup: e.target.value })}>
@@ -760,7 +760,7 @@ function ReviewPane({ d, r, onCancel }: { d: Dialog; r: ReturnType<typeof useRev
   const { plan, busy, err } = r;
   return (
     <>
-      {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+      {err && <div role="alert" className="error block" style={{ marginTop: 12 }}>{err}</div>}
       {plan ? (
         <div className="subcard">
           <h3 style={{ marginTop: 0 }}>What changes on {d.fw.target}</h3>
@@ -851,7 +851,7 @@ function RouteDialog({ d, onClose }: { d: Dialog; onClose: (msg?: string) => voi
           <>
             <label>Name<input value={name} onChange={(e) => reset(setName)(e.target.value)} required maxLength={128} /></label>
             <div className="row">
-              <label>Destination network<input placeholder="10.20.0.0/16" value={network} onChange={(e) => reset(setNetwork)(e.target.value)} required /></label>
+              <label>Destination network<input placeholder="10.20.0.0/16" aria-label="10.20.0.0/16" value={network} onChange={(e) => reset(setNetwork)(e.target.value)} required /></label>
               <label>Type
                 <select value={type} onChange={(e) => reset(setType)(e.target.value as "nexthop" | "blackhole")}>
                   <option value="nexthop">Send to a gateway (next hop)</option><option value="blackhole">Drop the traffic (blackhole)</option>
@@ -859,7 +859,7 @@ function RouteDialog({ d, onClose }: { d: Dialog; onClose: (msg?: string) => voi
               </label>
             </div>
             <div className="row">
-              {type === "nexthop" && <label>Next hop address<input placeholder="192.168.1.2" value={hop} onChange={(e) => reset(setHop)(e.target.value)} required /></label>}
+              {type === "nexthop" && <label>Next hop address<input placeholder="192.168.1.2" aria-label="192.168.1.2" value={hop} onChange={(e) => reset(setHop)(e.target.value)} required /></label>}
               <label style={{ maxWidth: 140 }}>Distance<input type="number" min={1} max={255} value={dist} onChange={(e) => reset(setDist)(e.target.value)} /></label>
             </div>
             <label className="check"><input type="checkbox" checked={enabled} onChange={(e) => reset(setEnabled)(e.target.checked)} /> Enabled</label>

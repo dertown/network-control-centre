@@ -81,7 +81,7 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
     setSel((s) => { const n = new Set([...s].filter((m) => vis.has(m))); return n.size === s.size ? s : n; });
   }, [t]);
 
-  if (!targets) return <><h1>VLANs</h1>{err ? <div className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
+  if (!targets) return <><h1>VLANs</h1>{err ? <div role="alert" className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
   if (!t) {
     return (
       <>
@@ -133,7 +133,7 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
         {lan.length} networks and {t.clients.length} clients on {t.name}{t.taken_at && <> · updated {ago(t.taken_at)}</>}.
         {" "}Drag clients onto a network to move them; select several first to move them together. You see what will change before anything is sent.
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {t.last_error && <div className="banner bad" role="alert"><Icon name="alert" size={16} /><strong>{t.name}</strong><span>{t.last_error}</span></div>}
       {flash && <div className="banner good" role="status"><Icon name="check" size={16} /><span>{flash}</span><button className="link" onClick={() => setFlash("")}>Dismiss</button></div>}
       {stale.length > 0 && (
@@ -146,7 +146,7 @@ export function VLANs({ tick, user }: { tick: number; user: User }) {
       {!t.writable && <div className="banner warn"><Icon name="alert" size={16} /><span>NCC cannot change networks on {t.kind} connections yet. You can still see them here.</span></div>}
 
       <div className="toolbar">
-        <input placeholder="Search name, IP, vendor or MAC" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search name, IP, vendor or MAC" aria-label="Search name, IP, vendor or MAC" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={medium} onChange={(e) => setMedium(e.target.value as never)} aria-label="Connection">
           <option value="">Wired and Wi-Fi</option>
           <option value="wired">Wired only</option>
@@ -305,9 +305,9 @@ function MoveDialog({ target, network, macs, canApply, onClose }: {
           {results.map((r) => (
             <li key={r.mac}>
               <span className={`dot ${r.ok && !r.warning ? "good" : r.ok ? "warn" : "bad"}`} /><strong>{r.name}</strong>
-              {!r.ok ? <span className="error"> {r.error}</span> : r.warning ? <span className="muted"> saved, but not moved yet</span> : <span className="muted"> moved</span>}
+              {!r.ok ? <span role="alert" className="error"> {r.error}</span> : r.warning ? <span className="muted"> saved, but not moved yet</span> : <span className="muted"> moved</span>}
               {(r.notes ?? []).map((n) => <div key={n} className="muted small">{n}</div>)}
-              {r.warning && <div className="error small">{r.warning}</div>}
+              {r.warning && <div role="alert" className="error small">{r.warning}</div>}
             </li>
           ))}
         </ul>
@@ -319,7 +319,7 @@ function MoveDialog({ target, network, macs, canApply, onClose }: {
   return (
     <Modal title={title} onClose={() => onClose()} wide>
       {!plan && !err && <p className="muted">Working out what changes…</p>}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {plan && (
         <>
           {plan.ports.length > 0 && (
@@ -414,7 +414,7 @@ function ReconnectDialog({ target, clients, onClose }: { target: VLANTarget; cli
           {results.map((r) => (
             <li key={r.mac}>
               <span className={`dot ${r.ok ? "good" : "bad"}`} /><strong>{r.name}</strong>
-              {r.ok ? (r.notes ?? []).map((n) => <div key={n} className="muted small">{n}</div>) : <div className="error small">{r.error}</div>}
+              {r.ok ? (r.notes ?? []).map((n) => <div key={n} className="muted small">{n}</div>) : <div role="alert" className="error small">{r.error}</div>}
             </li>
           ))}
         </ul>
@@ -432,7 +432,7 @@ function ReconnectDialog({ target, clients, onClose }: { target: VLANTarget; cli
       <ul className="vlan-steps">
         {clients.map((c) => <li key={c.mac}><Icon name={c.wired ? "cable" : "wifi"} size={14} /> <strong>{c.name}</strong> <span className="muted">{c.ip} · now in {c.network}</span></li>)}
       </ul>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="row" style={{ marginTop: 12 }}>
         <button className="primary" disabled={busy} onClick={run}>{busy ? "Reconnecting…" : "Reconnect"}</button>
         <button onClick={() => onClose()}>Cancel</button>
@@ -492,7 +492,7 @@ function CreateDialog({ target, onClose }: { target: VLANTarget; onClose: (msg?:
             <label className="check" style={{ marginTop: 8 }}><input type="checkbox" checked={f.internet_access} onChange={(e) => set({ internet_access: e.target.checked })} /> Allow internet access</label>
           </>
         )}
-        {err && <div className="error block" style={{ marginTop: 12 }}>{err}</div>}
+        {err && <div role="alert" className="error block" style={{ marginTop: 12 }}>{err}</div>}
         {review ? (
           <div className="subcard">
             <p className="small" style={{ marginTop: 0 }}>
@@ -541,7 +541,7 @@ function DeleteDialog({ target, network, onClose }: { target: VLANTarget; networ
         Delete <strong>{network.name}</strong> (VLAN {network.vlan}{network.subnet ? `, ${network.subnet}` : ""}) from {target.name}?
       </p>
       {plan?.warnings.map((w) => <div key={w} className="banner warn"><Icon name="alert" size={16} /><span>{w}</span></div>)}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="row" style={{ marginTop: 12 }}>
         <button className="danger-solid" disabled={busy || !plan} onClick={run}>{busy ? "Deleting…" : `Delete on ${target.name}`}</button>
         <button onClick={() => onClose()}>Cancel</button>

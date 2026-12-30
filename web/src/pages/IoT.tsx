@@ -158,7 +158,7 @@ function Inventory({ tick, user, nav }: { tick: number; user: User; nav: ReactNo
         {" · "}IoT networks: {iotNets.length ? iotNets.map((n) => n.vlan ? `${n.name} (VLAN ${n.vlan})` : n.name).join(", ") : "none yet"}
         {!view.networks_chosen && iotNets.length > 0 && " (guessed from their names)"}
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {flash && <div className="banner good" role="status"><Icon name="check" size={16} /><span>{flash}</span><button className="link" onClick={() => setFlash("")}>Dismiss</button></div>}
       {view.sources === 0 && (
         <div className="banner warn"><Icon name="alert" size={16} /><span>NCC finds IoT devices among your router's clients. Connect your UniFi console under <a href="#/settings">Settings</a> first.</span></div>
@@ -344,12 +344,12 @@ function EditDevice({ d, all, types, canEdit, isAdmin, onClose, onSaved }: {
               {types.map((t) => <option key={t} value={t}>{tinfo(t).one}{t === d.auto_type ? " (NCC's guess)" : ""}</option>)}
             </select>
           </label>
-          <label>Owner<input value={f.owner} onChange={set("owner")} list="iot-owner" placeholder="Team or person" /></label>
+          <label>Owner<input value={f.owner} onChange={set("owner")} list="iot-owner" placeholder="Team or person" aria-label="Team or person" /></label>
         </div>
         <div className="row">
           {locFields.map(([k, label]) => <label key={k}>{label}<input value={f[k]} onChange={set(k)} list={`iot-${k}`} /></label>)}
         </div>
-        <label>Notes<textarea rows={2} value={f.notes} onChange={set("notes")} placeholder="Asset tag, support contract, admin page…" /></label>
+        <label>Notes<textarea rows={2} value={f.notes} onChange={set("notes")} placeholder="Asset tag, support contract, admin page…" aria-label="Asset tag, support contract, admin page…" /></label>
         {offIoT && (
           <div className="iot-exception">
             <label className="check"><input type="checkbox" checked={f.network_ok} onChange={(e) => setF({ ...f, network_ok: e.target.checked })} />
@@ -360,7 +360,7 @@ function EditDevice({ d, all, types, canEdit, isAdmin, onClose, onSaved }: {
         )}
         <label className="check"><input type="checkbox" checked={f.ignored} onChange={(e) => setF({ ...f, ignored: e.target.checked })} />Not an IoT device (hide it and don't add it again)</label>
       </fieldset>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions">
         {isAdmin && <button className="danger" onClick={forget} style={{ marginRight: "auto" }}><Icon name="trash" size={15} />Remove</button>}
         <button onClick={onClose}>{canEdit ? "Cancel" : "Close"}</button>
@@ -444,7 +444,7 @@ function AddDevice({ candidates, types, onClose, onAdded }: {
           </label>
         </div>
       )}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={!pick} onClick={add}>Add {pick ? pick.name : "device"}</button>
@@ -481,7 +481,7 @@ function Networks({ networks, chosen, isAdmin, onClose, onSaved }: {
         ))}
         {networks.length === 0 && <li className="muted">No networks read yet.</li>}
       </ul>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions">
         {isAdmin && chosen && <button onClick={() => save(true)} style={{ marginRight: "auto" }}>Guess from names</button>}
         <button onClick={onClose}>{isAdmin ? "Cancel" : "Close"}</button>
