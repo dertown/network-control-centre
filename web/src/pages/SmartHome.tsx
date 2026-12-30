@@ -179,7 +179,7 @@ export function SmartHome({ tick, user, title = "Smart home", nav }: { tick: num
         {hubs[0] && <> · Home Assistant {hubs[0].version}</>}
         {live[0]?.taken_at && <> · updated {ago(live[0].taken_at)}</>}
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <SourceBanners sources={sources} warnings={(s) => (s.enabled ? s.inventory?.warnings : undefined)} />
       {live.some((s) => !s.inventory!.hub.matter) && isAdmin && (
         <div className="banner warn"><Icon name="alert" size={16} /><span>Matter isn't set up in Home Assistant yet, so devices can't be shared from Google Home. In Home Assistant open <strong>Settings → Devices &amp; services → Add integration → Matter</strong>.</span></div>
@@ -564,7 +564,7 @@ function MatterPair({ sources, onClose, onPaired }: { sources: SmartSource[]; on
               </div>
               <label className="check block"><input type="checkbox" checked={onNet} onChange={(e) => setOnNet(e.target.checked)} /> The device is on the network already (shared from another app, or a Wi-Fi or Ethernet device)</label>
             </form>
-            {err && <div className="error block">{err}</div>}
+            {err && <div role="alert" className="error block">{err}</div>}
             {check && (
               <div className="subcard sh-preview">
                 <h3>Ready to pair</h3>

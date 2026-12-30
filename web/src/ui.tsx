@@ -1,6 +1,6 @@
 // Small building blocks shared by the pages: summary tiles, dialogs, loading states and
 // the banners and alert lists that every "connections" page (VMs, Storage, Smart home) shows.
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Icon, IconName } from "./icons";
 import { ago } from "./format";
@@ -39,14 +39,28 @@ export function Tile({ label, value, sub, tone, icon, iconTone, valueClass, subC
  * on a click on the backdrop (but not on a drag that merely ends there).
  */
 export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // keyboard users: focus moves into the dialog, Tab stays inside it, and focus goes back
+    // to what opened it when it closes
+    const opener = document.activeElement as HTMLElement | null;
+    const focusable = () => Array.from(box.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? []);
+    if (!box.current?.contains(document.activeElement)) (focusable()[1] ?? focusable()[0] ?? box.current)?.focus();
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { onClose(); return; }
+      if (e.key !== "Tab") return;
+      const f = focusable();
+      if (f.length === 0) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+    return () => { window.removeEventListener("keydown", k); opener?.focus?.(); };
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head"><h2>{title}</h2><button className="iconbtn" onClick={onClose} aria-label="Close">✕</button></div>
         {children}
       </div>
@@ -84,7 +98,7 @@ export function confirmDialog(message: string, opts: { confirm?: string; danger?
 
 /** PageLoading is what a page shows before its first fetch answers: the title and "Loading…" or the error. */
 export function PageLoading({ title, err }: { title: string; err?: string }) {
-  return <><h1>{title}</h1>{err ? <div className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
+  return <><h1>{title}</h1>{err ? <div role="alert" className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
 }
 
 /** PageHeader is a page title with action buttons on the right. */

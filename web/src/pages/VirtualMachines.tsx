@@ -108,7 +108,7 @@ export function VirtualMachines({ tick, user }: { tick: number; user: User }) {
         {" · "}from {sources.map((s) => s.name).join(", ")}
         {sources[0]?.taken_at && <> · updated {ago(sources[0].taken_at)}</>}
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <SourceBanners sources={sources} warnings={(s) => s.warnings} noun="list" />
 
       <div className="tiles">
@@ -136,7 +136,7 @@ export function VirtualMachines({ tick, user }: { tick: number; user: User }) {
       </section>
 
       <div className="toolbar">
-        <input placeholder="Search name, IP, OS or tag" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search name, IP, OS or tag" aria-label="Search name, IP, OS or tag" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={state} onChange={(e) => setState(e.target.value)}>
           <option value="">All states</option>
           <option value="running">Running</option>

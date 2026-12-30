@@ -59,7 +59,7 @@ export function CertAuthority({ user, tick }: { user: User; tick: number }) {
         Your network's own certificate authority. Certificates it signs are accepted as valid by every device that trusts its root,
         with no browser warnings and no public CA. The CA's private keys are made here and kept in the vault; they are never shown or downloaded.
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {note && <div className="ok block">{note} <button className="link" onClick={() => setNote("")}>Dismiss</button></div>}
 
       {info.cas.length === 0 ? (
@@ -196,7 +196,7 @@ function AddIntermediate({ root, keyTypes, onDone }: { root: CA; keyTypes: strin
         <label>Valid for (years)<input type="number" min={1} max={30} value={years} onChange={(e) => setYears(Number(e.target.value))} /></label>
         <label>Key type<select value={kt} onChange={(e) => setKT(e.target.value)}>{keyTypes.map((k) => <option key={k} value={k}>{keyLabels[k] ?? k}</option>)}</select></label>
       </div>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="row"><button className="primary" disabled={busy} onClick={save}>{busy ? "Creating…" : "Create"}</button><button onClick={() => setOpen(false)}>Cancel</button></div>
     </div>
   );
@@ -340,7 +340,7 @@ export function IssuePanel({ info, onIssued }: { info: CAList; onIssued?: (r: Is
           ))}
         </div>
       )}
-      {errs.map((e) => <div key={e} className="error block">{e}</div>)}
+      {errs.map((e) => <div key={e} role="alert" className="error block">{e}</div>)}
 
       <h3>From your DNS records</h3>
       {sugs === null ? <p className="muted small">Reading the zones on your DNS servers…</p> : (
@@ -519,7 +519,7 @@ function CAWizard({ info, onClose }: { info: CAList; onClose: () => void }) {
             </tbody>
           </table>
           <div className="banner info-banner"><Icon name="lock" size={16} /><span>The private keys are generated on the NCC server and go straight into the vault. NCC never shows, exports or downloads them; everything is in the audit log.</span></div>
-          {err && <div className="error block">{err}</div>}
+          {err && <div role="alert" className="error block">{err}</div>}
         </>
       )}
 
@@ -574,7 +574,7 @@ function RenewDialog({ cert, onClose }: { cert: IssuedCert; onClose: (msg?: stri
       <p>Signs a new certificate for <span className="mono">{cert.sans.join(", ")}</span>, valid {cert.days} days, with a new key. It replaces the old one in the certificate list, so servers set up for it get the new one on their next deploy.</p>
       <label className="check block"><input type="checkbox" checked={revoke} onChange={(e) => setRevoke(e.target.checked)} /> Also revoke the old certificate now</label>
       <p className="field-help">Leave this off until the new one is deployed everywhere.</p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions"><button onClick={() => onClose()}>Cancel</button><button className="primary" disabled={busy} onClick={go}>{busy ? "Renewing…" : "Renew"}</button></div>
     </Modal>
   );
@@ -597,7 +597,7 @@ function RevokeDialog({ cert, reasons, onClose }: { cert: IssuedCert; reasons: R
       <label>Reason<select value={reason} onChange={(e) => setReason(Number(e.target.value))}>
         {Object.entries(reasons).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select></label>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="modal-actions"><button onClick={() => onClose()}>Cancel</button><button className="primary danger-fill" disabled={busy} onClick={go}>{busy ? "Revoking…" : "Revoke"}</button></div>
     </Modal>
   );

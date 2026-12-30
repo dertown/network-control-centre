@@ -36,7 +36,7 @@ export function Devices({ tick }: { tick: number }) {
         as an unmanaged switch.
       </p>
       <div className="toolbar">
-        <input placeholder="Search name, model, IP or MAC" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search name, model, IP or MAC" aria-label="Search name, model, IP or MAC" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">All kinds</option>
           {Object.entries(kindLabel).filter(([k]) => k !== "client").map(([k, v]) => <option key={k} value={k}>{v}</option>)}

@@ -22,6 +22,23 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [access, setAccess] = useState<number | null>(null);
+  const [writersText, setWritersText] = useState("");
+  const openAccess = (t: Target) => {
+    if (access === t.id) { setAccess(null); return; }
+    setWritersText((t.options.restrict_writers ?? "").split(",").map((x) => x.trim()).filter(Boolean).join(", "));
+    setAccess(t.id);
+  };
+  const saveAccess = async (t: Target) => {
+    setErr("");
+    try {
+      await api("PUT", `/api/targets/${t.id}/writers`, { users: writersText.split(",").map((x) => x.trim()).filter(Boolean) });
+      setAccess(null);
+      load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
 
   const load = () => api<Target[]>("GET", "/api/targets").then(setTargets).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [tick]);
@@ -47,7 +64,7 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
   return (
     <>
       <h1>Settings</h1>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <section className="card">
         <h2>Connections</h2>
         <table>
@@ -62,19 +79,32 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
                   {list.map((t) => (
               <Fragment key={t.id}>
               <tr>
-                <td><strong>{t.name}</strong></td>
+                <td><strong>{t.name}</strong>{t.options.restrict_writers && <div className="pill" title="Only these people (and admins) can change this connection">changes limited to {t.options.restrict_writers}</div>}</td>
                 <td><VendorLabel t={t} /></td>
                 <td className="mono small">{t.address}{t.options.tls_fingerprint && <div className="muted" title={t.options.tls_fingerprint}>cert pinned {t.options.tls_fingerprint.slice(0, 16)}…</div>}</td>
                 <td>{ago(t.last_poll)}</td>
                 <td>{!t.enabled ? <span className="pill">disabled</span> : t.last_error ? <span className="pill bad" title={t.last_error}>error</span> : !t.last_poll ? <span className="pill">not checked</span> : <span className="pill good">ok</span>}
-                  {t.last_error && <div className="error small">{t.last_error}</div>}</td>
+                  {t.last_error && <div role="alert" className="error small">{t.last_error}</div>}</td>
                 <td className="actions">
                   {user.role !== "viewer" && <button className="link" disabled={busy === t.id} onClick={() => poll(t)}>{busy === t.id ? (t.category === "dns" || t.category === "siem" ? "Checking…" : "Polling…") : (t.category === "dns" ? "Check now" : t.category === "siem" ? "Test connection" : t.category === "device" ? "Poll now" : "Refresh")}</button>}
                   {isAdmin && <button className="link" onClick={() => setEditing(editing === t.id ? null : t.id)}>Edit</button>}
+                  {isAdmin && <button className="link" onClick={() => openAccess(t)}>Access</button>}
                   {isAdmin && <button className="link" onClick={() => toggle(t)}>{t.enabled ? "Disable" : "Enable"}</button>}
                   {isAdmin && <button className="link danger" onClick={() => del(t)}>Remove</button>}
                 </td>
               </tr>
+              {access === t.id && (
+                <tr className="detail"><td colSpan={6}>
+                  <form className="row" onSubmit={(e) => { e.preventDefault(); saveAccess(t); }}>
+                    <label>Who can change {t.name}
+                      <input value={writersText} onChange={(e) => setWritersText(e.target.value)} placeholder="anna, bob, token:ci (empty: anyone whose role allows it)" />
+                    </label>
+                    <button className="primary">Save</button>
+                    <button type="button" onClick={() => setAccess(null)}>Cancel</button>
+                  </form>
+                  <p className="muted small">Everyone else can still see this connection but not change it. Admins are never limited.</p>
+                </td></tr>
+              )}
               {editing === t.id && (
                 <tr className="detail"><td colSpan={6}><EditConnection t={t} onDone={() => { setEditing(null); load(); }} /></td></tr>
               )}
@@ -134,7 +164,7 @@ function ChangePassword() {
         </div>
         <button className="primary">Change password</button>
       </form>
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
       {msg && <p className="small">{msg}</p>}
     </section>
   );
@@ -165,7 +195,7 @@ function MFA({ user }: { user: User }) {
           <p>Add this key to an authenticator app (1Password, Google Authenticator, Authy…), then enter the 6-digit code it shows.</p>
           <p className="mono">{setup.secret.match(/.{1,4}/g)?.join(" ")}</p>
           <p className="muted small mono wrap">{setup.uri}</p>
-          <div className="row"><input inputMode="numeric" placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} /><button className="primary">Turn on MFA</button></div>
+          <div className="row"><input inputMode="numeric" placeholder="123456" aria-label="123456" value={code} onChange={(e) => setCode(e.target.value)} /><button className="primary">Turn on MFA</button></div>
         </form>
       ) : (
         <button onClick={start}>Set up an authenticator app</button>
@@ -245,15 +275,15 @@ function Users({ me }: { me: User }) {
           <h3>Reset password for {resetting.username}</h3>
           <p className="muted small">They will be logged out of every browser and must sign in with the new password.</p>
           <div className="row">
-            <input type="password" placeholder="new password (12+)" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" minLength={12} required />
+            <input type="password" placeholder="new password (12+)" aria-label="new password (12+)" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" minLength={12} required />
             <button className="primary">Set password</button>
             <button type="button" onClick={() => setResetting(null)}>Cancel</button>
           </div>
         </form>
       )}
       <form className="row" onSubmit={add}>
-        <input placeholder="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
-        <input type="password" placeholder="password (12+)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" />
+        <input placeholder="username" aria-label="username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
+        <input type="password" placeholder="password (12+)" aria-label="password (12+)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" />
         <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
           <option value="viewer">viewer: read only</option>
           <option value="operator">operator: DNS changes</option>
@@ -261,7 +291,7 @@ function Users({ me }: { me: User }) {
         </select>
         <button>Add user</button>
       </form>
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
       {msg && <p className="small">{msg}</p>}
     </section>
   );
@@ -328,7 +358,7 @@ function Tokens() {
         </div>
       )}
       <form className="row" onSubmit={add}>
-        <input placeholder="name (e.g. ci-deploy)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={64} />
+        <input placeholder="name (e.g. ci-deploy)" aria-label="name (e.g. ci-deploy)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={64} />
         <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} aria-label="Token role">
           <option value="viewer">viewer: read only</option>
           <option value="operator">operator: DNS changes</option>
@@ -341,7 +371,7 @@ function Tokens() {
         </select>
         <button>Create token</button>
       </form>
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
     </section>
   );
 }

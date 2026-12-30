@@ -92,7 +92,7 @@ export function SIEM({ tick, user }: { tick: number; user: User }) {
       <p className="muted lede">
         NCC sends new audit log entries and network events to each connection every few seconds, and keeps retrying until the SIEM accepts them.
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="tiles">
         <Tile label="Connections" value={live.length} sub={`${sources.length - live.length} disabled`} icon="shield" iconTone="c1" />
         <Tile label="Events Sent" value={sent.toLocaleString()} icon="upload" iconTone="c2" />
@@ -118,12 +118,12 @@ export function SIEM({ tick, user }: { tick: number; user: User }) {
                     {!s.enabled ? <span className="pill">disabled</span> : s.last_error ? <span className="pill bad">failing</span>
                       : !s.last_poll ? <span className="pill">not checked</span> : <span className="pill good">ok</span>}
                     {s.last_poll && <span className="muted small"> {ago(s.last_poll)}</span>}
-                    {s.last_error ? <div className="error small">{s.last_error}</div> : s.status.info && <div className="small muted">{s.status.info}</div>}
+                    {s.last_error ? <div role="alert" className="error small">{s.last_error}</div> : s.status.info && <div className="small muted">{s.status.info}</div>}
                   </td>
                   <td>
                     <div><strong>{s.status.sent.toLocaleString()}</strong> sent{s.status.failed > 0 && <span className="muted small"> · {s.status.failed.toLocaleString()} retried</span>}</div>
                     <div className="small muted">{s.status.last_sent_at ? `last ${ago(s.status.last_sent_at)}` : "nothing sent yet"}</div>
-                    {s.status.last_error && <div className="error small">{s.status.last_error}</div>}
+                    {s.status.last_error && <div role="alert" className="error small">{s.status.last_error}</div>}
                   </td>
                   <td>{waiting.length ? waiting.map(([k, n]) => <div key={k} className="small">{n.toLocaleString()} {k}</div>) : <span className="muted small">none</span>}</td>
                   <td className="actions">

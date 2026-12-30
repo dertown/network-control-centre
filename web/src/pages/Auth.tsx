@@ -55,7 +55,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
         <label>Password (12+ characters)<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         <label>Confirm password<input type="password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} /></label>
         <label>Vault passphrase (12+ characters)<input type="password" value={f.vault_passphrase} onChange={(e) => setF({ ...f, vault_passphrase: e.target.value })} autoComplete="off" /></label>
-        {err && <div className="error">{err}</div>}
+        {err && <div role="alert" className="error">{err}</div>}
         <button className="primary">Create admin</button>
       </form>
     </AuthFrame>
@@ -92,7 +92,7 @@ export function Login({ onDone }: { onDone: () => void }) {
         <label>Username<input autoFocus value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></label>
         <label>Password<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         <label>Authenticator code (if MFA is on)<input inputMode="numeric" autoComplete="one-time-code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></label>
-        {err && <div className="error">{err}</div>}
+        {err && <div role="alert" className="error">{err}</div>}
         <button className="primary">Log in</button>
         {sso.map((p) => (
           <a key={p.id} className="button sso-button" href={`/api/sso/${p.id}/start`}>Sign in with {p.name === p.vendor.toLowerCase() ? p.vendor : `${p.name} (${p.vendor})`}</a>

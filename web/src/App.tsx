@@ -167,6 +167,7 @@ export default function App() {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
       <nav className="side">
         <div className="brand">
           <span className="brand-mark"><Icon name="topology" size={19} /></span>
@@ -209,7 +210,7 @@ export default function App() {
             ))}
           </div>
         </header>
-        <main>
+        <main id="main" tabIndex={-1}>
           {vault && (vault.sealed || !vault.initialized) && (
             <SealedBanner status={vault} isAdmin={isAdmin} onUnsealed={setVault} />
           )}
@@ -221,7 +222,7 @@ export default function App() {
             </nav>
           )}
           <PageBoundary key={page}><Suspense fallback={<p className="muted">Loading…</p>}>
-          {page === "dashboard" && <Dashboard tick={tick} />}
+          {page === "dashboard" && <Dashboard tick={tick} user={user} />}
           {page === "topology" && <Topology tick={tick} user={user} />}
           {page === "devices" && <Devices tick={tick} />}
           {page === "hosts" && <Hosts tick={tick} user={user} />}
@@ -271,9 +272,9 @@ function SealedBanner({ status, isAdmin, onUnsealed }: { status: VaultStatus; is
       <Icon name="vault" size={16} /> <strong>The vault is sealed.</strong> Device polling and DNS changes need credentials from it.
       {isAdmin ? (
         <form className="inline" onSubmit={unseal}>
-          <input type="password" placeholder="Vault passphrase" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="off" />
+          <input type="password" placeholder="Vault passphrase" aria-label="Vault passphrase" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="off" />
           <button>Unseal</button>
-          {err && <span className="error">{err}</span>}
+          {err && <span role="alert" className="error">{err}</span>}
         </form>
       ) : (
         <span> Ask an admin to unseal it.</span>

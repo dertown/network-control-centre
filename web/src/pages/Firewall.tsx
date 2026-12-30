@@ -110,7 +110,7 @@ export function Firewall({ tick, user }: { tick: number; user: User }) {
       )}
 
       <div className="toolbar">
-        <input placeholder="Search name, address, port or network" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search name, address, port or network" aria-label="Search name, address, port or network" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check"><input type="checkbox" checked={enabledOnly} onChange={(e) => setEnabledOnly(e.target.checked)} /> Enabled only</label>
         {builtinCount > 0 && (
           <label className="check"><input type="checkbox" checked={builtin} onChange={(e) => setBuiltin(e.target.checked)} /> Show built-in rules</label>

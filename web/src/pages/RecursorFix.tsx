@@ -107,7 +107,7 @@ export function RecursorFix({ target, name, queryLog = false, forwarders, onClos
           {!found.key_ok && (
             <label>Recursor API key<input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="api-key from recursor.conf" /></label>
           )}
-          {err && <div className="error block">{err}</div>}
+          {err && <div role="alert" className="error block">{err}</div>}
           <div className="modal-actions">
             <button onClick={() => setPhase("ssh")}>Set it up over SSH instead</button>
             <button className="primary" disabled={busy || (!found.key_ok && !apiKey)} onClick={() => use(found.url)}>Use this URL</button>
@@ -159,7 +159,7 @@ export function RecursorFix({ target, name, queryLog = false, forwarders, onClos
               <div className="muted small">On the server: <span className="mono">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</span></div>
             </div>
           )}
-          {err && <div className="error block">{err}</div>}
+          {err && <div role="alert" className="error block">{err}</div>}
           <div className="modal-actions">
             <button onClick={close}>Cancel</button>
             <button className="primary" disabled={busy || !canPreview || (!!hostKey && !trust)} onClick={() => preview(hostKey && trust ? hostKey.fp : accepted)}>
@@ -172,7 +172,7 @@ export function RecursorFix({ target, name, queryLog = false, forwarders, onClos
       {(phase === "plan" || phase === "running") && plan && <PlanView plan={plan.plan} />}
       {phase === "plan" && plan && (
         <>
-          {err && <div className="error block">{err}</div>}
+          {err && <div role="alert" className="error block">{err}</div>}
           <div className="modal-actions">
             <button onClick={() => setPhase("ssh")}>Back</button>
             {!plan.plan.blocked && plan.plan.steps.length > 0 && <button className="primary" onClick={apply}>
