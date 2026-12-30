@@ -6,7 +6,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { api, IoTCandidate, IoTDevice, IoTNetwork, IoTPatch, IoTView, Target, User } from "../api";
 import { ago } from "../format";
 import { Icon, IconName } from "../icons";
-import { Modal, PageHeader, PageLoading, Tile } from "../ui";
+import { Modal, PageHeader, PageLoading, Tile, rowActivate } from "../ui";
 import { pollNow } from "../connections";
 import { SmartHome } from "./SmartHome";
 import { hashParam, loadPref, savePref } from "../route";
@@ -235,7 +235,7 @@ function Inventory({ tick, user, nav }: { tick: number; user: User; nav: ReactNo
               </tr></thead>
               <tbody>
                 {list.map((d) => (
-                  <tr key={d.mac} className={`clickable ${sel.has(d.mac) ? "sel" : ""}`} onClick={() => setEditing(d)}>
+                  <tr key={d.mac} className={`clickable ${sel.has(d.mac) ? "sel" : ""}`} {...rowActivate(() => setEditing(d))}>
                     {canEdit && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(d.mac)} onChange={() => toggle(d.mac)} aria-label={`Select ${d.name}`} /></td>}
                     <td>
                       <span className="devname">

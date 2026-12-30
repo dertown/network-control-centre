@@ -5,7 +5,7 @@ import { api, User, VM, VMHost, VMView } from "../api";
 import { ago, bytes, pct, uptime } from "../format";
 import { Icon, IconName } from "../icons";
 import { Meter } from "../charts";
-import { confirmDialog, PageHeader, PageLoading, SourceBanners, Tile } from "../ui";
+import { confirmDialog, PageHeader, PageLoading, SourceBanners, Tile, rowActivate } from "../ui";
 import { ConnectionPicker, RefreshButton, useConnectionAdder, useSourceData } from "../connections";
 
 const platformLabel: Record<string, string> = { proxmox: "Proxmox VE", vmware: "VMware", hyperv: "Hyper-V" };
@@ -137,13 +137,13 @@ export function VirtualMachines({ tick, user }: { tick: number; user: User }) {
 
       <div className="toolbar">
         <input placeholder="Search name, IP, OS or tag" aria-label="Search name, IP, OS or tag" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={state} onChange={(e) => setState(e.target.value)}>
+        <select aria-label="Filter by state" value={state} onChange={(e) => setState(e.target.value)}>
           <option value="">All states</option>
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
           <option value="suspended">Suspended / paused</option>
         </select>
-        <select value={host} onChange={(e) => setHost(e.target.value)}>
+        <select aria-label="Filter by host" value={host} onChange={(e) => setHost(e.target.value)}>
           <option value="">All hosts</option>
           {hosts.map((h) => <option key={h.target + h.name} value={`${h.target}/${h.name}`}>{multiSource ? `${h.target} / ${h.name}` : h.name}</option>)}
         </select>
@@ -159,7 +159,7 @@ export function VirtualMachines({ tick, user }: { tick: number; user: User }) {
           <tbody>
             {shown.map((v) => (
               <Fragment key={v.id}>
-                <tr className="clickable" onClick={() => setOpen(open === v.id ? null : v.id)}>
+                <tr className="clickable" {...rowActivate(() => setOpen(open === v.id ? null : v.id), open === v.id)}>
                   <td>
                     <span className="devname">
                       <span className={`kind-chip k-${v.type}`} title={typeLabel[v.type]}><Icon name={(v.type === "lxc" ? "container" : "vm") as IconName} size={16} /></span>

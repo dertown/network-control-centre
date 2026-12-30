@@ -263,10 +263,10 @@ function Records({ user, tick }: { user: User; tick: number }) {
     <>
       <DNSChainCard tick={tick} servers={servers} canPoll={canWrite} canFix={user.role === "admin"} />
       <div className="toolbar">
-        <select value={server ?? ""} onChange={(e) => setServer(Number(e.target.value))}>
+        <select aria-label="DNS server" value={server ?? ""} onChange={(e) => setServer(Number(e.target.value))}>
           {servers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.kind})</option>)}
         </select>
-        <select value={zone} onChange={(e) => setZone(e.target.value)}>
+        <select aria-label="Zone" value={zone} onChange={(e) => setZone(e.target.value)}>
           {zones.map((z) => <option key={z.name} value={z.name}>{z.name}</option>)}
         </select>
         <input placeholder="Filter records" aria-label="Filter records" value={filter} onChange={(e) => setFilter(e.target.value)} />

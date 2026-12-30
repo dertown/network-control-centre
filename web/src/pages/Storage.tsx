@@ -7,7 +7,7 @@ import {
 import { ago, bytes, pct, uptime } from "../format";
 import { Icon, IconName } from "../icons";
 import { Meter, Sparkline } from "../charts";
-import { AlertList, PageHeader, PageLoading, SourceBanners, Tile } from "../ui";
+import { AlertList, PageHeader, PageLoading, SourceBanners, Tile, rowActivate } from "../ui";
 import { ConnectionPicker, RefreshButton, useConnectionAdder, useSourceData } from "../connections";
 
 const healthTone: Record<string, "good" | "warn" | "bad" | ""> = { good: "good", warning: "warn", critical: "bad", unknown: "" };
@@ -287,7 +287,7 @@ function Shares({ src, canOperate, isAdmin, onChanged }: { src: StorageSource; c
               const expandable = canOperate && (can("folder.create") || snaps);
               return (
                 <Fragment key={sh.name}>
-                  <tr className={expandable ? "clickable" : ""} onClick={() => expandable && setOpen(open === sh.name ? null : sh.name)}>
+                  <tr className={expandable ? "clickable" : ""} {...(expandable ? rowActivate(() => setOpen(open === sh.name ? null : sh.name), open === sh.name) : {})}>
                     <td><span className="devname"><Icon name="folder" size={16} className="muted" /><span><strong>{sh.name}</strong>{sh.comment && <div className="muted small">{sh.comment}</div>}</span></span></td>
                     <td>{volName(inv, sh)}</td>
                     <td>{(sh.protocols ?? []).map((p) => <span key={p} className="pill" style={{ marginRight: 4 }}>{p}</span>)}{sh.encrypted && <span className="pill">encrypted</span>}</td>

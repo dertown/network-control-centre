@@ -5,6 +5,7 @@ import { discoveryLabel, kindLabel } from "../live";
 import { uptime } from "../format";
 import { Icon, kindIcon } from "../icons";
 import { PortsPanel } from "../ports";
+import { rowActivate } from "../ui";
 
 export function Devices({ tick }: { tick: number }) {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -37,7 +38,7 @@ export function Devices({ tick }: { tick: number }) {
       </p>
       <div className="toolbar">
         <input placeholder="Search name, model, IP or MAC" aria-label="Search name, model, IP or MAC" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select aria-label="Filter by kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">All kinds</option>
           {Object.entries(kindLabel).filter(([k]) => k !== "client").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
@@ -51,7 +52,7 @@ export function Devices({ tick }: { tick: number }) {
           <tbody>
             {shown.map((d) => (
               <Fragment key={d.id}>
-                <tr className="clickable" onClick={() => setOpen(open === d.id ? null : d.id)}>
+                <tr className="clickable" {...rowActivate(() => setOpen(open === d.id ? null : d.id), open === d.id)}>
                   <td><span className="devname"><span className={`kind-chip k-${d.kind}`}><Icon name={kindIcon[d.kind] ?? "unknown"} size={16} /></span><strong>{d.name}</strong></span></td>
                   <td>{kindLabel[d.kind] ?? d.kind}</td>
                   <td>{d.make}</td>

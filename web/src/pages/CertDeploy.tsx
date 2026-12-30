@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Cert, DeployKind, DeployPlan, DeployTarget, Deployment, ServedCert, User } from "../api";
 import { ago } from "../format";
 import { Icon } from "../icons";
-import { confirmDialog, Modal } from "../ui";
+import { confirmDialog, Modal, rowActivate } from "../ui";
 import { hashParam } from "../route";
 
 const statusTone: Record<string, string> = { ok: "good", running: "warn", failed: "bad" };
@@ -156,7 +156,7 @@ export function CertDeploy({ user, tick }: { user: User; tick: number }) {
           <tbody>
             {history.map((d) => (
               <Fragment key={d.id}>
-                <tr className="clickable" onClick={() => setOpenRun(openRun === d.id ? null : d.id)}>
+                <tr className="clickable" {...rowActivate(() => setOpenRun(openRun === d.id ? null : d.id), openRun === d.id)}>
                   <td className="small">{new Date(d.started).toLocaleString()}</td>
                   <td>{d.target_name}</td>
                   <td>{d.cert_name}</td>

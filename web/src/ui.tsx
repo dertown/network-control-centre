@@ -98,7 +98,7 @@ export function confirmDialog(message: string, opts: { confirm?: string; danger?
 
 /** PageLoading is what a page shows before its first fetch answers: the title and "Loading…" or the error. */
 export function PageLoading({ title, err }: { title: string; err?: string }) {
-  return <><h1>{title}</h1>{err ? <div role="alert" className="error block">{err}</div> : <p className="muted">Loading…</p>}</>;
+  return <><h1>{title}</h1>{err ? <div role="alert" className="error block">{err}</div> : <Skeleton />}</>;
 }
 
 /** PageHeader is a page title with action buttons on the right. */
@@ -156,5 +156,28 @@ export function AlertList({ title, alerts, showSource = true }: { title: string;
         ))}
       </ul>
     </section>
+  );
+}
+
+/** rowActivate makes a table row that opens or toggles something work from the keyboard too:
+ * it can be tabbed to and Enter or Space does what a click does. Spread it on the <tr>. */
+export function rowActivate(fn: () => void, _expanded?: boolean) {
+  return {
+    onClick: fn,
+    tabIndex: 0,
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.target !== e.currentTarget) return; // keys typed in a field or button inside the row stay theirs
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); }
+    },
+  };
+}
+
+/** Skeleton is the grey placeholder shown while a page's first fetch is out: tiles and a table, so the page does not jump when data arrives. */
+export function Skeleton() {
+  return (
+    <div className="skeleton" role="status" aria-live="polite" aria-label="Loading">
+      <div className="tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="tile sk" />)}</div>
+      <div className="card sk-card"><span className="sk-line w40" /><span className="sk-line" /><span className="sk-line" /><span className="sk-line w70" /></div>
+    </div>
   );
 }
