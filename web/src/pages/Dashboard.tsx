@@ -343,19 +343,25 @@ function SetupChecklist({ d, user }: { d: DashData; user: User }) {
   const left = steps.filter((s) => !s.done).length;
   if (hidden || left === 0) return null;
   return (
-    <section className="card">
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2>Finish setting up ({steps.length - left} of {steps.length} done)</h2>
+    <section className="card setup-card" aria-labelledby="setup-title">
+      <div className="card-head">
+        <div>
+          <h2 id="setup-title">Finish setting up</h2>
+          <p className="muted small">{steps.length - left} of {steps.length} done. Each step takes about a minute.</p>
+        </div>
         <button className="link" onClick={() => { localStorage.setItem(setupDismissed, "1"); setHidden(true); }}>Hide</button>
       </div>
-      <ul className="plain">
+      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={steps.length - left} aria-label="Setup progress">
+        <span style={{ width: `${((steps.length - left) / steps.length) * 100}%` }} />
+      </div>
+      <ol className="setup-steps">
         {steps.map((s) => (
-          <li key={s.text}>
-            {s.done ? <span aria-label="done">✓ </span> : <span aria-label="to do">○ </span>}
-            {s.done ? <span className="muted">{s.text}</span> : <a href={s.href}>{s.text}</a>}
+          <li key={s.text} className={s.done ? "done" : ""}>
+            <span className="step-mark" role="img" aria-label={s.done ? "done" : "to do"}>{s.done ? <Icon name="check" size={16} /> : null}</span>
+            {s.done ? <span>{s.text}</span> : <a href={s.href}>{s.text}<Icon name="arrow" size={14} /></a>}
           </li>
         ))}
-      </ul>
+      </ol>
     </section>
   );
 }

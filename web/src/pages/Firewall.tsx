@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Firewall as FirewallData, FirewallEndpoint, FirewallRule, FirewallZone, PortForward, User } from "../api";
 import { Icon } from "../icons";
-import { Tile } from "../ui";
+import { Tile, rowActivate } from "../ui";
 import { Dialog, FirewallDialog, ForwardDialog, ObjectDialog, RouteDialog } from "./FirewallDialogs";
 
 const actionTone: Record<string, string> = { allow: "good", block: "bad", reject: "warn" };
@@ -342,7 +342,7 @@ function RuleRow({ r, many, zones, open, onToggle, fw, onAct }: {
   const cols = 7 + (many ? 1 : 0) + (zones ? 0 : 1);
   return (
     <Fragment>
-      <tr className={`clickable ${r.enabled ? "" : "fw-off"}`} onClick={onToggle}>
+      <tr className={`clickable ${r.enabled ? "" : "fw-off"}`} {...rowActivate(onToggle)}>
         {many && <td>{r.target}</td>}
         <td>
           <strong>{r.name}</strong>

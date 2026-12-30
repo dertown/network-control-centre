@@ -7,6 +7,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Login, Setup } from "./pages/Auth";
 import { useLive } from "./live";
 import { Icon, IconName } from "./icons";
+import { Skeleton } from "./ui";
 
 // Every page but the Dashboard (the landing page) is loaded on first visit, so the first
 // load doesn't pay for Cytoscape (Topology) and the other pages' code up front.
@@ -227,7 +228,7 @@ export default function App() {
               ))}
             </nav>
           )}
-          <PageBoundary key={page}><Suspense fallback={<p className="muted">Loading…</p>}>
+          <PageBoundary key={page}><Suspense fallback={<Skeleton />}>
           {page === "dashboard" && <Dashboard tick={tick} user={user} />}
           {page === "topology" && <Topology tick={tick} user={user} />}
           {page === "devices" && <Devices tick={tick} />}

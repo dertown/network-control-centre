@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, AppUsage, SiteCount, TrafficClient, TrafficView } from "../api";
 import { ago, bytes, rate } from "../format";
-import { Tile } from "../ui";
+import { Tile, rowActivate } from "../ui";
 import { hashParam } from "../route";
 
 const windows = [
@@ -155,7 +155,7 @@ export function Traffic({ tick }: { tick: number }) {
           <tbody>
             {shown.map((c) => (
               <Fragment key={c.mac}>
-                <tr className="clickable" onClick={() => setOpen(open === c.mac ? null : c.mac)}>
+                <tr className="clickable" {...rowActivate(() => setOpen(open === c.mac ? null : c.mac), open === c.mac)}>
                   <td>
                     <strong>{c.name}</strong>{!c.online && <span className="pill"> offline</span>}
                     <div className="muted small mono">{c.ip || c.mac}</div>

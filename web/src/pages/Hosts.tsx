@@ -6,7 +6,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, HostFinding, HostsView, NetHost, NewDeviceEvent, ScanReport, User } from "../api";
 import { ago, uptime } from "../format";
 import { Icon } from "../icons";
-import { Modal, PageHeader, PageLoading, Tile } from "../ui";
+import { Modal, PageHeader, PageLoading, Tile, rowActivate } from "../ui";
 
 type Filter = "all" | "online" | "unknown" | "new" | "flagged";
 type Sort = "ip" | "first" | "last" | "name";
@@ -214,7 +214,7 @@ export function Hosts({ tick, user }: { tick: number; user: User }) {
           <tbody>
             {shown.map((h) => (
               <Fragment key={h.mac}>
-                <tr className={`clickable ${sel.has(h.mac) ? "sel" : ""}`} onClick={() => setOpen(open === h.mac ? null : h.mac)}>
+                <tr className={`clickable ${sel.has(h.mac) ? "sel" : ""}`} {...rowActivate(() => setOpen(open === h.mac ? null : h.mac), open === h.mac)}>
                   {canApprove && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(h.mac)} onChange={() => toggle(h.mac)} aria-label={`Select ${h.mac}`} /></td>}
                   <td className="mono">{h.ip || "—"}</td>
                   <td>
