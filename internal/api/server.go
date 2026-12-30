@@ -63,6 +63,7 @@ type Server struct {
 	MetricsToken   string
 
 	limiter *loginLimiter
+	locks   *accountLocks
 	ssoFlow sso.Flow
 	caOnce  sync.Once
 	aiState assistantState
@@ -91,6 +92,7 @@ func actor(r *http.Request) string {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() http.Handler {
 	s.limiter = &loginLimiter{hits: map[string][]time.Time{}}
+	s.locks = newAccountLocks()
 	mux := http.NewServeMux()
 
 	// public
@@ -474,4 +476,71 @@ func clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// accountLocks locks a sign-in name after repeated failures from anywhere, so a spread-out
+// guessing attack (many addresses, one account) is stopped as well as a single noisy one. It
+// counts failures per name, whether or not the account exists, so the answer never reveals
+// which names are real. A success clears the count; a locked name is refused until it expires.
+type accountLocks struct {
+	mu    sync.Mutex
+	fails map[string][]time.Time
+	now   func() time.Time
+}
+
+const (
+	lockAfter  = 8
+	lockWindow = 15 * time.Minute
+)
+
+func newAccountLocks() *accountLocks {
+	return &accountLocks{fails: map[string][]time.Time{}, now: time.Now}
+}
+
+func (a *accountLocks) recent(name string) []time.Time {
+	cut := a.now().Add(-lockWindow)
+	keep := a.fails[name][:0]
+	for _, t := range a.fails[name] {
+		if t.After(cut) {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) == 0 {
+		delete(a.fails, name)
+		return nil
+	}
+	a.fails[name] = keep
+	return keep
+}
+
+// locked reports whether name is locked now.
+func (a *accountLocks) locked(name string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.recent(strings.ToLower(name))) >= lockAfter
+}
+
+// fail records a failed sign-in and reports whether it just locked the name.
+func (a *accountLocks) fail(name string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	name = strings.ToLower(name)
+	n := len(a.recent(name))
+	if n >= lockAfter {
+		return false
+	}
+	a.fails[name] = append(a.fails[name], a.now())
+	if len(a.fails) > 10000 {
+		for k := range a.fails {
+			a.recent(k)
+		}
+	}
+	return n+1 >= lockAfter
+}
+
+// ok clears the failures for name after a good sign-in.
+func (a *accountLocks) ok(name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.fails, strings.ToLower(name))
 }
