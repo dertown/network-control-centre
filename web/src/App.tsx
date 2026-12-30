@@ -119,6 +119,9 @@ export default function App() {
   // the tab last open in each section, so the side menu returns to it
   const [lastTab, setLastTab] = useState<Record<string, string>>({});
   useEffect(() => setLastTab((m) => ({ ...m, [sectionOf(page).id]: page })), [page]);
+  // on a phone the side menu is folded away behind a button in the top bar
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [page]);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   useEffect(() => applyTheme(theme), [theme]);
 
@@ -168,7 +171,7 @@ export default function App() {
   return (
     <div className="shell">
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
-      <nav className="side">
+      <nav className={`side${navOpen ? " open" : ""}`} id="side-menu" aria-label="Main">
         <div className="brand">
           <span className="brand-mark"><Icon name="topology" size={19} /></span>
           <span><div className="brand-name">NCC</div><div className="brand-sub">Network Control Centre</div></span>
@@ -195,6 +198,9 @@ export default function App() {
       </nav>
       <div className="content">
         <header className="topbar">
+          <button className="iconbtn menu-btn" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-controls="side-menu" aria-label={navOpen ? "Close menu" : "Open menu"}>
+            <Icon name={navOpen ? "close" : "menu"} size={20} />
+          </button>
           <div className="crumbs">
             <Icon name={section.icon} size={15} />
             <span className="crumb-path">{section.group} /{tabs.length > 1 && ` ${section.label} /`}</span>
