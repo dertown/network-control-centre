@@ -54,7 +54,7 @@ export function Assistant({ tick, user }: { tick: number; user: User }) {
         The assistant looks at your whole network (VLANs, every client, the IoT inventory, port forwards and DNS zones) and proposes
         what to change. NCC checks each step against the network, and nothing is changed until an admin picks the steps and confirms.
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <div className="ai-layout">
         <div className="ai-main">
           {canPlan && <Ask ready={ready} onPlan={(p) => { setPlan(p); refetch(); }} />}
@@ -128,7 +128,7 @@ function Ask({ ready, onPlan }: { ready: AIProvider[]; onPlan: (p: AIPlan) => vo
       </div>
       {ready.length === 0 && <p className="muted small">No AI provider is connected yet, so NCC's own rules make the plan. Connect one under AI providers.</p>}
       {busy && provider && <p className="muted small">Models can take a minute or two to think through a whole network.</p>}
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
       {showSent && <SentModal onClose={() => setShowSent(false)} />}
     </form>
   );
@@ -142,7 +142,7 @@ function SentModal({ onClose }: { onClose: () => void }) {
     <Modal title="What the model sees" onClose={onClose} wide>
       <p className="muted">With a plan request, NCC sends the model this summary of your network ({data?.size ?? "…"}), its rules and NCC's own
         rule-based plan. No passwords, keys or certificates are ever included. With "NCC's rules only", nothing leaves NCC.</p>
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
       {data && <pre className="step-out ai-json">{JSON.stringify(data.picture, null, 2)}</pre>}
     </Modal>
   );
@@ -206,7 +206,7 @@ function PlanView({ plan, providers, ready, canChat, isAdmin, onChange }: { plan
         <div className="ai-actions">
           {!isAdmin ? <span className="muted small">An admin approves and deploys plans.</span> : (
             <>
-              {missing.length > 0 && <span className="error">Pick the steps that create the networks the other picked steps need.</span>}
+              {missing.length > 0 && <span role="alert" className="error">Pick the steps that create the networks the other picked steps need.</span>}
               <div className="grow" />
               <button className="link" onClick={discard}>Discard plan</button>
               <button className="primary" disabled={chosen.length === 0 || missing.length > 0} onClick={() => setConfirm(true)}>
@@ -216,7 +216,7 @@ function PlanView({ plan, providers, ready, canChat, isAdmin, onChange }: { plan
           )}
         </div>
       )}
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
       {confirm && <ConfirmDeploy plan={plan} steps={chosen} onClose={() => setConfirm(false)} onDone={(p) => { setConfirm(false); onChange(p); }} />}
     </div>
   );
@@ -285,7 +285,7 @@ function Discuss({ plan, ready, providers, onChange }: { plan: AIPlan; ready: AI
           </form>
         </>
       )}
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
     </section>
   );
 }
@@ -347,7 +347,7 @@ function StepRow({ n, step, open, picked, onToggle, needsMissing }: { n: number;
           <ul className="notes small">{step.clients.filter((c) => c.blocked).map((c) => <li key={c.mac}><b>{c.name}</b>: {c.blocked}</li>)}</ul>
         )}
         {step.warnings.length > 0 && !r && <ul className="notes small warn-text">{step.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
-        {step.problem && <div className="error small"><Icon name="alert" size={13} /> Can't be applied: {step.problem}</div>}
+        {step.problem && <div role="alert" className="error small"><Icon name="alert" size={13} /> Can't be applied: {step.problem}</div>}
         {r && <div className={`small ${r.state === "ok" ? "ok" : r.state === "failed" ? "error" : "muted"}`}>{r.message}</div>}
       </div>
     </li>
@@ -378,7 +378,7 @@ function ConfirmDeploy({ plan, steps, onClose, onDone }: { plan: AIPlan; steps: 
         </div>
       )}
       <p className="muted small">Every change is recorded in the audit log.</p>
-      {err && <div className="error">{err}</div>}
+      {err && <div role="alert" className="error">{err}</div>}
       <div className="modal-actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy} onClick={deploy}>{busy ? "Starting…" : "Deploy now"}</button>
@@ -498,7 +498,7 @@ function SignInModal({ p, onClose }: { p: AIProvider; onClose: () => void }) {
     <Modal title={`Sign in to ${p.label}`} onClose={onClose} wide>
       <p className="muted">{p.sign_in_help}</p>
       {p.note && <p className="small muted">{p.note}</p>}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {links.length > 0 && s?.state === "running" && (
         <div className="ai-links">{links.map((l) => <a key={l} className="button" href={l} target="_blank" rel="noreferrer noopener"><Icon name="link" size={14} /> Open {new URL(l).host}</a>)}</div>
       )}
@@ -541,7 +541,7 @@ function InstallModal({ p, onClose }: { p: AIProvider; onClose: () => void }) {
   return (
     <Modal title={`${verb} ${p.label}`} onClose={onClose} wide>
       {!plan && !err && <p className="muted"><span className="spin" /> Checking the server…</p>}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {plan && !job && (plan.can_install ? (
         <>
           <p>
@@ -589,7 +589,7 @@ function PasteModal({ p, onClose }: { p: AIProvider; onClose: () => void }) {
       <form onSubmit={save}>
         <p className="muted">{p.paste} It goes straight into the vault.</p>
         <textarea rows={4} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} style={{ width: "100%" }} />
-        {err && <div className="error">{err}</div>}
+        {err && <div role="alert" className="error">{err}</div>}
         <div className="modal-actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary">Save</button></div>
       </form>
     </Modal>

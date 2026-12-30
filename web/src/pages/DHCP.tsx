@@ -73,7 +73,7 @@ export function DHCP({ tick, user }: { tick: number; user: User }) {
         {live.length} server{live.length === 1 ? "" : "s"} · {scopes.length} scope{scopes.length === 1 ? "" : "s"}
         {live[0]?.taken_at && <> · updated {ago(live[0].taken_at)}</>}
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       <SourceBanners sources={sources.filter((s) => !s.router)} warnings={(s) => (s.enabled ? s.warnings : undefined)} />
 
       <div className="tiles">
@@ -354,7 +354,7 @@ function Scope({ sc, src, leases, canRelease, canReserve, canRenew, canReconnect
               <p>A reservation makes {src.name} always hand this address to this device (matched by its MAC address).</p>
               <div>
                 <label>Address<input className="mono" value={form.ip} onChange={(e) => setForm({ ...form, ip: e.target.value })} /></label>
-                <label>MAC address<input className="mono" placeholder="aa:bb:cc:dd:ee:ff" value={form.mac} onChange={(e) => setForm({ ...form, mac: e.target.value })} /></label>
+                <label>MAC address<input className="mono" placeholder="aa:bb:cc:dd:ee:ff" aria-label="aa:bb:cc:dd:ee:ff" value={form.mac} onChange={(e) => setForm({ ...form, mac: e.target.value })} /></label>
                 <label>Name (optional)<input value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} /></label>
               </div>
               {formErr && <div className="banner bad small"><Icon name="alert" size={15} /><span>{formErr}</span></div>}

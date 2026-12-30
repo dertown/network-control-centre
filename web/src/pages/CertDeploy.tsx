@@ -79,7 +79,7 @@ export function CertDeploy({ user, tick }: { user: User; tick: number }) {
         Linux services over SSH, and IIS over WinRM. Every deployment is previewed first, the old files are kept as <span className="mono">.ncc-bak</span>,
         NCC checks the server serves the new certificate afterwards, and everything is in the audit log.
       </p>
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {presetCert && (
         <div className="banner warn block">
           <Icon name="cert" size={16} /> {presetCert.is_ca
@@ -202,7 +202,7 @@ function RunSteps({ d }: { d: Deployment }) {
           </li>
         ))}
       </ol>
-      {d.error && <div className="error">{d.error}</div>}
+      {d.error && <div role="alert" className="error">{d.error}</div>}
       {d.status === "ok" && d.verified && (
         <div className={d.verified.startsWith("ok") ? "ok" : "warn-text small"}>
           <Icon name={d.verified.startsWith("ok") ? "check" : "alert"} size={14} /> {d.verified.replace(/^ok: /, "")}
@@ -350,7 +350,7 @@ function TargetDialog({ kinds, certs, target, presetCert, onClose }: {
         <button type="button" className="link" onClick={() => setAdvanced(!advanced)}>{advanced ? "Hide" : "Show"} more settings ({moreFields.length})</button>
         {advanced && <div className="cred-grid more">{moreFields.map(field)}</div>}
 
-        {err && <div className="error block">{err}</div>}
+        {err && <div role="alert" className="error block">{err}</div>}
         <div className="modal-actions">
           <button type="button" onClick={() => onClose(false)}>Cancel</button>
           <button className="primary" disabled={busy || !name || !host}>{target ? "Save" : "Add server"}</button>
@@ -432,7 +432,7 @@ function DeployDialog({ target, kind, certs, initialCert, onClose }: {
         </select>
       </label>
       {loading && <p className="muted"><span className="spin" /> Building the preview and testing the login…</p>}
-      {err && <div className="error block">{err}</div>}
+      {err && <div role="alert" className="error block">{err}</div>}
       {plan && (
         <>
           {plan.blocked && <div className="banner warn"><Icon name="alert" size={16} /> {plan.blocked}</div>}
@@ -445,7 +445,7 @@ function DeployDialog({ target, kind, certs, initialCert, onClose }: {
                   <label className="check"><input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} /> It matches. Trust and pin it.</label>
                   {kind?.transport !== "winrm" && <div className="muted small">On the server: <span className="mono">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</span></div>}
                 </div>
-              : <div className="error block"><Icon name="alert" size={14} /> {conn.error} <button className="link" onClick={preview}>Try again</button></div>)}
+              : <div role="alert" className="error block"><Icon name="alert" size={14} /> {conn.error} <button className="link" onClick={preview}>Try again</button></div>)}
           {plan.warnings.map((w) => <div key={w} className="banner warn"><Icon name="alert" size={16} /> {w}</div>)}
           {!plan.blocked && (
             <>
