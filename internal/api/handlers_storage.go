@@ -79,7 +79,7 @@ func (s *Server) storageHistory(w http.ResponseWriter, r *http.Request) {
 
 // storageTarget resolves a connection for a change and checks it offers a capability.
 func (s *Server) storageTarget(r *http.Request, id int64, capability string) (*core.Target, storage.Controller, map[string]string, *storage.Inventory, int, error) {
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil || t.Category != core.CategoryStorage {
 		return nil, nil, nil, nil, 404, errors.New("no such storage connection")
 	}

@@ -169,7 +169,7 @@ func (in wifiIn) change() *drivers.WLANChange {
 // wifiPlanFor loads the target and its latest snapshot and works out what applying the request would
 // change. On failure it has already written the error response and returns false.
 func (s *Server) wifiPlanFor(w http.ResponseWriter, r *http.Request, in wifiIn) (*core.Target, *core.WiFiPlan, *drivers.WLANChange, bool) {
-	t, err := s.Targets.Get(r.Context(), in.TargetID)
+	t, err := s.getTarget(r.Context(), in.TargetID)
 	if err != nil {
 		s.fail(w, err)
 		return nil, nil, nil, false
@@ -278,7 +278,7 @@ func (s *Server) wifiPassphrase(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	t, err := s.Targets.Get(r.Context(), in.TargetID)
+	t, err := s.getTarget(r.Context(), in.TargetID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -356,7 +356,7 @@ func interfaceIPs() []string {
 // apPlanFor loads the target and its latest snapshot and works out the access point radio change.
 // On failure it has already written the error response and returns false.
 func (s *Server) apPlanFor(w http.ResponseWriter, r *http.Request, in apIn) (*core.Target, *core.APPlan, bool) {
-	t, err := s.Targets.Get(r.Context(), in.TargetID)
+	t, err := s.getTarget(r.Context(), in.TargetID)
 	if err != nil {
 		s.fail(w, err)
 		return nil, nil, false

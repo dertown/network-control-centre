@@ -794,7 +794,7 @@ type aiEnv struct {
 // router resolves a router connection by id and returns it with its driver (which must be able
 // to change networks) and its credentials from the vault.
 func (e *aiEnv) router(ctx context.Context, id int64) (*core.Target, drivers.NetworkWriter, vault.Secret, error) {
-	t, err := e.s.Targets.Get(ctx, id)
+	t, err := e.s.getTarget(ctx, id)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -865,7 +865,7 @@ func (e *aiEnv) CreateNetwork(ctx context.Context, routerID int64, spec drivers.
 // FindNetwork returns the id of the router's network with this name (case-insensitive), or an
 // empty string when it has none.
 func (e *aiEnv) FindNetwork(ctx context.Context, routerID int64, name string) (string, error) {
-	t, err := e.s.Targets.Get(ctx, routerID)
+	t, err := e.s.getTarget(ctx, routerID)
 	if err != nil {
 		return "", err
 	}
@@ -1022,7 +1022,7 @@ func (e *aiEnv) AssignZone(ctx context.Context, routerID int64, networkID, zone 
 // policy is checked again against a fresh read, so zones that changed since the plan was made
 // are caught.
 func (e *aiEnv) AddFirewallPolicy(ctx context.Context, routerID int64, pol drivers.NewFirewallPolicy) error {
-	t, err := e.s.Targets.Get(ctx, routerID)
+	t, err := e.s.getTarget(ctx, routerID)
 	if err != nil {
 		return err
 	}
@@ -1070,7 +1070,7 @@ func (e *aiEnv) AddFirewallPolicy(ctx context.Context, routerID int64, pol drive
 // SetNetworkZone puts a network in a firewall zone, after checking a fresh read of the router
 // (the network and the zone must still exist and the router must use zone-based firewalling).
 func (e *aiEnv) SetNetworkZone(ctx context.Context, routerID int64, networkID, zoneID string) error {
-	t, err := e.s.Targets.Get(ctx, routerID)
+	t, err := e.s.getTarget(ctx, routerID)
 	if err != nil {
 		return err
 	}
@@ -1137,7 +1137,7 @@ func (e *aiEnv) SetNetworkZone(ctx context.Context, routerID int64, networkID, z
 // with the Firewall page's rules, so a rule or object that changed since the plan was made is
 // caught, and it gets the same audit record as the page's.
 func (e *aiEnv) ApplyFirewall(ctx context.Context, routerID int64, req fwplan.Request) (string, error) {
-	t, err := e.s.Targets.Get(ctx, routerID)
+	t, err := e.s.getTarget(ctx, routerID)
 	if err != nil {
 		return "", err
 	}
@@ -1191,7 +1191,7 @@ func (s *Server) dnsFixes(ctx context.Context) []assistant.DNSFix {
 		case dnscheck.ActionForwarders:
 			f := assistant.DNSFix{Kind: assistant.StepDNSForwarders, DNSServerID: c.Target, DNSServer: c.Subject,
 				Problem: c.Title, Now: c.Actual, Servers: c.Servers}
-			if t, err := s.Targets.Get(ctx, c.Target); err == nil {
+			if t, err := s.getTarget(ctx, c.Target); err == nil {
 				if creds, err := s.Vault.Get(ctx, t.SecretPath); err == nil {
 					sv := savedSSH(t, creds, nil)
 					f.SSHSaved = t.Options[optSSHHost] != "" && t.Options[optSSHHostKey] != "" && (sv.HasPassword || sv.HasKey)
@@ -1205,7 +1205,7 @@ func (s *Server) dnsFixes(ctx context.Context) []assistant.DNSFix {
 
 // DeleteNetwork deletes a network after checking a fresh read, with the VLANs page's rules.
 func (e *aiEnv) DeleteNetwork(ctx context.Context, routerID int64, networkID string) error {
-	t, err := e.s.Targets.Get(ctx, routerID)
+	t, err := e.s.getTarget(ctx, routerID)
 	if err != nil {
 		return err
 	}

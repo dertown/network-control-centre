@@ -195,7 +195,7 @@ func (s *Server) updateTarget(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -224,7 +224,12 @@ func (s *Server) updateTarget(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		writersList, had := t.Options[OptWriters] // changed only by the writers endpoint
 		t.Options = in.Options
+		delete(t.Options, OptWriters)
+		if had {
+			t.Options[OptWriters] = writersList
+		}
 	}
 	if in.Enabled != nil {
 		t.Enabled = *in.Enabled
@@ -245,7 +250,7 @@ func (s *Server) deleteTarget(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad id")
 		return
 	}
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -276,7 +281,7 @@ func (s *Server) setTargetCredentials(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -294,6 +299,10 @@ func (s *Server) pollTarget(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
 		writeErr(w, 400, "bad id")
+		return
+	}
+	if _, err := s.getTarget(r.Context(), id); err != nil {
+		s.fail(w, err)
 		return
 	}
 	snap, err := s.Poller.PollOne(r.Context(), id)
@@ -411,7 +420,7 @@ func (s *Server) dnsServer(r *http.Request) (dns.Provider, dns.Server, map[strin
 	if err != nil {
 		return nil, dns.Server{}, nil, core.ErrNoTarget
 	}
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil {
 		return nil, dns.Server{}, nil, err
 	}

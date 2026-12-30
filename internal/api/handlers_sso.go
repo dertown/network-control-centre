@@ -211,7 +211,7 @@ func (s *Server) ssoTarget(w http.ResponseWriter, r *http.Request) (*core.Target
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err == nil {
 		var t *core.Target
-		if t, err = s.Targets.Get(r.Context(), id); err == nil && t.Category == core.CategoryIdentity && t.Enabled && sso.Enabled(t.Options) && sso.IsOIDC(t.Kind) {
+		if t, err = s.getTarget(r.Context(), id); err == nil && t.Category == core.CategoryIdentity && t.Enabled && sso.Enabled(t.Options) && sso.IsOIDC(t.Kind) {
 			return t, true
 		}
 	}

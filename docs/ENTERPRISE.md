@@ -19,6 +19,16 @@ well as the session cookie. Sign-ins last `session_ttl` (default 12h, 5m to 720h
 resetting a password signs that user out everywhere. Turn on two-factor sign-in (Settings,
 "Two-factor sign-in") for every admin.
 
+## Limiting who can change a connection
+
+By default a role applies to every connection. To keep a router, DNS server or firewall for
+the people who own it, an admin lists its writers: `PUT /api/targets/{id}/writers` with
+`{"users": ["anna", "token:ci"]}`. From then on only those names (and admins) can use any
+operator-level change on that connection: DNS records, VLAN, Wi-Fi and firewall changes,
+poll now, the assistant's plans, and so on. Everyone else can still see it. A refused change
+answers 403 and is recorded as `access.denied` in the audit log. An empty list lifts the
+limit. Editing the connection keeps the list.
+
 ## Audit log
 
 Every change, sign-in and failed sign-in is written to a hash-chained audit log, so an edited
@@ -85,4 +95,4 @@ These are planned but not part of NCC today:
 - Single sign-on (OIDC / SAML, Entra ID sign-in) and LDAP / AD group mapping to roles. NCC can already connect to these directories and list their users and groups (Identity page); signing people in with them is the next step.
 - Running several NCC instances against one database (it is a single process with SQLite).
 - Forwarding the audit log to syslog as it is written (export it on a schedule instead).
-- Per-connection permissions (roles apply to every connection).
+- Per-connection permissions by team or group (a connection can name its writers; see above).

@@ -22,7 +22,7 @@ type deleteNetIn struct {
 // deleteNetPlanFor loads the target and its snapshot and works out what deleting the network would remove or leave
 // behind. On failure it has already written the error response and returns false.
 func (s *Server) deleteNetPlanFor(w http.ResponseWriter, r *http.Request, in deleteNetIn) (*core.Target, *fwplan.DeletePlan, bool) {
-	t, err := s.Targets.Get(r.Context(), in.TargetID)
+	t, err := s.getTarget(r.Context(), in.TargetID)
 	if err != nil {
 		s.fail(w, err)
 		return nil, nil, false
