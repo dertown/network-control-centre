@@ -35,7 +35,9 @@ export function Identity({ tick, user }: { tick: number; user: User }) {
               secret is kept in the vault.
             </p>
           </div>
-          <ConnectionPicker group={addGroup} onDone={refetch} primary />
+          {user.role === "admin"
+            ? <><h2>Pick your directory</h2><ConnectionPicker group={addGroup} onDone={refetch} cards /></>
+            : <p className="muted small">Ask an admin to connect a directory.</p>}
         </section>
       </>
     );
