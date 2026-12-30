@@ -421,6 +421,8 @@ func randToken() string {
 type Session struct {
 	User User
 	CSRF string
+	// Token is true when the caller used an API token instead of a browser session.
+	Token bool
 }
 
 // StartSession creates a session; the raw token goes in the cookie, only its hash is stored.

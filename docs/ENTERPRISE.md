@@ -19,6 +19,14 @@ well as the session cookie. Sign-ins last `session_ttl` (default 12h, 5m to 720h
 resetting a password signs that user out everywhere. Turn on two-factor sign-in (Settings,
 "Two-factor sign-in") for every admin.
 
+## API tokens
+
+For scripts and CI, an admin creates a token with `POST /api/tokens` (`name`, `role`, `days`;
+default 90 days, at most 365). The secret (`ncc_...`) is returned once; only its hash is kept.
+Send it as `Authorization: Bearer ncc_...`: no cookie or CSRF header is needed. A token has
+one role like a user, appears in the audit log as `token:<name>`, and is revoked with
+`DELETE /api/tokens/{id}`. Tokens can never manage users, tokens or sign-in settings.
+
 ## Audit log
 
 Every change, sign-in and failed sign-in is written to a hash-chained audit log, so an edited
