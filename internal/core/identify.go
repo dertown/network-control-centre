@@ -1209,3 +1209,39 @@ func (id *identifier) applyDNSLabel(n *Node, ov map[string]IdentityOverride) {
 	n.Alias = n.Label
 	n.Label = name
 }
+
+// KeepSharedPortHosts drops the client dots from an enriched graph, except the hypervisor and
+// NAS hosts sitting behind an inferred switch port that several machines share. Those stay,
+// so two Proxmox servers on one port are two items on the map and not a single "switch".
+func KeepSharedPortHosts(g *Graph) {
+	shared := map[string]bool{}
+	for _, n := range g.Nodes {
+		if n.Discovery == inventory.SourceInferred && n.Identity != nil && len(n.Identity.Shared) >= 2 {
+			shared[n.ID] = true
+		}
+	}
+	gone := map[string]bool{}
+	keep := g.Nodes[:0]
+	for _, n := range g.Nodes {
+		if n.Kind == "client" {
+			role := ""
+			if n.Identity != nil {
+				role = n.Identity.Role
+			}
+			if !(shared[n.Parent] && (role == RoleHypervisor || role == RoleNAS)) {
+				gone[n.ID] = true
+				continue
+			}
+		}
+		keep = append(keep, n)
+	}
+	g.Nodes = keep
+	edges := g.Edges[:0]
+	for _, e := range g.Edges {
+		if gone[e.Target] || gone[e.Source] {
+			continue
+		}
+		edges = append(edges, e)
+	}
+	g.Edges = edges
+}

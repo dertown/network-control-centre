@@ -21,13 +21,19 @@ func (s *Server) topology(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	g := core.BuildGraph(snaps, r.URL.Query().Get("clients") == "1")
+	withClients := r.URL.Query().Get("clients") == "1"
+	// clients are always built so identities can see them; unless asked for, only the hosts
+	// on a shared switch port stay (see KeepSharedPortHosts)
+	g := core.BuildGraph(snaps, true)
 	src, err := s.identitySources(ctx)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	core.Enrich(&g, snaps, src)
+	if !withClients {
+		core.KeepSharedPortHosts(&g)
+	}
 	writeJSON(w, 200, g)
 }
 
