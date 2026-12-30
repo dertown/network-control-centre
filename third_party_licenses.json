@@ -109,7 +109,7 @@
   },
   {
     "name": "github.com/go-jose/go-jose/v4",
-    "version": "v4.1.8",
+    "version": "v4.1.9",
     "ecosystem": "go",
     "license": "Apache-2.0",
     "url": "https://pkg.go.dev/github.com/go-jose/go-jose/v4",
