@@ -281,6 +281,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/tokens", a(s.listTokens))
 	mux.Handle("POST /api/tokens", a(s.createToken))
 	mux.Handle("DELETE /api/tokens/{id}", a(s.deleteToken))
+	mux.Handle("GET /api/teams", a(s.listTeams))
+	mux.Handle("POST /api/teams", a(s.createTeam))
+	mux.Handle("DELETE /api/teams/{id}", a(s.deleteTeam))
+	mux.Handle("PUT /api/teams/{id}/members", a(s.setTeamMembers))
+	mux.Handle("PUT /api/teams/{id}/grants", a(s.setTeamGrants))
 	mux.Handle("PUT /api/users/{id}/password", a(s.resetPassword))
 	mux.Handle("DELETE /api/users/{id}", a(s.deleteUser))
 
@@ -312,7 +317,7 @@ func (s *Server) authed(role string, h http.HandlerFunc) http.Handler {
 		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 			// API token: sent explicitly, so it needs no CSRF header, but it can never manage
 			// accounts, tokens or its own credentials.
-			if p := r.URL.Path; strings.HasPrefix(p, "/api/users") || strings.HasPrefix(p, "/api/tokens") || strings.HasPrefix(p, "/api/me") {
+			if p := r.URL.Path; strings.HasPrefix(p, "/api/users") || strings.HasPrefix(p, "/api/tokens") || strings.HasPrefix(p, "/api/teams") || strings.HasPrefix(p, "/api/me") {
 				writeErr(w, 403, "an API token cannot manage accounts, tokens or sign-in settings")
 				return
 			}

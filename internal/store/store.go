@@ -42,6 +42,22 @@ var migrations = []string{
 		expires_at TIMESTAMP NOT NULL,
 		last_used TIMESTAMP
 	)`,
+	// teams: named groups of people (user or token names) with a role on chosen connections
+	`CREATE TABLE IF NOT EXISTS teams (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE
+	)`,
+	`CREATE TABLE IF NOT EXISTS team_members (
+		team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+		username TEXT NOT NULL COLLATE NOCASE,
+		PRIMARY KEY (team_id, username)
+	)`,
+	`CREATE TABLE IF NOT EXISTS team_grants (
+		team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+		target_id INTEGER NOT NULL REFERENCES targets(id) ON DELETE CASCADE,
+		role TEXT NOT NULL,
+		PRIMARY KEY (team_id, target_id)
+	)`,
 	`CREATE TABLE IF NOT EXISTS audit_log (
 		id INTEGER PRIMARY KEY,
 		ts TIMESTAMP NOT NULL,
