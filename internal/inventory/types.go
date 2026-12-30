@@ -36,6 +36,7 @@ type Device struct {
 	Firmware  string    `json:"firmware,omitempty"`
 	Serial    string    `json:"serial,omitempty"`
 	Online    bool      `json:"online"`
+	State     string    `json:"state,omitempty"` // the console's own word when not online: "disconnected", "isolated", ...
 	Uptime    int64     `json:"uptime_s,omitempty"`
 	Managed   bool      `json:"managed"`
 	Discovery string    `json:"discovery"`

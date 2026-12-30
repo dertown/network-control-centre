@@ -78,7 +78,7 @@ func Build(target string, devs []rawDevice, clients []rawClient, cfg *siteConfig
 			Kind: kindFor(r.Type), Make: "Ubiquiti",
 			Model: ModelName(r.Model, r.ModelName), ModelCode: r.Model,
 			IP: r.IP, Firmware: r.Version, Serial: r.Serial,
-			Online: r.State == 1, Uptime: r.Uptime,
+			Online: r.State == 1, State: stateName(r.State), Uptime: r.Uptime,
 			Managed: r.Adopted == nil || *r.Adopted, Discovery: inv.SourceController,
 			Target: target, SeenAt: now,
 		}
@@ -397,7 +397,7 @@ func collectIntegration(ctx context.Context, c *client, target string) (*inv.Sna
 		snap.Devices = append(snap.Devices, inv.Device{
 			ID: mac, MAC: mac, Name: d.Name, Kind: kind, Make: "Ubiquiti",
 			Model: ModelName(d.Model, ""), ModelCode: d.Model, IP: d.IPAddress, Firmware: d.FirmwareVersion,
-			Online: strings.EqualFold(d.State, "online"), Managed: true,
+			Online: strings.EqualFold(d.State, "online"), State: integrationState(d.State), Managed: true,
 			Discovery: inv.SourceController, Detail: "via Integration API (no uplink or LLDP detail)",
 			Target: target, SeenAt: now,
 		})
@@ -426,4 +426,39 @@ func gatewayDNS(devs []rawDevice) []string {
 		}
 	}
 	return nil
+}
+
+// stateName is the console's own word for a device that is not connected. UniFi numbers them:
+// 0 disconnected, 1 connected, 2 pending adoption, 4 upgrading, 5 provisioning, 6 heartbeat missed,
+// 7 adopting, 9 adoption failed, 11 isolated (adopted, but its uplink is not reachable).
+func stateName(n int) string {
+	switch n {
+	case 1:
+		return ""
+	case 0:
+		return "disconnected"
+	case 2:
+		return "pending adoption"
+	case 4:
+		return "upgrading"
+	case 5:
+		return "provisioning"
+	case 6:
+		return "heartbeat missed"
+	case 7:
+		return "adopting"
+	case 9:
+		return "adoption failed"
+	case 11:
+		return "isolated"
+	}
+	return fmt.Sprintf("state %d", n)
+}
+
+// integrationState lowercases the Integration API's state ("OFFLINE", "ISOLATED", ...); online is blank.
+func integrationState(s string) string {
+	if strings.EqualFold(s, "online") {
+		return ""
+	}
+	return strings.ToLower(strings.ReplaceAll(s, "_", " "))
 }
