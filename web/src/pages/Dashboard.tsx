@@ -44,14 +44,11 @@ export function Dashboard({ tick, user }: { tick: number; user: User }) {
       <AreaTiles d={d} attention={attention} />
       {!empty && <AttentionCard items={attention} loaded={loaded} />}
 
-      <div className="grid-main">
-        <div>
-          <Availability d={d} />
-        </div>
-        <div>
-          <TopTalkers d={d} />
-          <ExposedPorts d={d} />
-        </div>
+      {/* devices run the full width; the two lists sit side by side beneath, so neither column is left empty */}
+      <Availability d={d} />
+      <div className="grid-pair">
+        <TopTalkers d={d} />
+        <ExposedPorts d={d} />
       </div>
     </>
   );
