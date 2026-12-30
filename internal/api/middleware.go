@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,6 +19,9 @@ type reqInfo struct {
 	id   string
 	ip   string
 	user string
+	// denied is set when a connection's writer list refused the caller; the response is then
+	// turned into a 403 with this message (see statusWriter).
+	denied string
 }
 
 const infoKey ctxKey = 2
@@ -33,10 +37,24 @@ type statusWriter struct {
 	http.ResponseWriter
 	code  int
 	bytes int64
+	info  *reqInfo
+	mute  bool // a refusal was written in place of the handler's own error
 }
 
 // WriteHeader records the first status code written, then passes it on.
 func (w *statusWriter) WriteHeader(code int) {
+	if w.info != nil && w.info.denied != "" && code >= 400 && !w.mute {
+		w.mute = true
+		w.code = http.StatusForbidden
+		w.Header().Set("Content-Type", "application/json")
+		w.ResponseWriter.WriteHeader(http.StatusForbidden)
+		n, _ := w.ResponseWriter.Write([]byte(`{"error":` + strconvQuote(w.info.denied) + "}\n"))
+		w.bytes += int64(n)
+		return
+	}
+	if w.mute {
+		return
+	}
 	if w.code == 0 {
 		w.code = code
 	}
@@ -45,6 +63,9 @@ func (w *statusWriter) WriteHeader(code int) {
 
 // Write counts the bytes sent and records a 200 status if none was written yet.
 func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.mute {
+		return len(b), nil
+	}
 	if w.code == 0 {
 		w.code = http.StatusOK
 	}
@@ -52,6 +73,8 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	w.bytes += int64(n)
 	return n, err
 }
+
+func strconvQuote(s string) string { return strconv.Quote(s) }
 
 // Flush keeps the live event stream working through the wrapper.
 func (w *statusWriter) Flush() {
@@ -136,7 +159,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 		}
 		info := &reqInfo{id: id, ip: realIP(r, s.TrustedProxies)}
 		w.Header().Set("X-Request-ID", id)
-		sw := &statusWriter{ResponseWriter: w}
+		sw := &statusWriter{ResponseWriter: w, info: info}
 		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), infoKey, info)))
 		if sw.code == 0 {
 			sw.code = http.StatusOK

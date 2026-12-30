@@ -56,7 +56,7 @@ func (s *Server) freshPoll(ctx context.Context, id int64) error {
 // read again first and the proposal worked out from that read; expect, when set, is what the
 // person looked at, and a different proposal is refused so nothing is applied unseen.
 func (s *Server) applyDHCPDNS(ctx context.Context, who, via string, routerID int64, networkID string, expect []string) (string, error) {
-	t, err := s.Targets.Get(ctx, routerID)
+	t, err := s.getTarget(ctx, routerID)
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +140,7 @@ func (s *Server) dhcpFixApply(w http.ResponseWriter, r *http.Request) {
 // plans, applies and audits the change like the Fix dialog; the assistant has no way to ask
 // for a password, so without a saved login it says to press Fix on the DNS page once.
 func (s *Server) applyForwarders(ctx context.Context, who, via string, id int64) (string, error) {
-	t, err := s.Targets.Get(ctx, id)
+	t, err := s.getTarget(ctx, id)
 	if err != nil {
 		return "", err
 	}

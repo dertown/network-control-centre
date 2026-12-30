@@ -23,7 +23,7 @@ type zonesEnv struct{ s *Server }
 
 // DNSServer loads a DNS connection with its provider and credentials, refusing connections of another category.
 func (e zonesEnv) DNSServer(ctx context.Context, id int64) (dns.Provider, dns.Server, map[string]string, error) {
-	t, err := e.s.Targets.Get(ctx, id)
+	t, err := e.s.getTarget(ctx, id)
 	if err != nil {
 		return nil, dns.Server{}, nil, err
 	}
@@ -72,7 +72,7 @@ func (e zonesEnv) Routers(ctx context.Context) ([]dnszones.Router, error) {
 
 // SetNetworkDomain sets the DNS domain a router hands out on a network, through the router's driver.
 func (e zonesEnv) SetNetworkDomain(ctx context.Context, routerID int64, networkID, domain string) error {
-	t, err := e.s.Targets.Get(ctx, routerID)
+	t, err := e.s.getTarget(ctx, routerID)
 	if err != nil {
 		return err
 	}

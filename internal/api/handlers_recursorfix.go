@@ -99,7 +99,7 @@ func (s *Server) fixTarget(r *http.Request) (*core.Target, map[string]string, er
 	if err != nil {
 		return nil, nil, core.ErrNoTarget
 	}
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -56,7 +56,7 @@ func (s *Server) listSmartHome(w http.ResponseWriter, r *http.Request) {
 
 // smartHomeTarget resolves a hub and its latest read for a change.
 func (s *Server) smartHomeTarget(r *http.Request, id int64) (*core.Target, smarthome.Provider, map[string]string, *smarthome.Inventory, int, error) {
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil || t.Category != core.CategorySmartHome {
 		return nil, nil, nil, nil, 404, errors.New("no such smart home connection")
 	}

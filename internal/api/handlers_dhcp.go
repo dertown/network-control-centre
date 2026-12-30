@@ -273,7 +273,7 @@ func routerDHCP(on *onlineView, byHost map[string]core.Host, covered map[string]
 
 // dhcpTarget resolves a DHCP connection and its latest read for a release.
 func (s *Server) dhcpTarget(r *http.Request, id int64) (*core.Target, dhcp.Releaser, map[string]string, *dhcp.Inventory, int, error) {
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil || t.Category != core.CategoryDHCP {
 		return nil, nil, nil, nil, 404, errors.New("no such DHCP connection")
 	}
@@ -427,7 +427,7 @@ func (s *Server) dhcpRenew(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	t, err := s.Targets.Get(r.Context(), in.ID)
+	t, err := s.getTarget(r.Context(), in.ID)
 	if err != nil || t.Category != core.CategoryDHCP {
 		writeErr(w, 404, "no such DHCP connection")
 		return
@@ -628,7 +628,7 @@ func (s *Server) dhcpReserve(w http.ResponseWriter, r *http.Request) {
 
 // reserveTarget resolves the connection a reservation goes to, with the latest read of its DHCP.
 func (s *Server) reserveTarget(r *http.Request, in reserveIn) (*reserveTarget, int, error) {
-	t, err := s.Targets.Get(r.Context(), in.ID)
+	t, err := s.getTarget(r.Context(), in.ID)
 	if err != nil {
 		return nil, 404, errors.New("no such connection")
 	}

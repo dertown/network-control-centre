@@ -140,6 +140,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PATCH /api/targets/{id}", a(s.updateTarget))
 	mux.Handle("DELETE /api/targets/{id}", a(s.deleteTarget))
 	mux.Handle("PUT /api/targets/{id}/credentials", a(s.setTargetCredentials))
+	mux.Handle("PUT /api/targets/{id}/writers", a(s.setWriters))
 	mux.Handle("POST /api/targets/{id}/poll", o(s.pollTarget))
 
 	mux.Handle("GET /api/devices", v(s.listDevices))
@@ -325,7 +326,9 @@ func (s *Server) authed(role string, h http.HandlerFunc) http.Handler {
 		if i := infoFrom(r); i != nil {
 			i.user = sess.User.Username
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), sessKey, sess)))
+		ctx := context.WithValue(r.Context(), sessKey, sess)
+		ctx = context.WithValue(ctx, needKey, role)
+		h(w, r.WithContext(ctx))
 	})
 }
 

@@ -29,6 +29,16 @@ can default to viewer or operator, and people in no listed group cannot sign in.
 groups at every sign-in. NCC's own accounts are always checked first, so a directory outage
 cannot lock you out.
 
+## Limiting who can change a connection
+
+By default a role applies to every connection. To keep a router, DNS server or firewall for
+the people who own it, an admin lists its writers: `PUT /api/targets/{id}/writers` with
+`{"users": ["anna", "token:ci"]}`. From then on only those names (and admins) can use any
+operator-level change on that connection: DNS records, VLAN, Wi-Fi and firewall changes,
+poll now, the assistant's plans, and so on. Everyone else can still see it. A refused change
+answers 403 and is recorded as `access.denied` in the audit log. An empty list lifts the
+limit. Editing the connection keeps the list.
+
 ## Audit log
 
 Every change, sign-in and failed sign-in is written to a hash-chained audit log, so an edited
@@ -101,4 +111,4 @@ files back and start it.
 These are planned but not part of NCC today:
 
 - Running several NCC instances against one database (it is a single process with SQLite).
-- Per-connection permissions (roles apply to every connection).
+- Per-connection permissions by team or group (a connection can name its writers; see above).

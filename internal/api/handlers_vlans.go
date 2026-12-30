@@ -123,7 +123,7 @@ func (s *Server) listVLANs(w http.ResponseWriter, r *http.Request) {
 
 // vlanWriter resolves a device target that can write networks.
 func (s *Server) vlanWriter(r *http.Request, id int64) (*core.Target, drivers.NetworkWriter, map[string]string, int, error) {
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil {
 		return nil, nil, nil, 404, err
 	}
@@ -220,7 +220,7 @@ type moveIn struct {
 // planFor works out what moving the requested clients to another network would change, from the latest snapshot.
 // On failure it has already written the error response and returns false.
 func (s *Server) planFor(w http.ResponseWriter, r *http.Request, in moveIn) (*core.Target, *core.MovePlan, bool) {
-	t, err := s.Targets.Get(r.Context(), in.TargetID)
+	t, err := s.getTarget(r.Context(), in.TargetID)
 	if err != nil {
 		s.fail(w, err)
 		return nil, nil, false

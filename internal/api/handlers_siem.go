@@ -87,7 +87,7 @@ func (s *Server) siemTest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad id")
 		return
 	}
-	t, err := s.Targets.Get(r.Context(), id)
+	t, err := s.getTarget(r.Context(), id)
 	if err != nil || t.Category != core.CategorySIEM {
 		writeErr(w, 404, "no such SIEM connection")
 		return
