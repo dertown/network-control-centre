@@ -9,8 +9,12 @@ import (
 
 // Node is a topology vertex for the map.
 type Node struct {
-	ID        string `json:"id"`
-	Label     string `json:"label"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// DNSName is the host name DNS gives the node's address; when set it is the Label, and
+	// Alias is the name the node had before.
+	DNSName   string `json:"dnsName,omitempty"`
+	Alias     string `json:"alias,omitempty"`
 	Kind      string `json:"kind"` // gateway | switch | ap | unmanaged-switch | unknown | client
 	Make      string `json:"make,omitempty"`
 	Model     string `json:"model,omitempty"`

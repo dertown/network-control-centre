@@ -72,7 +72,7 @@ func TestTopologyIdentity(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	n := find(g, pve1)
-	if n == nil || n.Identity == nil || n.Identity.Role != core.RoleHypervisor || n.Identity.Name != "pve1" || n.Label != "pve1" ||
+	if n == nil || n.Identity == nil || n.Identity.Role != core.RoleHypervisor || n.Identity.Name != "pve1" || n.Label != "pve1.home.lan" ||
 		n.Identity.Confidence != "high" || n.IP != "192.168.1.12" {
 		t.Fatalf("pve1: %+v identity %+v", n, n.Identity)
 	}
