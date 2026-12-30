@@ -22,6 +22,23 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [access, setAccess] = useState<number | null>(null);
+  const [writersText, setWritersText] = useState("");
+  const openAccess = (t: Target) => {
+    if (access === t.id) { setAccess(null); return; }
+    setWritersText((t.options.restrict_writers ?? "").split(",").map((x) => x.trim()).filter(Boolean).join(", "));
+    setAccess(t.id);
+  };
+  const saveAccess = async (t: Target) => {
+    setErr("");
+    try {
+      await api("PUT", `/api/targets/${t.id}/writers`, { users: writersText.split(",").map((x) => x.trim()).filter(Boolean) });
+      setAccess(null);
+      load();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
 
   const load = () => api<Target[]>("GET", "/api/targets").then(setTargets).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [tick]);
@@ -62,7 +79,7 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
                   {list.map((t) => (
               <Fragment key={t.id}>
               <tr>
-                <td><strong>{t.name}</strong></td>
+                <td><strong>{t.name}</strong>{t.options.restrict_writers && <div className="pill" title="Only these people (and admins) can change this connection">changes limited to {t.options.restrict_writers}</div>}</td>
                 <td><VendorLabel t={t} /></td>
                 <td className="mono small">{t.address}{t.options.tls_fingerprint && <div className="muted" title={t.options.tls_fingerprint}>cert pinned {t.options.tls_fingerprint.slice(0, 16)}…</div>}</td>
                 <td>{ago(t.last_poll)}</td>
@@ -71,10 +88,23 @@ export function Settings({ user, tick }: { user: User; tick: number }) {
                 <td className="actions">
                   {user.role !== "viewer" && <button className="link" disabled={busy === t.id} onClick={() => poll(t)}>{busy === t.id ? (t.category === "dns" || t.category === "siem" ? "Checking…" : "Polling…") : (t.category === "dns" ? "Check now" : t.category === "siem" ? "Test connection" : t.category === "device" ? "Poll now" : "Refresh")}</button>}
                   {isAdmin && <button className="link" onClick={() => setEditing(editing === t.id ? null : t.id)}>Edit</button>}
+                  {isAdmin && <button className="link" onClick={() => openAccess(t)}>Access</button>}
                   {isAdmin && <button className="link" onClick={() => toggle(t)}>{t.enabled ? "Disable" : "Enable"}</button>}
                   {isAdmin && <button className="link danger" onClick={() => del(t)}>Remove</button>}
                 </td>
               </tr>
+              {access === t.id && (
+                <tr className="detail"><td colSpan={6}>
+                  <form className="row" onSubmit={(e) => { e.preventDefault(); saveAccess(t); }}>
+                    <label>Who can change {t.name}
+                      <input value={writersText} onChange={(e) => setWritersText(e.target.value)} placeholder="anna, bob, token:ci (empty: anyone whose role allows it)" />
+                    </label>
+                    <button className="primary">Save</button>
+                    <button type="button" onClick={() => setAccess(null)}>Cancel</button>
+                  </form>
+                  <p className="muted small">Everyone else can still see this connection but not change it. Admins are never limited.</p>
+                </td></tr>
+              )}
               {editing === t.id && (
                 <tr className="detail"><td colSpan={6}><EditConnection t={t} onDone={() => { setEditing(null); load(); }} /></td></tr>
               )}
