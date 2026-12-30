@@ -1,6 +1,7 @@
 // Small building blocks shared by the pages: summary tiles, dialogs, loading states and
 // the banners and alert lists that every "connections" page (VMs, Storage, Smart home) shows.
 import { ReactNode, useEffect } from "react";
+import { createRoot } from "react-dom/client";
 import { Icon, IconName } from "./icons";
 import { ago } from "./format";
 
@@ -51,6 +52,34 @@ export function Modal({ title, children, onClose, wide }: { title: string; child
       </div>
     </div>
   );
+}
+
+/**
+ * confirmDialog asks a yes/no question in a dialog styled like the rest of the app and answers
+ * true for the confirm button, false for Cancel, Escape or a click outside. It is a drop-in for
+ * window.confirm: `if (!(await confirmDialog("Delete it?"))) return;`. Use `danger` for
+ * actions that cannot be undone, so the confirm button is the red one.
+ */
+export function confirmDialog(message: string, opts: { confirm?: string; danger?: boolean } = {}): Promise<boolean> {
+  return new Promise((resolve) => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const done = (v: boolean) => {
+      root.unmount();
+      host.remove();
+      resolve(v);
+    };
+    root.render(
+      <Modal title="Please confirm" onClose={() => done(false)}>
+        <p>{message}</p>
+        <div className="row">
+          <button className={opts.danger ? "danger-outline" : "primary"} onClick={() => done(true)} autoFocus>{opts.confirm ?? "Yes, continue"}</button>
+          <button onClick={() => done(false)}>Cancel</button>
+        </div>
+      </Modal>,
+    );
+  });
 }
 
 /** PageLoading is what a page shows before its first fetch answers: the title and "Loading…" or the error. */

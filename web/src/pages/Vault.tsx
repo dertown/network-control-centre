@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { api, Cert, User, VaultStatus } from "../api";
 import { Icon } from "../icons";
 
+import { confirmDialog } from "../ui";
 export function Vault({ user, vault, onVault }: { user: User; vault: VaultStatus | null; onVault: (v: VaultStatus) => void }) {
   const isAdmin = user.role === "admin";
   const [paths, setPaths] = useState<string[]>([]);
@@ -69,7 +70,7 @@ export function Vault({ user, vault, onVault }: { user: User; vault: VaultStatus
   };
 
   const delCert = async (c: Cert) => {
-    if (!window.confirm(`Delete ${c.name}${c.has_key ? " and its private key" : ""}?`)) return;
+    if (!(await confirmDialog(`Delete ${c.name}${c.has_key ? " and its private key" : ""}?`, { confirm: "Delete", danger: true }))) return;
     await api("DELETE", `/api/certs/${c.id}`);
     load();
   };
