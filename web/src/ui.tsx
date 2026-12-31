@@ -40,6 +40,10 @@ export function Tile({ label, value, sub, tone, icon, iconTone, valueClass, subC
  */
 export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
+  // callers pass a fresh onClose on every render; keep the latest in a ref so the effect below
+  // runs once per open. Re-running it on each keystroke yanked focus out of the field being typed in.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     // keyboard users: focus moves into the dialog, Tab stays inside it, and focus goes back
     // to what opened it when it closes
@@ -47,7 +51,7 @@ export function Modal({ title, children, onClose, wide }: { title: string; child
     const focusable = () => Array.from(box.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? []);
     if (!box.current?.contains(document.activeElement)) (focusable()[1] ?? focusable()[0] ?? box.current)?.focus();
     const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { onClose(); return; }
+      if (e.key === "Escape") { closeRef.current(); return; }
       if (e.key !== "Tab") return;
       const f = focusable();
       if (f.length === 0) return;
@@ -57,7 +61,7 @@ export function Modal({ title, children, onClose, wide }: { title: string; child
     };
     window.addEventListener("keydown", k);
     return () => { window.removeEventListener("keydown", k); opener?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} tabIndex={-1} className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
