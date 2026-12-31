@@ -19,6 +19,18 @@ const flowWindows = [{ id: "session", label: "Since connected" }, { id: "1h", la
 
 type Selection = { type: "node"; node: GNode } | { type: "edge"; edge: GEdge } | { type: "network"; id: string };
 
+/** endLabel is a link's port text drawn at the lower end of the link, over the child device, where it has room:
+ * "Port 16 → 1" and, for a trunk, "3 VLANs" on a second line. Drawn mid-link, siblings' labels all
+ * landed on the same stretch of the shared bus and ran into each other and into the parent's name. */
+function endLabel(e: GEdge): string | undefined {
+  const ports = (e.label ?? "").split(/\s*[↔—]\s*/).filter(Boolean);
+  let text = ports.join(" → ");
+  if (ports.length === 2 && /^port /i.test(ports[0]) && /^port /i.test(ports[1])) text = `${ports[0]} → ${ports[1].replace(/^port /i, "")}`;
+  const n = e.networks?.length ?? 0;
+  if (n >= 2) text += `${text ? "\n" : ""}${n} VLANs`;
+  return text || undefined;
+}
+
 function fitView(inst: Core) {
   inst.resize();
   inst.fit(undefined, 48);
@@ -167,8 +179,10 @@ export function Topology({ tick, user }: { tick: number; user?: User }) {
             ...e, label: e.origin === "loop" ? e.label : trunkLabel(e), loopSev: worstLoop(e.loops, loopsByID),
             netColor: e.origin === "client" && e.networks?.length === 1 ? colors.get(e.networks[0]) : undefined,
             flip: plan.flipped.has(e.id) || undefined,
+            endLabel: plan.treeEdges.has(e.id) ? endLabel(e) : undefined,
           },
           classes: [
+            plan.treeEdges.has(e.id) && e.origin !== "client" ? (((plan.positions.get(e.target)?.y ?? 0) >= (plan.positions.get(e.source)?.y ?? 0)) ? "end-target" : "end-source") : "",
             plan.treeEdges.has(e.id) ? "tree" : infra.has(e.source) && infra.has(e.target) && e.source !== e.target ? "cross" : "",
             e.origin === "client" && clusterOf.has(e.target) ? "in-cluster" : "",
           ].join(" ").trim(),

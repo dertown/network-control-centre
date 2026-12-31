@@ -1215,9 +1215,11 @@ func (id *identifier) applyDNSLabel(n *Node, ov map[string]IdentityOverride) {
 // so two Proxmox servers on one port are two items on the map and not a single "switch".
 func KeepSharedPortHosts(g *Graph) {
 	shared := map[string]bool{}
+	named := map[string]string{} // the host an inferred node was resolved to, by its identity name
 	for _, n := range g.Nodes {
 		if n.Discovery == inventory.SourceInferred && n.Identity != nil && len(n.Identity.Shared) >= 2 {
 			shared[n.ID] = true
+			named[n.ID] = strings.ToLower(n.Identity.Name)
 		}
 	}
 	gone := map[string]bool{}
@@ -1228,7 +1230,9 @@ func KeepSharedPortHosts(g *Graph) {
 			if n.Identity != nil {
 				role = n.Identity.Role
 			}
-			if !(shared[n.Parent] && (role == RoleHypervisor || role == RoleNAS)) {
+			// a client that is the very host the node was named after is already drawn as that node
+			twin := n.Identity != nil && n.Identity.Name != "" && strings.ToLower(n.Identity.Name) == named[n.Parent]
+			if !(shared[n.Parent] && (role == RoleHypervisor || role == RoleNAS) && !twin) {
 				gone[n.ID] = true
 				continue
 			}

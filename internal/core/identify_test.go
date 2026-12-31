@@ -386,3 +386,24 @@ func TestKeepSharedPortHosts(t *testing.T) {
 		}
 	}
 }
+
+// A shared port whose node was itself named after one of the hosts must not draw that host again.
+func TestKeepSharedPortHostsSkipsTheNodesOwnHost(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "inferred:sw:9", Kind: "switch", Discovery: inventory.SourceInferred, Identity: &Identity{Role: RoleHypervisor, Name: "PVE", Shared: []string{"PVE", "NAS"}}},
+			{ID: "aa:00:00:00:00:01", Kind: "client", Parent: "inferred:sw:9", Label: "pve.izana.lan", Identity: &Identity{Role: RoleHypervisor, Name: "PVE"}},
+			{ID: "aa:00:00:00:00:02", Kind: "client", Parent: "inferred:sw:9", Label: "nas", Identity: &Identity{Role: RoleNAS, Name: "NAS"}},
+		},
+	}
+	KeepSharedPortHosts(&g)
+	var kept []string
+	for _, n := range g.Nodes {
+		if n.Kind == "client" {
+			kept = append(kept, n.Label)
+		}
+	}
+	if len(kept) != 1 || kept[0] != "nas" {
+		t.Errorf("want only the NAS kept, got %v", kept)
+	}
+}
